@@ -1,0 +1,233 @@
+"""
+app/routers/music.py
+────────────────────
+API Tạo nhạc AI (YuE2 trên Kaggle worker, Gemini viết lời).
+"""
+import os
+import re
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException
+
+from app.routers.settings.env_helper import update_env_file
+from app.schemas.music import (
+    SaveSingerFromTrackRequest,
+    GenerateMusicRequest,
+    GenerateMusicResponse,
+    MusicOptionsResponse,
+    MusicSettingsResponse,
+    MusicTrack,
+    MusicTrackListResponse,
+    MusicWorkerGpu,
+    MusicWorkerHealth,
+    SingerVoice,
+    TestMusicWorkerRequest,
+    UpdateMusicSettingsRequest,
+    UpdateMusicTrackRequest,
+    WriteLyricsRequest,
+    WriteLyricsResponse,
+)
+from app.services.music.lyrics_writer import LyricsError, write_lyrics
+from app.services.music.music_manager import MUSIC_DIR, music_manager
+from app.services.music.singer_service import (
+    create_singer_from_track,
+    delete_singer,
+    get_singer,
+    list_singers,
+)
+from app.services.music.style_builder import get_options
+from app.services.music.worker_client import (
+    MusicWorkerClient,
+    WorkerError,
+    get_notebook_url,
+    get_worker_key,
+    get_worker_url,
+    normalize_worker_url,
+)
+
+router = APIRouter(prefix="/api/music", tags=["Music"])
+
+
+KAGGLE_LINK = re.compile(r"^https://(www\.)?kaggle\.com/", re.I)
+
+
+def _mask(secret: str) -> str:
+    if not secret:
+        return ""
+    return f"••••{secret[-2:]}" if len(secret) > 4 else "••••"
+
+
+def _settings() -> MusicSettingsResponse:
+    key = get_worker_key()
+    return MusicSettingsResponse(
+        worker_url=get_worker_url(),
+        worker_key_set=bool(key),
+        worker_key_hint=_mask(key),
+        gemini_key_set=bool((os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_AI_STUDIO_API_KEY") or "").strip()),
+        notebook_url=get_notebook_url(),
+    )
+
+
+async def _health(client: MusicWorkerClient) -> MusicWorkerHealth:
+    if not client.configured:
+        return MusicWorkerHealth(ok=False, configured=False,
+                                 error="Chưa nhập địa chỉ worker tạo nhạc.")
+    try:
+        data = await client.health()
+        auth_ok = await client.check_auth()
+    except WorkerError as exc:
+        return MusicWorkerHealth(ok=False, configured=True, error=str(exc))
+    queue = data.get("queue") or {}
+    ready = int(data.get("ready_gpus") or 0)
+    error: Optional[str] = None
+    if not auth_ok:
+        error = "Sai mật khẩu worker. Kiểm tra lại MUSIC_WORKER_KEY trên Kaggle."
+    elif ready == 0:
+        error = "Worker đang nạp model, chờ thêm vài phút."
+    return MusicWorkerHealth(
+        ok=auth_ok and ready > 0,
+        configured=True,
+        auth_ok=auth_ok,
+        latency_ms=data.get("latency_ms"),
+        ready_gpus=ready,
+        gpus=[MusicWorkerGpu(**g) for g in data.get("gpus") or [] if isinstance(g, dict) and "index" in g],
+        queued=int(queue.get("queued") or 0),
+        running=int(queue.get("running") or 0),
+        idle_shutdown_in_seconds=data.get("idle_shutdown_in_seconds"),
+        uptime_seconds=data.get("uptime_seconds"),
+        version=data.get("version"),
+        error=error,
+        voice_clone_state=(data.get("voice_clone") or {}).get("state"),
+        voice_clone_error=(data.get("voice_clone") or {}).get("error"),
+    )
+
+
+def _track_or_404(track_id: str) -> None:
+    if music_manager.get(track_id) is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài hát.")
+
+
+# ── Tùy chọn & cài đặt ──────────────────────────────────────────────────────
+@router.get("/options", response_model=MusicOptionsResponse)
+async def music_options():
+    return get_options()
+
+
+@router.get("/settings", response_model=MusicSettingsResponse)
+async def music_settings():
+    return _settings()
+
+
+@router.post("/settings", response_model=MusicSettingsResponse)
+async def update_music_settings(body: UpdateMusicSettingsRequest):
+    updates = {"MUSIC_WORKER_URL": normalize_worker_url(body.worker_url)}
+    if body.worker_key is not None:
+        key = body.worker_key.strip()
+        if any(c in key for c in "\r\n"):
+            raise HTTPException(status_code=400, detail="Mật khẩu worker không hợp lệ.")
+        updates["MUSIC_WORKER_KEY"] = key
+    if body.notebook_url is not None:
+        link = body.notebook_url.strip()
+        # Dán thiếu https:// (hoặc dán http://) thì tự sửa thành https://
+        if link:
+            link = re.sub(r"^https?://", "", link, flags=re.I).lstrip("/")
+            link = f"https://{link}"
+        # Chỉ nhận link Kaggle: app sẽ mở link này trong trình duyệt
+        if link and (not KAGGLE_LINK.match(link) or any(c.isspace() for c in link)):
+            raise HTTPException(status_code=400, detail="Link notebook phải là link Kaggle, ví dụ kaggle.com/code/ten-ban/ten-notebook")
+        updates["MUSIC_NOTEBOOK_URL"] = link
+    update_env_file(updates)
+    return _settings()
+
+
+@router.post("/worker/test", response_model=MusicWorkerHealth)
+async def test_music_worker(body: TestMusicWorkerRequest):
+    """Thử kết nối với địa chỉ/mật khẩu đang nhập (chưa lưu). Bỏ trống = dùng giá trị đã lưu."""
+    url = body.worker_url if body.worker_url is not None else None
+    key = body.worker_key if body.worker_key is not None else None
+    return await _health(MusicWorkerClient(base_url=url, key=key))
+
+
+@router.get("/worker/health", response_model=MusicWorkerHealth)
+async def music_worker_health():
+    return await _health(MusicWorkerClient())
+
+
+# ── Viết lời ────────────────────────────────────────────────────────────────
+@router.post("/lyrics", response_model=WriteLyricsResponse)
+async def music_write_lyrics(body: WriteLyricsRequest):
+    try:
+        return await write_lyrics(body.idea, body.length, body.style, body.draft_lyrics, body.api_key)
+    except LyricsError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# ── Bài hát ─────────────────────────────────────────────────────────────────
+@router.post("/generate", response_model=GenerateMusicResponse)
+async def music_generate(body: GenerateMusicRequest):
+    if "[" not in body.lyrics:
+        raise HTTPException(status_code=400,
+                            detail="Lời bài hát cần có nhãn đoạn như [Verse], [Chorus].")
+    singer = None
+    if body.singer_id:
+        singer = get_singer(body.singer_id)
+        if singer is None:
+            raise HTTPException(status_code=400, detail="Không tìm thấy giọng hát clone đã chọn (có thể đã bị xóa).")
+    try:
+        tracks = await music_manager.generate(body, singer=singer)
+    except WorkerError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return GenerateMusicResponse(tracks=tracks)
+
+
+@router.get("/singers", response_model=list[SingerVoice])
+async def singers():
+    """Giọng hát clone (tạo ở trang Clone giọng, loại Giọng hát)."""
+    return list_singers()
+
+
+@router.delete("/singers/{singer_id}")
+async def remove_singer(singer_id: str):
+    delete_singer(singer_id)
+    return {"ok": True}
+
+
+@router.post("/tracks/{track_id}/singer", response_model=SingerVoice)
+async def music_save_track_singer(track_id: str, body: SaveSingerFromTrackRequest):
+    """Lưu giọng ca sĩ của bài đã tạo làm giọng hát clone (tách nhạc nền trên máy này, 1–3 phút)."""
+    _track_or_404(track_id)
+    track = music_manager.get(track_id) or {}
+    if track.get("status") != "completed":
+        raise HTTPException(status_code=400, detail="Bài chưa tạo xong nên chưa lấy được giọng hát.")
+    key = "original_file" if body.variant == "original" else "audio_file"
+    name = track.get(key)
+    if not name:
+        raise HTTPException(status_code=404, detail="Bài này không có bản giọng đã chọn.")
+    return await create_singer_from_track(MUSIC_DIR / name, body.name, body.gender)
+
+
+@router.get("/tracks", response_model=MusicTrackListResponse)
+async def music_tracks():
+    return MusicTrackListResponse(tracks=music_manager.list_tracks())
+
+
+@router.patch("/tracks/{track_id}", response_model=MusicTrack)
+async def music_update_track(track_id: str, body: UpdateMusicTrackRequest):
+    _track_or_404(track_id)
+    return music_manager.update(track_id, body.title, body.favorite)
+
+
+@router.post("/tracks/{track_id}/cancel", response_model=MusicTrack)
+async def music_cancel_track(track_id: str):
+    _track_or_404(track_id)
+    try:
+        return await music_manager.cancel(track_id)
+    except WorkerError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.delete("/tracks/{track_id}")
+async def music_delete_track(track_id: str):
+    _track_or_404(track_id)
+    await music_manager.delete(track_id)
+    return {"ok": True}

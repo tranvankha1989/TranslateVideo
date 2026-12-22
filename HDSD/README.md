@@ -11,6 +11,7 @@ Chào mừng bạn đến với tài liệu hướng dẫn toàn diện từ A -
 
 * 🌟 **[HƯỚNG DẪN CÀI ĐẶT CHI TIẾT CHO MÁY MỚI (TỪ A - Z)](HUONG_DAN_CAI_DAT_MAY_MOI.md)** *(Khuyên đọc)*
 * 📱 **[HƯỚNG DẪN CẤU HÌNH TELEGRAM BOT NHẬN PHẢN HỒI & LOGS (1 PHÚT)](HUONG_DAN_CAU_HINH_TELEGRAM.md)**
+* 🎵 **[HƯỚNG DẪN TẠO NHẠC AI (YuE2 TRÊN GPU KAGGLE MIỄN PHÍ)](HUONG_DAN_TAO_NHAC_AI.md)**
 
 1. [Phần 1: Hướng Dẫn Dành Cho Windows (A - Z)](#-phần-1-hướng-dẫn-dành-cho-windows-a---z)
    * 1.1. [Cài đặt phần mềm bắt buộc](#11-cài-đặt-các-phần-mềm-bắt-buộc-trên-windows)

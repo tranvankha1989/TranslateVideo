@@ -30,6 +30,7 @@ async def clone_voice(
     icon: str = Form("record_voice_over"),
     separate_vocals: bool = Form(False),
     remove_bgm: bool = Form(False),
+    voice_type: str = Form("speech"),
 ):
     # Tập hợp các file tải lên
     uploaded_files: list[UploadFile] = []
@@ -43,6 +44,17 @@ async def clone_voice(
         raise HTTPException(status_code=400, detail="Vui lòng cung cấp ít nhất 1 file âm thanh mẫu (.wav, .mp3, .m4a)")
 
     do_separate = bool(separate_vocals or remove_bgm)
+
+    if voice_type == "singing":
+        # Giọng hát: lưu vào kho riêng cho trang Tạo nhạc (không tạo prompt OmniVoice, không lẫn vào giọng đọc)
+        from app.services.music.singer_service import create_singer
+
+        singer = await create_singer(uploaded_files, name=name, gender=gender, separate=do_separate)
+        return {
+            "message": f"Đã lưu giọng hát '{singer['name']}' ({singer['duration']}s). Chọn ở mục Ca sĩ trong trang Tạo nhạc.",
+            "voice": singer,
+            "pt_cached": False,
+        }
 
     return await clone_custom_voice(
         files=uploaded_files,

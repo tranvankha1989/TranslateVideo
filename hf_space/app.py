@@ -186,8 +186,7 @@ def clean_vietnamese_text(text: str) -> str:
     text = re.sub(r";\s*", ", ", text)
     for q in [chr(34), chr(8220), chr(8221), chr(39), chr(8216), chr(8217), chr(171), chr(187)]:
         text = text.replace(q, "")
-    text = text.replace("…", "...")
-    text = re.sub(r"\.{2,}", "...", text)
+    text = re.sub(r"\.{2,}", ".", text)
     text = re.sub(r"-{2,}", "-", text)
     return re.sub(r"[ \t]+", " ", text).strip()
 

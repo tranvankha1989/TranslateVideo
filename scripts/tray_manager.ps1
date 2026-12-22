@@ -193,13 +193,10 @@ $script:ExitApplication = {
     $notifyIcon.Visible = $false
     $notifyIcon.Dispose()
 
-    # 1. Đóng Backend và Frontend theo port (8000 & 5173 & 5174)
-    $ports = @(8000, 5173, 5174)
-    foreach ($port in $ports) {
-        $pids = (Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -gt 4 } | Select-Object -ExpandProperty OwningProcess -Unique)
-        foreach ($p in $pids) {
-            Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
-        }
+    # 1. Đóng Backend và Frontend theo port (8000 & 5173 & 5174), kể cả tiến trình con uvicorn mồ côi
+    $killPorts = Join-Path $PSScriptRoot "kill_ports.ps1"
+    if (Test-Path $killPorts) {
+        & $killPorts
     }
 
     # 2. Dừng các tiến trình thuộc dự án nhưng TUYỆT ĐỐI KHÔNG chạm vào trình duyệt

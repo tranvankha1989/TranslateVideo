@@ -13,6 +13,7 @@ from .alignment import router as alignment_router
 from .video_translate import router as video_translate_router
 from .license import router as license_router
 from .storage import router as storage_router
+from .music import router as music_router
 
 api_router = APIRouter()
 
@@ -29,6 +30,7 @@ api_router.include_router(alignment_router)
 api_router.include_router(video_translate_router)
 api_router.include_router(license_router)
 api_router.include_router(storage_router)
+api_router.include_router(music_router)
 
 __all__ = ["api_router"]
 

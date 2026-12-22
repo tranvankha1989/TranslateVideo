@@ -17,6 +17,7 @@ import { APP_VERSION } from "@/constants/version";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { FeedbackModal } from "@/components/FeedbackModal";
 import { GlassToggle } from "@/components/GlassToggle";
+import { MusicWorkerSettings } from "@/features/music/components/MusicWorkerSettings";
 import {
   HardwareTab,
   AdFilterTab,
@@ -222,7 +223,12 @@ export default function Settings() {
       </div>
 
       {/* Tabs Content */}
-      {activeTab === "hardware" && <HardwareTab />}
+      {activeTab === "hardware" && (
+        <>
+          <HardwareTab />
+          <MusicWorkerSettings />
+        </>
+      )}
       {activeTab === "filter" && <AdFilterTab />}
       {activeTab === "logs" && (
         <LogsTab onOpenFeedback={() => setIsFeedbackModalOpen(true)} />

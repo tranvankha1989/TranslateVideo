@@ -3,6 +3,8 @@ import { useTTSStore } from "../store/useTTSStore";
 import { toast } from "sonner";
 import { convertToWav } from "../utils/audioUtils";
 import { globalAudio } from "../utils/audioCoordinator";
+import { audioSrc, musicApi } from "@/features/music/api";
+import type { SingerVoice } from "@/features/music/types";
 import {
   Play,
   Pause,
@@ -130,6 +132,16 @@ export default function CloningVoice() {
   const [description, setDescription] = useState("Giọng tự tạo (Đa mẫu)");
   const [gender, setGender] = useState("all");
   const [separateVocals, setSeparateVocals] = useState(true);
+  // Loại giọng: giọng đọc (OmniVoice) hoặc giọng hát (dùng ở trang Tạo nhạc)
+  const [voiceType, setVoiceType] = useState<"speech" | "singing">("speech");
+  const [singers, setSingers] = useState<SingerVoice[]>([]);
+  const singing = voiceType === "singing";
+
+  const loadSingers = () =>
+    musicApi
+      .singers()
+      .then(setSingers)
+      .catch(() => {});
 
   // Random & Guided Voice Design state
   const [randomMode, setRandomMode] = useState<"guided" | "random">("guided");
@@ -152,6 +164,7 @@ export default function CloningVoice() {
 
   useEffect(() => {
     fetchVoices();
+    loadSingers();
     return () => {
       if (currentRandomFileRef.current) {
         discardRandomPreview(currentRandomFileRef.current);
@@ -330,7 +343,12 @@ export default function CloningVoice() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const currentModelStatus = useTTSStore.getState().modelStatus;
-    if (currentModelStatus && currentModelStatus.state !== "ready" && currentModelStatus.state !== "idle") {
+    if (
+      !singing &&
+      currentModelStatus &&
+      currentModelStatus.state !== "ready" &&
+      currentModelStatus.state !== "idle"
+    ) {
       toast.warning("Mô hình AI OmniVoice đang được tải hoặc nạp vào bộ nhớ. Vui lòng đợi hoàn tất trước khi tạo giọng!", {
         duration: 4000,
       });
@@ -340,7 +358,10 @@ export default function CloningVoice() {
       return toast.error("Vui lòng tải lên hoặc ghi âm ít nhất 1 mẫu âm thanh tham chiếu.");
     }
     if (!name.trim()) {
-      return toast.error("Vui lòng nhập tên cho giọng đọc mới.");
+      return toast.error(singing ? "Vui lòng nhập tên cho giọng hát mới." : "Vui lòng nhập tên cho giọng đọc mới.");
+    }
+    if (singing && gender !== "male" && gender !== "female") {
+      return toast.error("Giọng hát cần chọn giới tính Nam hoặc Nữ (để AI soạn bài đúng tông giọng).");
     }
 
     setIsUploading(true);
@@ -365,9 +386,17 @@ export default function CloningVoice() {
       // Đẩy mảng transcript tương ứng
       const transcriptsList = samples.map((s) => s.transcript.trim());
       formData.append("transcripts", JSON.stringify(transcriptsList));
-      formData.append("separate_vocals", separateVocals ? "true" : "false");
+      formData.append("separate_vocals", singing || separateVocals ? "true" : "false");
+      formData.append("voice_type", voiceType);
 
-      toast.loading("Đang trích xuất VoiceClonePrompt đa mẫu (OmniVoice/Whisper)...", { id: toastId });
+      toast.loading(
+        singing
+          ? "Đang tách nhạc nền bằng BS-RoFormer (mỗi mẫu có thể mất 1–2 phút) rồi lưu giọng hát..."
+          : separateVocals
+          ? "Đang tách nhạc nền bằng BS-RoFormer (mỗi mẫu có thể mất 1–2 phút) rồi trích xuất giọng..."
+          : "Đang trích xuất VoiceClonePrompt đa mẫu (OmniVoice/Whisper)...",
+        { id: toastId },
+      );
       const res = await fetch("http://localhost:8000/api/voices/clone", {
         method: "POST",
         body: formData,
@@ -375,11 +404,14 @@ export default function CloningVoice() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Lỗi tạo giọng đọc đa mẫu");
+        throw new Error(err.detail || (singing ? "Lỗi tạo giọng hát" : "Lỗi tạo giọng đọc đa mẫu"));
       }
 
       const resData = await res.json();
       toast.success(resData.message || "Khởi tạo giọng đọc đa mẫu thành công!", { id: toastId });
+      if (singing) {
+        loadSingers();
+      }
 
       // Dọn dẹp form
       samples.forEach((s) => URL.revokeObjectURL(s.audioUrl));
@@ -388,13 +420,30 @@ export default function CloningVoice() {
       setDescription("Giọng tự tạo (Đa mẫu)");
       setRecordingCounter(1);
 
-      await fetchVoices();
+      if (!singing) await fetchVoices();
     } catch (err: any) {
       console.error("Lỗi clone voice:", err);
       toast.error(`Lỗi: ${err.message}`, { id: toastId });
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleDeleteSinger = (singer: SingerVoice) => {
+    toast(`Xoá giọng hát "${singer.name}"?`, {
+      action: {
+        label: "Xác nhận xoá",
+        onClick: async () => {
+          try {
+            await musicApi.deleteSinger(singer.id);
+            setSingers((prev) => prev.filter((v) => v.id !== singer.id));
+            toast.success("Đã xoá giọng hát.");
+          } catch (e) {
+            toast.error(`Lỗi khi xoá giọng hát: ${(e as Error).message}`);
+          }
+        },
+      },
+    });
   };
 
   const handleDelete = (id: string) => {
@@ -604,6 +653,45 @@ export default function CloningVoice() {
               </span>
             </div>
 
+            {/* Loại giọng: đọc hay hát */}
+            <div className="flex flex-col gap-2">
+              <span className="font-label-caps text-xs text-on-surface-variant">Loại giọng</span>
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-surface-dim border border-white/10">
+                {(
+                  [
+                    { id: "speech", icon: "record_voice_over", label: "Giọng đọc", hint: "Lồng tiếng, đọc văn bản" },
+                    { id: "singing", icon: "music_note", label: "Giọng hát", hint: "Làm ca sĩ ở trang Tạo nhạc" },
+                  ] as const
+                ).map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => {
+                      setVoiceType(o.id);
+                      if (o.id === "singing" && gender === "all") setGender("female");
+                    }}
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-left transition-colors cursor-pointer ${
+                      voiceType === o.id
+                        ? "bg-primary/15 text-primary"
+                        : "text-on-surface-variant hover:text-on-surface hover:bg-white/5"
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[20px]">{o.icon}</span>
+                    <span className="flex flex-col">
+                      <span className="text-sm font-semibold">{o.label}</span>
+                      <span className="text-[11px] opacity-75">{o.hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {singing && (
+                <p className="text-[11px] text-on-surface-variant leading-relaxed">
+                  Nạp đoạn <b>đang hát</b> (bài có nhạc cũng được, app tự tách lấy giọng). Tổng 15–25 giây là đủ, dài hơn
+                  sẽ chỉ lấy 25 giây đầu. Khi tạo nhạc, AI soạn bài trước rồi đổi giọng hát sang giọng này.
+                </p>
+              )}
+            </div>
+
             {/* Vùng Quản lý Đa Mẫu (Multi-Sample Manager) */}
             <div className="flex flex-col gap-4">
               {/* Khu vực Dropzone khi chưa có mẫu hoặc muốn thêm */}
@@ -798,14 +886,14 @@ export default function CloningVoice() {
                             </button>
                           </div>
 
-                          {/* Ô nhập transcript riêng cho từng mẫu */}
-                          <input
+                          {/* Ô nhập transcript riêng cho từng mẫu (giọng hát không cần) */}
+                          {!singing && <input
                             type="text"
                             value={s.transcript}
                             onChange={(e) => handleUpdateTranscript(s.id, e.target.value)}
                             placeholder={`Văn bản mẫu #${idx + 1} (Tùy chọn, để trống Whisper sẽ tự nhận diện câu thoại)...`}
                             className="w-full bg-black/30 border border-white/5 rounded-lg px-3 py-1.5 text-xs text-on-surface placeholder:text-on-surface-variant/50 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/40 transition-colors"
-                          />
+                          />}
                         </div>
                       );
                     })}
@@ -818,7 +906,7 @@ export default function CloningVoice() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/5">
               <div className="flex flex-col gap-1.5 md:col-span-2">
                 <label className="font-label-caps text-xs text-on-surface-variant">
-                  Tên giọng đọc AI
+                  {singing ? "Tên giọng hát" : "Tên giọng đọc AI"}
                 </label>
                 <input
                   type="text"
@@ -852,7 +940,7 @@ export default function CloningVoice() {
                   onChange={(e) => setGender(e.target.value)}
                   className="bg-surface-dim border border-white/10 rounded-xl px-4 py-2.5 text-on-surface text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary transition-colors"
                 >
-                  <option value="all">Không xác định / Đa dạng</option>
+                  {!singing && <option value="all">Không xác định / Đa dạng</option>}
                   <option value="male">Nam</option>
                   <option value="female">Nữ</option>
                 </select>
@@ -872,7 +960,9 @@ export default function CloningVoice() {
                 <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
                   <input
                     type="checkbox"
-                    checked={separateVocals}
+                    checked={singing || separateVocals}
+                    disabled={singing}
+                    title={singing ? "Giọng hát luôn tách nhạc nền" : undefined}
                     onChange={(e) => setSeparateVocals(e.target.checked)}
                     className="sr-only peer"
                   />
@@ -902,7 +992,7 @@ export default function CloningVoice() {
                 <>
                   <Sparkles className="w-4 h-4" />
                   <span>
-                    KHỞI TẠO GIỌNG ĐỌC MỚI ({samples.length} MẪU • {totalDuration}s)
+                    {singing ? "LƯU GIỌNG HÁT MỚI" : "KHỞI TẠO GIỌNG ĐỌC MỚI"} ({samples.length} MẪU • {totalDuration}s)
                   </span>
                 </>
               )}
@@ -1253,12 +1343,53 @@ export default function CloningVoice() {
                 </h3>
               </div>
               <span className="text-xs font-mono-data px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-on-surface-variant">
-                {customVoices.length} giọng
+                {customVoices.length + singers.length} giọng
               </span>
             </div>
 
             <div className="flex flex-col gap-3 max-h-[600px] overflow-y-auto pr-1">
-              {customVoices.length === 0 ? (
+              {singers.map((singer) => (
+                <div
+                  key={singer.id}
+                  className="flex flex-col gap-3 p-4 rounded-xl bg-surface-dim border border-white/5 hover:border-white/15 transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3 min-w-0 mr-2">
+                      <div className="w-10 h-10 rounded-xl bg-secondary/10 border border-secondary/20 flex items-center justify-center text-secondary shrink-0">
+                        <span className="material-symbols-outlined text-[20px]">music_note</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-label-caps text-on-surface font-semibold truncate">{singer.name}</p>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <span className="text-[9px] px-1.5 rounded bg-secondary/20 text-secondary border border-secondary/30 font-semibold">
+                            Hát · {singer.gender === "female" ? "Nữ" : "Nam"}
+                          </span>
+                          <span className="text-[9px] px-1.5 rounded bg-white/5 text-on-surface-variant border border-white/10 font-mono-data">
+                            {singer.samples_count} mẫu ({singer.duration}s)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSinger(singer)}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-error/10 transition-colors shrink-0"
+                      title="Xoá giọng hát này"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <audio
+                    src={audioSrc(singer.url)}
+                    controls
+                    preload="none"
+                    className="w-full h-8 rounded"
+                    style={{ colorScheme: "dark" }}
+                  />
+                </div>
+              ))}
+
+              {customVoices.length === 0 && singers.length === 0 ? (
                 <div className="p-8 text-center text-on-surface-variant font-mono-data text-xs border border-dashed border-white/10 rounded-xl bg-surface-dim">
                   Bạn chưa tạo giọng nào. Hãy nạp mẫu âm thanh ở bên trái để clone giọng đầu tiên!
                 </div>
@@ -1282,6 +1413,9 @@ export default function CloningVoice() {
                           <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                             <span className="text-[11px] text-on-surface-variant/70 font-mono-data">
                               ID: {voice.id.replace("custom_", "")}
+                            </span>
+                            <span className="text-[9px] px-1.5 rounded bg-primary/15 text-primary border border-primary/25 font-semibold">
+                              Đọc
                             </span>
                             {voice.samples_count && (
                               <span className="text-[9px] px-1.5 py-0.2 rounded bg-primary/20 text-primary border border-primary/30 font-semibold font-mono-data">

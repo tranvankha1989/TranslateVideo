@@ -92,29 +92,122 @@ async def fetch_all_voices() -> list[dict]:
     return voices
 
 
-def clean_audio_sample(input_path: Path, output_path: Path) -> Path:
+ROFORMER_MODEL = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+SEPARATOR_MODELS_DIR = BASE_DIR / "models" / "audio_separator"
+
+# Chạy BS-RoFormer trong tiến trình con: giải phóng VRAM ngay khi xong, lỗi không kéo sập backend
+_ROFORMER_SCRIPT = """
+import sys
+from audio_separator.separator import Separator
+src, out_dir, model_dir, model = sys.argv[1:5]
+sep = Separator(output_dir=out_dir, model_file_dir=model_dir, output_format="WAV", output_single_stem="Vocals")
+sep.load_model(model_filename=model)
+sep.separate(src)
+"""
+
+
+def _separate_vocals_roformer(input_path: Path, work_dir: Path) -> Path | None:
     """
-    Tách lọc nhạc nền và tạp âm cho mẫu giọng nói bằng bộ lọc FFmpeg âm thanh chuyên nghiệp:
-    - Highpass 80Hz: Khử rung ù tần số thấp
-    - Lowpass 10000Hz: Khử tiếng rít chói tai
-    - Afftdn: Khử nhiễu nền
-    - Dynaudnorm: Cân bằng biên độ âm học
+    Tách giọng bằng BS-RoFormer (audio-separator): sạch hơn Demucs rõ rệt, ít sót nhạc nền.
+    Lần đầu tự tải model ~600 MB vào backend/models/audio_separator.
+    GTX 1650: ~3.5 giây xử lý cho mỗi giây âm thanh (mẫu 25 giây ≈ 1,5 phút). CPU chậm hơn nhiều.
     """
+    import subprocess
+    import sys
+    import time
+
+    out_dir = work_dir / "roformer_out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    SEPARATOR_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    cmd = [sys.executable, "-c", _ROFORMER_SCRIPT, str(input_path), str(out_dir),
+           str(SEPARATOR_MODELS_DIR), ROFORMER_MODEL]
+    started = time.time()
     try:
-        import subprocess
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", str(input_path),
-            "-af", "highpass=f=80,lowpass=f=10000,afftdn=nf=-25dB,dynaudnorm=p=0.9:m=10.0",
-            "-ar", "24000",
-            "-ac", "1",
-            str(output_path),
-        ]
-        res = subprocess.run(cmd, capture_output=True)
-        if res.returncode == 0 and output_path.exists() and output_path.stat().st_size > 0:
-            return output_path
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     except Exception as e:
-        logger.warning(f"Lỗi lọc tạp âm FFmpeg: {e}, dùng file gốc thay thế.")
+        logger.warning(f"⚠️ [Clone] Không chạy được BS-RoFormer: {e}")
+        return None
+    vocals = next(out_dir.glob("*(Vocals)*.wav"), None)
+    if res.returncode != 0 or vocals is None:
+        logger.warning(f"⚠️ [Clone] BS-RoFormer lỗi (mã {res.returncode}): {(res.stderr or '')[-400:]}")
+        return None
+    logger.info(f"🎙️ [Clone] Đã tách giọng khỏi nhạc nền bằng BS-RoFormer sau {time.time() - started:.1f}s")
+    return vocals
+
+
+def _separate_vocals(input_path: Path, work_dir: Path) -> Path | None:
+    """Tách giọng khỏi nhạc nền: BS-RoFormer trước, lỗi thì dùng Demucs dự phòng."""
+    return _separate_vocals_roformer(input_path, work_dir) or _separate_vocals_demucs(input_path, work_dir)
+
+
+def _separate_vocals_demucs(input_path: Path, work_dir: Path) -> Path | None:
+    """
+    Dự phòng: tách giọng khỏi nhạc nền bằng Demucs (--two-stems=vocals).
+    Có GPU: htdemucs_ft (sạch hơn); chỉ CPU: htdemucs (nhanh hơn ~4 lần). Mẫu clone chỉ 5–25 giây nên CPU vẫn chạy được.
+    Trả về đường dẫn vocals.wav, hoặc None nếu Demucs không chạy được.
+    """
+    import subprocess
+    import sys
+    import time
+
+    try:
+        import torch
+        has_cuda = torch.cuda.is_available()
+    except Exception:
+        has_cuda = False
+    model = "htdemucs_ft" if has_cuda else "htdemucs"
+    out_dir = work_dir / "demucs_out"
+    cmd = [
+        sys.executable, "-m", "demucs.separate",
+        "--two-stems=vocals",
+        "-n", model,
+        "-d", "cuda" if has_cuda else "cpu",
+        "-o", str(out_dir),
+        str(input_path),
+    ]
+    started = time.time()
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    except Exception as e:
+        logger.warning(f"⚠️ [Clone] Không chạy được Demucs để tách nhạc nền: {e}")
+        return None
+    vocals = out_dir / model / input_path.stem / "vocals.wav"
+    if res.returncode != 0 or not vocals.exists():
+        logger.warning(f"⚠️ [Clone] Demucs lỗi (mã {res.returncode}): {(res.stderr or '')[-300:]}")
+        return None
+    logger.info(f"🎙️ [Clone] Đã tách giọng khỏi nhạc nền bằng {model} sau {time.time() - started:.1f}s")
+    return vocals
+
+
+def clean_audio_sample(input_path: Path, output_path: Path, sample_rate: int = 24000) -> Path:
+    """
+    Làm sạch mẫu giọng trước khi clone:
+    1. Tách giọng khỏi nhạc nền bằng BS-RoFormer (dự phòng: Demucs). Bộ lọc FFmpeg không bỏ được nhạc nền.
+    2. Lọc nhẹ bằng FFmpeg: highpass 70Hz khử ù, afftdn khử nhiễu nền đều (quạt, xì).
+    Cả hai bộ tách đều lỗi thì chỉ lọc FFmpeg như trước. Mọi bước lỗi thì dùng file gốc.
+    """
+    import subprocess
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="clone_sep_") as tmp:
+        source = _separate_vocals(input_path, Path(tmp)) or input_path
+        if source == input_path:
+            logger.warning("⚠️ [Clone] Không tách được nhạc nền, chỉ lọc tạp âm bằng FFmpeg.")
+        try:
+            cmd = [
+                "ffmpeg", "-y",
+                "-i", str(source),
+                "-af", "highpass=f=70,afftdn=nf=-25",
+                "-ar", str(sample_rate),
+                "-ac", "1",
+                str(output_path),
+            ]
+            res = subprocess.run(cmd, capture_output=True)
+            if res.returncode == 0 and output_path.exists() and output_path.stat().st_size > 0:
+                return output_path
+            logger.warning(f"⚠️ [Clone] FFmpeg lọc tạp âm lỗi (mã {res.returncode}), dùng file gốc.")
+        except Exception as e:
+            logger.warning(f"Lỗi lọc tạp âm FFmpeg: {e}, dùng file gốc thay thế.")
     return input_path
 
 
@@ -184,7 +277,8 @@ async def clone_custom_voice(
             if separate_vocals:
                 cleaned_path = BASE_DIR / f"clean_{custom_id}_{idx}.wav"
                 temp_paths.append(cleaned_path)
-                load_target = clean_audio_sample(temp_path, cleaned_path)
+                # Demucs mất vài giây đến cả phút: chạy ở luồng riêng để backend không bị đứng
+                load_target = await asyncio.to_thread(clean_audio_sample, temp_path, cleaned_path)
 
             # Load audio về 24,000Hz mono
             y, _ = librosa.load(str(load_target), sr=SAMPLE_RATE)

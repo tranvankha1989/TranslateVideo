@@ -33,6 +33,7 @@ pydub>=0.25.1
 scipy>=1.13.0
 numpy>=1.26.0
 demucs>=4.0.0
+audio-separator>=0.49.0  # BS-RoFormer: tách giọng sạch khi clone giọng (cần numpy>=2)
 av>=11.0.0
 
 # --- 4. Auto Captioning & Speech-to-Text ---

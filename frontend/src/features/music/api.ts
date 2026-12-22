@@ -1,0 +1,103 @@
+import { API_BASE_URL } from "@/constants/api";
+import type {
+  SingerVoice,
+  GenerateMusicPayload,
+  MusicOptions,
+  MusicSettings,
+  MusicStyleSelection,
+  MusicTrack,
+  MusicWorkerHealth,
+  SongLength,
+  WriteLyricsResult,
+} from "./types";
+
+const BASE = `${API_BASE_URL}/api/music`;
+
+/** Gemini key dùng chung với trang Dịch Video (lưu ở trình duyệt). */
+export const GEMINI_KEY_STORAGE = "gemini_api_key";
+
+export function getGeminiKey(): string {
+  return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim();
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+  });
+  if (!res.ok) {
+    let detail = `Lỗi máy chủ (HTTP ${res.status})`;
+    try {
+      const data = await res.json();
+      if (typeof data?.detail === "string") detail = data.detail;
+      else if (Array.isArray(data?.detail)) detail = "Dữ liệu nhập chưa hợp lệ.";
+    } catch {
+      /* phản hồi không phải JSON */
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const musicApi = {
+  options: () => request<MusicOptions>("/options"),
+  settings: () => request<MusicSettings>("/settings"),
+  saveSettings: (worker_url: string, worker_key: string | null, notebook_url?: string | null) =>
+    request<MusicSettings>("/settings", {
+      method: "POST",
+      body: JSON.stringify({ worker_url, worker_key, notebook_url: notebook_url ?? null }),
+    }),
+  testWorker: (worker_url: string | null, worker_key: string | null) =>
+    request<MusicWorkerHealth>("/worker/test", {
+      method: "POST",
+      body: JSON.stringify({ worker_url, worker_key }),
+    }),
+  health: () => request<MusicWorkerHealth>("/worker/health"),
+  writeLyrics: (
+    idea: string,
+    length: SongLength,
+    style: MusicStyleSelection,
+    draft_lyrics = "",
+  ) =>
+    request<WriteLyricsResult>("/lyrics", {
+      method: "POST",
+      body: JSON.stringify({
+        idea,
+        length,
+        style,
+        draft_lyrics,
+        api_key: getGeminiKey() || null,
+      }),
+    }),
+  generate: (payload: GenerateMusicPayload) =>
+    request<{ tracks: MusicTrack[] }>("/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  tracks: () => request<{ tracks: MusicTrack[] }>("/tracks"),
+  updateTrack: (id: string, patch: { title?: string; favorite?: boolean }) =>
+    request<MusicTrack>(`/tracks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  cancelTrack: (id: string) =>
+    request<MusicTrack>(`/tracks/${id}/cancel`, { method: "POST" }),
+  deleteTrack: (id: string) =>
+    request<{ ok: boolean }>(`/tracks/${id}`, { method: "DELETE" }),
+  singers: () => request<SingerVoice[]>("/singers"),
+  /** Lưu giọng ca sĩ của bài đã tạo làm giọng hát clone (tách nhạc nền trên máy, 1–3 phút). */
+  saveSingerFromTrack: (
+    trackId: string,
+    body: { name: string; gender: "male" | "female"; variant: "main" | "original" },
+  ) =>
+    request<SingerVoice>(`/tracks/${trackId}/singer`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteSinger: (id: string) =>
+    request<{ ok: boolean }>(`/singers/${id}`, { method: "DELETE" }),
+};
+
+export function audioSrc(url: string): string {
+  return url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+}

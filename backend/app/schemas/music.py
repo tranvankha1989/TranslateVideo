@@ -1,0 +1,191 @@
+"""
+app/schemas/music.py
+────────────────────
+Schema cho tính năng Tạo nhạc AI (YuE2 chạy trên Kaggle worker).
+"""
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+SongLength = Literal["short", "medium", "full"]
+CotMode = Literal["full", "melody", "off"]
+TrackStatus = Literal["queued", "running", "completed", "failed", "cancelled"]
+
+
+class MusicStyleSelection(BaseModel):
+    """Các lựa chọn trên bảng "Giọng & cảm xúc" (giá trị là id trong /api/music/options)."""
+    genre: Optional[str] = None
+    vocal: Optional[str] = None
+    timbres: list[str] = Field(default_factory=list)
+    techniques: list[str] = Field(default_factory=list)
+    emotions: list[str] = Field(default_factory=list)
+    arc: Optional[str] = None
+    tempo: Optional[str] = None
+    bpm: Optional[int] = Field(default=None, ge=40, le=220)
+    instruments: str = Field(default="", max_length=300)
+    extra: str = Field(default="", max_length=400)
+    # Prompt phong cách tự viết/dán (tiếng Anh, kiểu "Style of Music"): có thì dùng thay cho các nút chọn
+    prompt: str = Field(default="", max_length=1000)
+
+
+class MusicOption(BaseModel):
+    id: str
+    label: str
+    hint: str = ""
+    # Đoạn tiếng Anh ghép vào style gửi YuE2 (để app xem trước prompt)
+    prompt: str = ""
+    # Nhạc cụ đi kèm (tiếng Việt), chỉ có ở nhóm Dòng nhạc
+    detail: str = ""
+
+
+class MusicOptionGroup(BaseModel):
+    key: str
+    label: str
+    multi: bool
+    options: list[MusicOption]
+
+
+class MusicOptionsResponse(BaseModel):
+    groups: list[MusicOptionGroup]
+    lengths: list[MusicOption]
+
+
+class SingerVoice(BaseModel):
+    """Giọng hát clone (mẫu đang hát) dùng để đổi giọng ca sĩ của bài."""
+    id: str
+    name: str
+    gender: str
+    duration: float
+    samples_count: int = 1
+    separated: bool = True
+    url: str
+    created_at: float
+
+
+class MusicSettingsResponse(BaseModel):
+    worker_url: str
+    worker_key_set: bool
+    worker_key_hint: str = ""
+    gemini_key_set: bool
+    notebook_url: str = ""
+
+
+class UpdateMusicSettingsRequest(BaseModel):
+    worker_url: str = Field(default="", max_length=500)
+    # None = giữ nguyên mật khẩu đang lưu; "" = xóa
+    worker_key: Optional[str] = Field(default=None, max_length=200)
+    # None = giữ nguyên; "" = xóa
+    notebook_url: Optional[str] = Field(default=None, max_length=500)
+
+
+class TestMusicWorkerRequest(BaseModel):
+    worker_url: Optional[str] = Field(default=None, max_length=500)
+    worker_key: Optional[str] = Field(default=None, max_length=200)
+
+
+class MusicWorkerGpu(BaseModel):
+    index: int
+    state: str
+    name: Optional[str] = None
+    backend: Optional[str] = None
+    job_id: Optional[str] = None
+    error: Optional[str] = None
+
+
+class MusicWorkerHealth(BaseModel):
+    ok: bool
+    configured: bool
+    auth_ok: bool = True
+    latency_ms: Optional[int] = None
+    ready_gpus: int = 0
+    gpus: list[MusicWorkerGpu] = Field(default_factory=list)
+    queued: int = 0
+    running: int = 0
+    idle_shutdown_in_seconds: Optional[int] = None
+    uptime_seconds: Optional[int] = None
+    version: Optional[str] = None
+    error: Optional[str] = None
+    # Bộ đổi giọng hát clone trên worker: disabled | installing | ready | failed (None = worker cũ chưa hỗ trợ)
+    voice_clone_state: Optional[str] = None
+    voice_clone_error: Optional[str] = None
+
+
+class WriteLyricsRequest(BaseModel):
+    idea: str = Field(..., min_length=2, max_length=1500)
+    length: SongLength = "full"
+    style: MusicStyleSelection = Field(default_factory=MusicStyleSelection)
+    draft_lyrics: str = Field(default="", max_length=6000)
+    # Key Gemini lưu ở trình duyệt (dùng chung với trang Dịch Video); bỏ trống = dùng GEMINI_API_KEY trong .env
+    api_key: Optional[str] = Field(default=None, max_length=200)
+
+
+class WriteLyricsResponse(BaseModel):
+    title: str
+    lyrics: str
+    style_hint: str = ""
+    # Phong cách AI chọn cho bài (phần người dùng đã chọn được giữ nguyên)
+    style: Optional[MusicStyleSelection] = None
+    model: Optional[str] = None
+
+
+class GenerateMusicRequest(BaseModel):
+    title: str = Field(default="", max_length=200)
+    lyrics: str = Field(..., min_length=1, max_length=6000)
+    style: MusicStyleSelection = Field(default_factory=MusicStyleSelection)
+    idea: str = Field(default="", max_length=1500)
+    cot: CotMode = "full"
+    variants: int = Field(default=2, ge=1, le=4)
+    seed: Optional[int] = Field(default=None, ge=0, lt=2**31)
+    # Giọng hát clone (presets/singing): worker đổi giọng ca sĩ sang giọng này sau khi tạo bài
+    singer_id: Optional[str] = Field(default=None, pattern=r"^sing_[a-f0-9]{8}$")
+
+
+class SaveSingerFromTrackRequest(BaseModel):
+    """Lưu giọng ca sĩ trong một bài đã tạo thành giọng hát clone."""
+    name: str = Field(..., min_length=1, max_length=60)
+    gender: Literal["male", "female"]
+    # "original" = bản giọng AI gốc (bài có đổi giọng), mặc định là bản đang nghe chính
+    variant: Literal["main", "original"] = "main"
+
+
+class MusicTrack(BaseModel):
+    id: str
+    batch_id: str
+    variant: int
+    title: str
+    status: TrackStatus
+    stage: str = ""
+    progress: float = 0.0
+    queue_position: Optional[int] = None
+    style_text: str
+    style: MusicStyleSelection
+    lyrics: str
+    idea: str = ""
+    cot: CotMode = "full"
+    seed: Optional[int] = None
+    favorite: bool = False
+    error: Optional[str] = None
+    audio_url: Optional[str] = None
+    duration_seconds: Optional[float] = None
+    gen_seconds: Optional[float] = None
+    estimated_song_seconds: Optional[float] = None
+    created_at: float
+    started_at: Optional[float] = None
+    finished_at: Optional[float] = None
+    singer_id: Optional[str] = None
+    singer_name: Optional[str] = None
+    # Bản giọng AI gốc (trước khi đổi sang giọng clone) để nghe so sánh
+    original_audio_url: Optional[str] = None
+
+
+class MusicTrackListResponse(BaseModel):
+    tracks: list[MusicTrack]
+
+
+class GenerateMusicResponse(BaseModel):
+    tracks: list[MusicTrack]
+
+
+class UpdateMusicTrackRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    favorite: Optional[bool] = None

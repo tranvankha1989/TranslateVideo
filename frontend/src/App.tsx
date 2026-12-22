@@ -9,6 +9,7 @@ import CloningVoice from "./pages/CloningVoice";
 import AutoCaption from "./pages/AutoCaption";
 import VideoTranslate from "./pages/VideoTranslate";
 import Settings from "./pages/Settings";
+import MusicStudio from "./pages/MusicStudio";
 
 import { useAutoCloseOnExit } from "./hooks/useAutoCloseOnExit";
 import { GlobalLicenseGuard } from "./components/GlobalLicenseGuard";
@@ -27,6 +28,7 @@ export default function App() {
             <Route path="projects" element={<Projects />} />
             <Route path="projects/:id" element={<ProjectDetail />} />
             <Route path="cloning-voice" element={<CloningVoice />} />
+            <Route path="music" element={<MusicStudio />} />
             <Route path="autocaption" element={<AutoCaption />} />
             <Route path="caption" element={<AutoCaption />} />
             <Route path="settings" element={<Settings />} />

@@ -26,3 +26,9 @@ build/
 *.egg-info/
 
 local_models/
+# Model AI tải về khi chạy (BS-RoFormer ~600 MB)
+models/
+
+# Giọng hát clone của người dùng (trang Tạo nhạc)
+presets/singing/
+presets/singing_voices.json

@@ -103,6 +103,12 @@ def apply_update_zip(zip_bytes: bytes, project_root: Path) -> None:
         "backend/presets/custom",
         "backend/presets/custom_voices.json",
         "backend/presets/custom_voices_user.json",
+        "presets/singing",
+        "presets/singing_voices.json",
+        "backend/presets/singing",
+        "backend/presets/singing_voices.json",
+        "models",
+        "backend/models",
         "logs",
         "backend/logs",
     }

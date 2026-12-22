@@ -1,0 +1,175 @@
+export type SongLength = "short" | "medium" | "full";
+export type CotMode = "full" | "melody" | "off";
+export type TrackStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+export interface MusicStyleSelection {
+  genre: string | null;
+  vocal: string | null;
+  timbres: string[];
+  techniques: string[];
+  emotions: string[];
+  arc: string | null;
+  tempo: string | null;
+  bpm: number | null;
+  instruments: string;
+  extra: string;
+  /** Prompt phong cách tự viết/dán (tiếng Anh): có thì dùng thay cho các nút chọn. */
+  prompt: string;
+}
+
+export type StyleGroupKey =
+  | "genre"
+  | "vocal"
+  | "timbres"
+  | "techniques"
+  | "emotions"
+  | "arc"
+  | "tempo";
+
+export interface MusicOption {
+  id: string;
+  label: string;
+  hint: string;
+  /** Đoạn tiếng Anh ghép vào style gửi YuE2 (backend cũ không trả về). */
+  prompt?: string;
+  /** Nhạc cụ đi kèm (tiếng Việt), chỉ có ở nhóm Dòng nhạc. */
+  detail?: string;
+}
+
+export interface MusicOptionGroup {
+  key: StyleGroupKey;
+  label: string;
+  multi: boolean;
+  options: MusicOption[];
+}
+
+export interface MusicOptions {
+  groups: MusicOptionGroup[];
+  lengths: MusicOption[];
+}
+
+export interface MusicSettings {
+  worker_url: string;
+  worker_key_set: boolean;
+  worker_key_hint: string;
+  gemini_key_set: boolean;
+  /** Link notebook YuE2 Music Worker trên Kaggle (nút "Mở Kaggle"). */
+  notebook_url: string;
+}
+
+export interface MusicWorkerGpu {
+  index: number;
+  state: string;
+  name?: string | null;
+  backend?: string | null;
+  job_id?: string | null;
+  error?: string | null;
+}
+
+export interface MusicWorkerHealth {
+  ok: boolean;
+  configured: boolean;
+  auth_ok: boolean;
+  latency_ms: number | null;
+  ready_gpus: number;
+  gpus: MusicWorkerGpu[];
+  queued: number;
+  running: number;
+  idle_shutdown_in_seconds: number | null;
+  /** Worker đã chạy bao lâu trong phiên Kaggle này (giây) */
+  uptime_seconds: number | null;
+  version: string | null;
+  error: string | null;
+  /** Bộ đổi giọng hát clone trên worker; null = worker cũ chưa hỗ trợ. */
+  voice_clone_state: "disabled" | "installing" | "ready" | "failed" | null;
+  voice_clone_error: string | null;
+}
+
+/** Giọng hát clone (mẫu đang hát) để đổi giọng ca sĩ của bài. */
+export interface SingerVoice {
+  id: string;
+  name: string;
+  gender: "male" | "female";
+  duration: number;
+  samples_count: number;
+  separated: boolean;
+  url: string;
+  created_at: number;
+}
+
+export interface WriteLyricsResult {
+  title: string;
+  lyrics: string;
+  style_hint: string;
+  style: MusicStyleSelection | null;
+  model: string | null;
+}
+
+export interface GenerateMusicPayload {
+  title: string;
+  lyrics: string;
+  style: MusicStyleSelection;
+  idea: string;
+  cot: CotMode;
+  variants: number;
+  seed: number | null;
+  singer_id: string | null;
+}
+
+export interface MusicTrack {
+  id: string;
+  batch_id: string;
+  variant: number;
+  title: string;
+  status: TrackStatus;
+  stage: string;
+  progress: number;
+  queue_position: number | null;
+  style_text: string;
+  style: MusicStyleSelection;
+  lyrics: string;
+  idea: string;
+  cot: CotMode;
+  seed: number | null;
+  favorite: boolean;
+  error: string | null;
+  audio_url: string | null;
+  duration_seconds: number | null;
+  gen_seconds: number | null;
+  estimated_song_seconds: number | null;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  singer_id: string | null;
+  singer_name: string | null;
+  /** Bản giọng AI gốc trước khi đổi sang giọng clone. */
+  original_audio_url: string | null;
+}
+
+export const EMPTY_STYLE: MusicStyleSelection = {
+  genre: null,
+  vocal: null,
+  timbres: [],
+  techniques: [],
+  emotions: [],
+  arc: null,
+  tempo: null,
+  bpm: null,
+  instruments: "",
+  extra: "",
+  prompt: "",
+};
+
+export const SECTION_TAGS = [
+  "Intro",
+  "Verse",
+  "Pre-Chorus",
+  "Chorus",
+  "Bridge",
+  "Interlude",
+  "Outro",
+] as const;
+
+export function isActive(status: TrackStatus): boolean {
+  return status === "queued" || status === "running";
+}

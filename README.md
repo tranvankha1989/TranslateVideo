@@ -16,6 +16,7 @@ Một ứng dụng toàn diện giúp **Dịch Video AI**, dịch phụ đề đ
   - **Tạo giọng Random:** Tự sinh các giọng nói ngẫu nhiên mới lạ, nghe thử trực tiếp, nếu ưng ý có thể lưu lại vào danh sách giọng để sử dụng lâu dài, hoặc hủy bỏ nhanh chóng.
   - **Sao chép giọng (Clone Voice):** Tải file hoặc thu âm trực tiếp (3 - 15 giây).
   - **Bóc băng tự động:** Tùy chọn nhập transcript hoặc để trống, hệ thống sẽ tự động dùng Whisper ASR để trích xuất văn bản và lưu prompt `.pt`.
+- 🎵 **Tạo Nhạc AI (YuE2 trên GPU Kaggle miễn phí):** Gemini viết lời từ ý tưởng, YuE2 hát tiếng Việt kèm nhạc nền. Chọn dòng nhạc (Nhạc trẻ, Bolero, Tình ca xưa, Remix...) là có sẵn nhạc cụ phù hợp. Máy tính không cần card đồ họa mạnh. Xem [cách cài Kaggle](#-tạo-nhạc-ai-trên-gpu-kaggle-miễn-phí).
 - 📁 **Quản Lý Dự Án (Projects):** Gom nhóm các file âm thanh theo từng dự án riêng biệt (Podcast, Audiobook, Video quảng cáo, v.v.).
 - 🎧 **Thư Viện (Library):** Lưu trữ toàn bộ lịch sử tạo âm thanh, nghe lại, tải xuống nhanh chóng, sao chép văn bản và quản lý danh mục.
 - 🖥️ **Tiện Ích Khởi Chạy 1-Click & System Tray:**
@@ -122,6 +123,80 @@ Mở file [`notebooks/OmniVoice_Colab_T4.ipynb`](file:///d:/Coding/VSCode/self-t
 #### 🌐 Cách 2: Kết nối ngẫu nhiên qua Cloudflare Tunnel (Không cần đăng ký)
 - Trên Colab, chọn `TUNNEL_METHOD = "cloudflare"` rồi bấm **Play (▶️)**.
 - Sau khi chạy xong, copy URL dạng `https://xxxx.trycloudflare.com` dán vào `REMOTE_GPU_URL` trong file `backend/.env`.
+
+---
+
+## 🎵 Tạo Nhạc AI Trên GPU Kaggle (Miễn Phí)
+
+Trang **Tạo nhạc** dùng mô hình **YuE2-3B** để hát. Mô hình này cần GPU mạnh nên chạy trên **Kaggle** (miễn phí khoảng 30 giờ GPU mỗi tuần, 2 card Tesla T4). Máy tính của bạn chỉ gửi yêu cầu và tải bài về.
+
+> ⚠️ Trọng số YuE2 dùng giấy phép **CC BY-NC 4.0**: **không dùng cho mục đích thương mại**.
+
+Hướng dẫn đầy đủ (cách dùng trang Tạo nhạc, thời gian tạo, giọng hát clone): [HDSD/HUONG_DAN_TAO_NHAC_AI.md](HDSD/HUONG_DAN_TAO_NHAC_AI.md).
+
+### Bước 1. Chuẩn bị tài khoản (làm 1 lần)
+1. **Kaggle:** đăng ký tại [kaggle.com](https://www.kaggle.com), rồi vào **Settings → Phone verification** để xác minh số điện thoại. Chưa xác minh thì Kaggle không cho dùng GPU và Internet.
+2. **ngrok** (để địa chỉ worker cố định, không phải dán lại mỗi lần):
+   - Đăng ký miễn phí tại [dashboard.ngrok.com](https://dashboard.ngrok.com).
+   - Vào [Your Authtoken](https://dashboard.ngrok.com/get-started/your-authtoken), bấm **Copy** để lấy **Authtoken**.
+   - Vào **Domains**, nhận 1 tên miền miễn phí, ví dụ `ten-cua-ban.ngrok-free.dev`.
+
+> ❗ Lấy đúng **Authtoken**, không lấy **API Key** (hai mã nằm ở hai trang khác nhau). Chỉ dán chuỗi mã, không dán cả câu lệnh `ngrok config add-authtoken ...`. Tên miền phải thuộc **cùng tài khoản ngrok** với authtoken.
+
+### Bước 2. Đưa 2 notebook lên Kaggle (làm 1 lần)
+Trên Kaggle bấm **Create → New Notebook → File → Import Notebook**, lần lượt chọn 2 file trong thư mục `notebooks/`:
+
+| File | Dùng để |
+| :--- | :--- |
+| `YuE2_Music_Prepare_Kaggle.ipynb` | Tải sẵn thư viện và model thành "bộ cài". Chạy **1 lần**, bằng CPU, không tốn quota GPU. |
+| `YuE2_Music_Worker_Kaggle.ipynb` | Máy chủ tạo nhạc. Chạy **mỗi lần muốn tạo nhạc**. |
+
+### Bước 3. Tạo bộ cài (làm 1 lần)
+1. Mở notebook **YuE2 Music Prepare**.
+2. Ở **Session options** (cột phải): **Accelerator: None**, **Internet: On**.
+3. Bấm **Save Version → Save & Run All (Commit) → Save**, rồi chờ khoảng 15–25 phút đến khi báo **Complete**.
+
+### Bước 4. Cấu hình notebook Worker (làm 1 lần)
+Mở notebook **YuE2 Music Worker**:
+1. **Session options**: **Accelerator: GPU T4 x2**, **Internet: On**.
+2. **Add-ons → Secrets**: thêm 3 secret và bật ô **Attached** cho notebook này:
+
+   | Tên secret | Giá trị |
+   | :--- | :--- |
+   | `NGROK_AUTHTOKEN` | Authtoken ngrok ở bước 1 |
+   | `NGROK_DOMAIN` | Tên miền ngrok, ví dụ `ten-cua-ban.ngrok-free.dev` |
+   | `MUSIC_WORKER_KEY` | Mật khẩu tự đặt, để người lạ không dùng được GPU của bạn |
+
+3. **Add Input → Your Work → Notebooks**: chọn **YuE2 Music Prepare** để gắn bộ cài.
+4. Sao chép link notebook trên thanh địa chỉ trình duyệt (dạng `kaggle.com/code/ten-ban/yue2-music-worker-kaggle`) để dán vào app ở bước 6.
+
+### Bước 5. Mỗi lần muốn tạo nhạc
+1. Mở notebook **YuE2 Music Worker**, bấm **Run All** (phải giữ tab mở), hoặc **Save Version → Save & Run All** để chạy ngầm.
+2. Chờ đến khi log in ra khung **WORKER TẠO NHẠC ĐÃ SẴN SÀNG** kèm **Địa chỉ worker**. Có gắn bộ cài thì mất vài phút.
+   - Notebook chỉ mở kết nối **sau khi GPU đầu tiên nạp xong model** (bước `[5/5]`). Trong lúc đang ở bước `[4/5]` thì app báo "Worker đang tắt" là bình thường, cứ chờ.
+3. Worker **tự tắt sau 30 phút không có việc** để tiết kiệm quota (đổi `IDLE_MINUTES` trong ô cấu hình của notebook).
+
+### Bước 6. Kết nối app (làm 1 lần nếu dùng tên miền ngrok)
+Trong app vào **Tạo nhạc → nút Máy chủ**:
+- **Link notebook Kaggle**: dán link ở bước 4. Lần sau chỉ cần bấm **Mở Kaggle** trên trang Tạo nhạc là vào thẳng notebook.
+- **Địa chỉ worker**: dán tên miền ngrok, ví dụ `ten-cua-ban.ngrok-free.dev`. Không cần gõ `https://`, app tự thêm.
+- **Mật khẩu worker**: giống secret `MUSIC_WORKER_KEY`.
+- Bấm **Thử kết nối**, thấy "GPU sẵn sàng" thì bấm **Lưu**.
+
+Máy khác cài app không cần GPU: chỉ cần dán cùng địa chỉ và mật khẩu worker là dùng được.
+
+### Lỗi thường gặp khi chạy trên Kaggle
+
+| Hiện tượng | Cách xử lý |
+| :--- | :--- |
+| App báo "Worker đang tắt" dù notebook đang chạy | Notebook chưa tới bước `[5/5]`, GPU còn đang nạp model. Chờ tới khi log in khung **ĐÃ SẴN SÀNG**. |
+| Log báo `ERR_NGROK_105` / `authtoken ... does not look like a proper ngrok authtoken` | Secret `NGROK_AUTHTOKEN` sai. Vào trang Your Authtoken, copy lại đúng mã (không phải API Key) rồi dán đè vào secret. |
+| Log báo tên miền thuộc tài khoản ngrok khác | `NGROK_DOMAIN` và `NGROK_AUTHTOKEN` phải cùng một tài khoản ngrok. |
+| Notebook in địa chỉ `...trycloudflare.com` | Không mở được ngrok nên notebook chuyển sang Cloudflare. Địa chỉ này **đổi mỗi lần chạy** và đôi khi không truy cập được. Nên sửa ngrok để dùng địa chỉ cố định. |
+| "Sai mật khẩu worker" | Mật khẩu trong app phải trùng secret `MUSIC_WORKER_KEY`. |
+| Lỗi đỏ `ERROR: pip's dependency resolver...` | Chỉ là cảnh báo, bỏ qua. |
+| Notebook báo "Bộ cài không khớp môi trường Kaggle" | Kaggle vừa nâng cấp môi trường. Chạy lại notebook **YuE2 Music Prepare** (Save Version). |
+| Hết quota GPU | Kaggle cấp lại mỗi tuần. Xem ở **Settings → Accelerator quota**. |
 
 ---
 

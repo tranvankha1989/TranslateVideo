@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { path: "/video-translate", label: "Dịch Video", icon: "translate" },
   { path: "/autocaption", label: "Auto Caption", icon: "subtitles" },
   { path: "/cloning-voice", label: "Tạo giọng mới", icon: "record_voice_over" },
+  { path: "/music", label: "Tạo nhạc", icon: "music_note" },
   { path: "/library", label: "Thư viện", icon: "folder_open" },
   { path: "/projects", label: "Dự án", icon: "folder_shared" },
 ];
