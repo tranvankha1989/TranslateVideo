@@ -1,6 +1,6 @@
 {
-  "version": "3.14.15",
+  "version": "3.15.0",
   "name": "VideoTranslate AI",
-  "release_date": "2026-11-27",
-  "description": "Nâng cấp V3.14.15: Nút Dừng xử lý dừng đúng cả khi đã chuyển trang, hết hiện 100% khi còn đang tạo; thêm công tắc bật/tắt giao diện trong suốt ở trang Cài đặt"
+  "release_date": "2026-12-23",
+  "description": "Trang Tạo nhạc AI (YuE2 trên GPU Kaggle miễn phí), Ca sĩ riêng: chọn và nghe thử, lưu từ bài đã tạo, thiết kế giọng hát mới"
 }
