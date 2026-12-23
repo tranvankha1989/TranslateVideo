@@ -1,6 +1,6 @@
 {
-  "version": "3.15.1",
+  "version": "3.15.2",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-23",
-  "description": "Tạo nhạc: lời hát có nhấn nhá hơn, 16 dòng nhạc gọn và nhất quán, notebook Colab dự phòng khi Kaggle kẹt hàng đợi"
+  "description": "Tạo nhạc: AI viết lời 2 bước, máy tự soát lỗi (đếm chữ, dấu bằng trắc, lặp vần, thiếu đoạn) rồi Gemini biên tập lại cho chuẩn như nhạc sĩ"
 }
