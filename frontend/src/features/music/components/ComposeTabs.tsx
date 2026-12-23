@@ -290,7 +290,11 @@ export function CustomTab() {
             <span className={cn("material-symbols-outlined text-[16px]", isWriting && "animate-spin")}>
               {isWriting ? "progress_activity" : "auto_fix_high"}
             </span>
-            {lyrics.trim() ? "AI chỉnh lời cho dễ hát" : "AI viết lời từ ý tưởng"}
+            {isWriting
+              ? "AI đang viết và biên tập lời..."
+              : lyrics.trim()
+                ? "AI chỉnh lời cho dễ hát"
+                : "AI viết lời từ ý tưởng"}
           </button>
         </div>
         <LyricsEditor value={lyrics} onChange={(v) => setDraft({ lyrics: v })} disabled={isWriting} />
