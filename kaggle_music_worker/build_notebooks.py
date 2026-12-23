@@ -5,6 +5,8 @@ build_notebooks.py — Tạo 2 notebook Kaggle cho tính năng Tạo nhạc AI (
                                              tải sẵn thư viện + model thành "bộ cài" yue2_kit.
   notebooks/YuE2_Music_Worker_Kaggle.ipynb   Chạy mỗi lần dùng: cài từ bộ cài, bật worker,
                                              mở đường hầm ngrok/Cloudflare.
+  notebooks/YuE2_Music_Worker_Colab.ipynb    Dự phòng khi Kaggle kẹt hàng đợi: cùng worker trên GPU T4 Colab
+                                             (tải thư viện + model mỗi lần, dùng chung tên miền ngrok).
 
 Mã worker (music_worker.py) được nhúng vào notebook dạng base64, nên chỉ cần sửa
 music_worker.py rồi chạy lại:  python kaggle_music_worker/build_notebooks.py
@@ -437,12 +439,165 @@ def build_worker_main() -> str:
             .replace("__WORKER_B64__", worker_b64))
 
 
+# ─────────────────────────────── Notebook Colab (dự phòng khi Kaggle kẹt hàng đợi) ───────────────────────────────
+
+COLAB_INTRO = r"""
+# 🎵 YuE2 Music Worker (Google Colab) — dự phòng khi Kaggle kẹt hàng đợi GPU
+
+Cùng máy chủ tạo nhạc với notebook Kaggle, chạy trên **GPU T4 miễn phí của Colab** (1 card → mỗi lần 1 bài).
+Dùng **cùng tên miền ngrok** với Kaggle nên app không cần đổi gì. **Đừng bật Kaggle và Colab cùng lúc** (trùng tên miền).
+
+## Thiết lập 1 lần
+1. **Runtime → Change runtime type → T4 GPU → Save**.
+2. Biểu tượng **🔑 (Secrets)** ở thanh bên trái → **Add new secret** → thêm 3 secret và **bật công tắc Notebook access**:
+
+| Tên secret | Giá trị |
+|---|---|
+| `NGROK_AUTHTOKEN` | Mã authtoken trên trang ngrok (giống Kaggle) |
+| `NGROK_DOMAIN` | Tên miền cố định, ví dụ `ten-cua-ban.ngrok-free.dev` (giống Kaggle) |
+| `MUSIC_WORKER_KEY` | Mật khẩu worker (giống Kaggle) |
+
+## Mỗi lần dùng
+- **Runtime → Run all** (Ctrl+F9). Lần đầu Colab hỏi quyền đọc Secrets → bấm **Grant access**.
+- Chờ khoảng **10–15 phút** (tải thư viện + model ~10 GB) đến khi thấy **WORKER TẠO NHẠC ĐÃ SẴN SÀNG**.
+- **Giữ tab Colab mở** trong lúc dùng. Rảnh lâu worker tự tắt và **tự ngắt runtime** để trả GPU (giữ quota Colab cho lần sau).
+"""
+
+COLAB_CONFIG = r"""
+# ===================== CẤU HÌNH =====================
+# Nên dùng Secrets (biểu tượng 🔑 bên trái). Chỉ điền ở đây nếu không dùng Secrets,
+# và ĐỪNG chia sẻ notebook khi đã điền mã thật vào đây.
+NGROK_AUTHTOKEN = ""   # Secret: NGROK_AUTHTOKEN
+NGROK_DOMAIN = ""      # Secret: NGROK_DOMAIN  (vd: ten-cua-ban.ngrok-free.dev)
+MUSIC_WORKER_KEY = ""  # Secret: MUSIC_WORKER_KEY (để trống = tự sinh mật khẩu ngẫu nhiên mỗi lần chạy)
+IDLE_MINUTES = 30      # Tự tắt (và ngắt runtime) sau N phút không có việc (0 = không tự tắt)
+MAX_GPUS = 1           # Colab miễn phí chỉ có 1 card T4
+VOICE_CLONE = True     # Giọng hát clone: cài bộ đổi giọng ở nền, mất thêm ~10 phút
+"""
+
+COLAB_HEAD = r"""
+import base64, importlib.util, json, os, re, secrets, subprocess, sys, time, urllib.request
+from pathlib import Path
+
+TORCH_PINS = "__TORCH_PINS__"
+YUE2_WHEEL = "__YUE2_WHEEL__"
+SERVER_PKGS = "__SERVER_PKGS__"
+TORCH_INDEX = "__TORCH_INDEX__"
+PORT = 8000
+LOG = Path("/content/music_worker.log")
+KIT = Path("/content/yue2_models")  # model tải về đây (chạy lại trong cùng phiên thì không tải lại)
+T0 = time.time()
+
+
+def secret(name, current):
+    if str(current).strip():
+        return str(current).strip()
+    try:
+        from google.colab import userdata
+        return (userdata.get(name) or "").strip()
+    except Exception:
+        return ""
+
+
+"""
+
+COLAB_STEPS = r"""
+# ── 1. GPU ───────────────────────────────────────────────────────────────
+print("🔍 [1/5] Kiểm tra GPU...")
+try:
+    smi = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                         capture_output=True, text=True)
+    gpu_list = smi.stdout.strip() if smi.returncode == 0 else ""
+except FileNotFoundError:  # runtime chỉ có CPU: không có lệnh nvidia-smi
+    gpu_list = ""
+if not gpu_list:
+    raise RuntimeError(
+        "❌ Runtime này KHÔNG có GPU!\n"
+        "   Runtime -> Change runtime type -> T4 GPU -> Save, rồi Runtime -> Run all.\n"
+        "   Nếu Colab báo hết GPU (usage limit): thử lại sau vài giờ hoặc dùng notebook Kaggle.")
+print("   " + gpu_list.replace("\n", "\n   "))
+
+# ── 2. Cài thư viện ──────────────────────────────────────────────────────
+print("\n🧩 [2/5] Cài thư viện (torch 2.10 + YuE2, ~3-5 phút)...")
+need = [m for m in ("yue2", "fastapi", "uvicorn", "pyngrok") if importlib.util.find_spec(m) is None]
+if not need:
+    print("   ✓ Đã cài sẵn trong phiên này.")
+else:
+    ok = run(f"{sys.executable} -m pip install -q {TORCH_PINS} {TORCH_INDEX}") and \
+         run(f"{sys.executable} -m pip install -q {YUE2_WHEEL} {SERVER_PKGS}")
+    if not ok:
+        raise RuntimeError("❌ Cài thư viện thất bại, xem chữ đỏ phía trên.")
+    print("   (Dòng đỏ 'ERROR: pip's dependency resolver...' chỉ là cảnh báo, bỏ qua.)")
+print(f"   ⏱️ {time.time() - T0:.0f} giây")
+
+# ── 3. Tải model ─────────────────────────────────────────────────────────
+print("\n📥 [3/5] Tải model YuE2-3B + YuE2-Vae (~10 GB, ~3-6 phút)...")
+# Tải trong tiến trình riêng: không nạp numpy/torch vào kernel (đã bị thay bản ở bước 2)
+download = r'''
+import sys
+from huggingface_hub import snapshot_download
+patterns = ["config.json", "generation_config.json", "yue2_generation_config.json",
+            "weights_manifest.json", "model.safetensors", "model.safetensors.index.json",
+            "qwen.tiktoken", "modeling_yue2.py", "modeling_vae.py", "LICENSE",
+            "THIRD_PARTY_NOTICES.md", "model-?????-of-?????.safetensors", "licenses/*"]
+for repo, folder in (("m-a-p/YuE2-3B", "YuE2-3B"), ("m-a-p/YuE2-Vae", "YuE2-Vae")):
+    path = snapshot_download(repo, local_dir=f"{sys.argv[1]}/{folder}", allow_patterns=patterns)
+    print("   ✓", repo, "->", path, flush=True)
+'''
+if subprocess.run([sys.executable, "-c", download, str(KIT)]).returncode != 0:
+    raise RuntimeError("❌ Tải model thất bại (mạng Colab chập chờn?). Chạy lại ô này.")
+print(f"   ⏱️ {time.time() - T0:.0f} giây")
+
+"""
+
+COLAB_TAIL = r"""
+# ── Rảnh quá lâu: ngắt runtime để trả GPU, giữ quota Colab cho lần sau ──
+try:
+    idle_stop = "không có việc trong" in LOG.read_text(encoding="utf-8", errors="replace")
+except Exception:
+    idle_stop = False
+if idle_stop:
+    print("🔌 Ngắt runtime Colab để trả GPU...")
+    from google.colab import runtime
+    runtime.unassign()
+"""
+
+
+def build_colab_main() -> str:
+    # Dùng lại nguyên phần bật worker + đường hầm + giữ phiên của notebook Kaggle, chỉ đổi thư mục làm việc
+    kaggle = build_worker_main()
+    helpers = kaggle[kaggle.index("def run(cmd):"):kaggle.index("# ── 1. GPU")]
+    shared = kaggle[kaggle.index("# ── 4. Bật worker"):].replace("/kaggle/working", "/content")
+    head = (COLAB_HEAD
+            .replace("__TORCH_PINS__", TORCH_PINS)
+            .replace("__YUE2_WHEEL__", YUE2_WHEEL)
+            .replace("__SERVER_PKGS__", SERVER_PKGS)
+            .replace("__TORCH_INDEX__", TORCH_INDEX))
+    return head + helpers + COLAB_STEPS + shared + COLAB_TAIL
+
+
+def colab_notebook(cells: list[dict]) -> dict:
+    return {
+        "cells": cells,
+        "metadata": {
+            "accelerator": "GPU",
+            "colab": {"provenance": [], "gpuType": "T4", "name": "YuE2_Music_Worker_Colab.ipynb"},
+            "kernelspec": {"display_name": "Python 3", "name": "python3"},
+            "language_info": {"name": "python"},
+        },
+        "nbformat": 4,
+        "nbformat_minor": 0,
+    }
+
+
 def main() -> None:
     NOTEBOOKS.mkdir(exist_ok=True)
     outputs = {
         "YuE2_Music_Prepare_Kaggle.ipynb": notebook([md(PREPARE_INTRO), code(PREPARE_CODE)], gpu=False),
         "YuE2_Music_Worker_Kaggle.ipynb": notebook(
             [md(WORKER_INTRO), code(WORKER_CONFIG), code(build_worker_main())], gpu=True),
+        "YuE2_Music_Worker_Colab.ipynb": colab_notebook(
+            [md(COLAB_INTRO), code(COLAB_CONFIG), code(build_colab_main())]),
     }
     for name, nb in outputs.items():
         path = NOTEBOOKS / name

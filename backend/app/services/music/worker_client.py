@@ -1,7 +1,7 @@
 """
 app/services/music/worker_client.py
 ───────────────────────────────────
-Gọi YuE2 Music Worker chạy trên Kaggle (qua ngrok / Cloudflare Tunnel).
+Gọi YuE2 Music Worker chạy trên Kaggle (qua ngrok / Cloudflare Tunnel) hoặc Hugging Face Space (hf_music_space/).
 Cấu hình trong .env: MUSIC_WORKER_URL, MUSIC_WORKER_KEY.
 """
 import os
@@ -71,10 +71,21 @@ class MusicWorkerClient:
     def configured(self) -> bool:
         return bool(self.base_url)
 
+    @property
+    def _off_hint(self) -> str:
+        if ".hf.space" in self.base_url.lower():
+            return "Space Hugging Face đang tắt (Paused) hoặc đang khởi động: mở trang Space → Restart rồi chờ vài phút."
+        return "Hãy chạy notebook YuE2 Music Worker trên Kaggle."
+
     def _headers(self) -> dict[str, str]:
         headers = {"ngrok-skip-browser-warning": "1", "User-Agent": "VideoTranslateAI-Music/1.0"}
         if self.key:
             headers["X-Worker-Key"] = self.key
+        # Space Hugging Face để Private: HF chỉ cho qua khi có token của chủ Space (token lưu ở Cài đặt)
+        if ".hf.space" in self.base_url.lower():
+            hf_token = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip()
+            if hf_token:
+                headers["Authorization"] = f"Bearer {hf_token}"
         return headers
 
     async def _request(self, method: str, path: str, *, timeout: float = 20.0, **kwargs) -> httpx.Response:
@@ -87,7 +98,7 @@ class MusicWorkerClient:
         except httpx.TimeoutException as exc:
             raise WorkerError("Worker không phản hồi (quá thời gian chờ).") from exc
         except httpx.ConnectError as exc:
-            raise WorkerError("Không kết nối được worker. Notebook YuE2 Music Worker trên Kaggle có đang chạy không?") from exc
+            raise WorkerError(f"Không kết nối được worker. {self._off_hint}") from exc
         except httpx.HTTPError as exc:
             raise WorkerError(f"Không kết nối được worker: {exc}") from exc
         if resp.status_code == 401:
@@ -98,16 +109,23 @@ class MusicWorkerClient:
                 detail = resp.json().get("detail", "")
             except Exception:
                 detail = resp.text[:200]
-            # ngrok/Cloudflare trả trang lỗi khi notebook Kaggle đã tắt
-            if resp.status_code in (502, 503, 504) or "ngrok" in resp.text[:500].lower():
-                raise WorkerError("Worker đang tắt. Hãy chạy notebook YuE2 Music Worker trên Kaggle.", resp.status_code)
+            # ngrok/Cloudflare trả trang lỗi khi notebook Kaggle đã tắt; HF trả 404/503 khi Space Paused/đang build
+            off = resp.status_code in (502, 503, 504) or "ngrok" in resp.text[:500].lower()
+            if ".hf.space" in self.base_url.lower() and resp.status_code == 404 and "application/json" not in (
+                    resp.headers.get("content-type") or ""):
+                off = True
+            if off:
+                raise WorkerError(f"Worker đang tắt. {self._off_hint}", resp.status_code)
             raise WorkerError(detail or f"Worker trả về HTTP {resp.status_code}", resp.status_code)
         return resp
 
     async def health(self) -> dict[str, Any]:
         started = time.perf_counter()
         resp = await self._request("GET", "/health", timeout=10.0)
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError:  # trang HTML (Space đang khởi động / Paused) thay vì JSON của worker
+            raise WorkerError(f"Worker chưa sẵn sàng. {self._off_hint}") from None
         if data.get("service") != "yue2-music-worker":
             raise WorkerError("Địa chỉ này không phải YuE2 Music Worker.")
         data["latency_ms"] = int((time.perf_counter() - started) * 1000)

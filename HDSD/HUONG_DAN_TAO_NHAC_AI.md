@@ -75,6 +75,56 @@ Máy mới không cần GPU. Chỉ cần mở **Tạo nhạc → Máy chủ**, d
 
 ---
 
+## 2b. Cách khác: chạy trên GPU Hugging Face (trả phí)
+
+Dùng khi hết quota Kaggle, hoặc muốn địa chỉ worker cố định mà không cần ngrok. Worker trên HF **giống hệt** bản Kaggle, app dùng y như cũ.
+
+> 💰 **Tốn tiền:** GPU riêng trên HF tính theo giờ Space chạy (T4 khoảng 0,40 USD/giờ, L4 khoảng 0,80 USD/giờ, xem giá mới ở huggingface.co/pricing). Một bài 3,5 phút trên T4 mất khoảng 15–17 phút.
+> **ZeroGPU miễn phí không dùng được**: mỗi lượt chỉ được vài phút GPU, trong khi một bài cần 15 phút trở lên, và quota đó còn dùng chung với Space OmniVoice.
+
+**Thiết lập một lần**
+1. Thêm thẻ thanh toán: huggingface.co/settings/billing.
+2. Tạo token quyền **Write**: huggingface.co/settings/tokens → *Create new token* → *Write*.
+3. Mở terminal ở thư mục dự án và chạy:
+   ```
+   backend\venv\Scripts\python.exe hf_music_space\deploy.py --space yue2-music --token hf_xxx
+   ```
+   Lệnh này tạo Space, đẩy code lên, đặt mật khẩu và xin GPU T4. Cuối cùng nó in ra **địa chỉ worker** (dạng `https://ten-ban-yue2-music.hf.space`) và **mật khẩu**.
+   Muốn card nhanh hơn thì thêm `--hardware l4x1` hoặc `--hardware a10g-small`.
+4. Chờ khoảng 10–20 phút để HF build xong và nạp model. Mở trang Space: khi thấy `"ready_gpus": 1` là đã sẵn sàng.
+5. Trong app, vào **Tạo nhạc → Máy chủ**, dán địa chỉ và mật khẩu, bấm **Thử kết nối**, rồi bấm **Lưu**. Chỉ cần làm một lần, vì địa chỉ không đổi.
+
+**Mỗi lần dùng**
+- Worker **tự Pause sau 30 phút không có việc** để ngừng tính tiền. Muốn dùng lại thì mở trang Space → **Restart**, chờ vài phút cho model nạp xong.
+- Khi chưa dùng nữa, bạn có thể tự bấm **Pause** ở trang Space ngay lúc đó.
+- (Tùy chọn) Bật **Persistent storage** (Settings của Space, có phí theo tháng) để khỏi phải tải lại model và bộ đổi giọng mỗi lần Restart.
+- Khi sửa `kaggle_music_worker/music_worker.py`, chạy lại lệnh ở bước 3 kèm `--no-hardware` để cập nhật Space.
+
+---
+
+## 2c. Dự phòng miễn phí: Google Colab (khi Kaggle kẹt hàng đợi)
+
+Khi notebook Kaggle cứ đứng ở **Queued** vì Kaggle hết máy T4, hãy dùng Colab. Colab là hệ thống riêng nên không phải chờ chung hàng với Kaggle. Worker trên Colab **dùng chung tên miền ngrok và mật khẩu** với Kaggle, nên **app không cần đổi gì**.
+
+| | Kaggle | Colab |
+|---|---|---|
+| GPU | 2 card T4: 2 bài cùng lúc | 1 card T4: 1 bài mỗi lần |
+| Khởi động | Vài phút (có bộ cài) | 10–15 phút (tải thư viện và model mỗi lần) |
+| Chạy ngầm | Có (Save Version) | Không, phải **giữ tab mở** |
+
+**Thiết lập một lần**
+1. Vào **colab.research.google.com** → **File → Upload notebook** → chọn `notebooks/YuE2_Music_Worker_Colab.ipynb`.
+2. **Runtime → Change runtime type → T4 GPU → Save**.
+3. Bấm biểu tượng **🔑** ở thanh bên trái → thêm 3 secret giống Kaggle: `NGROK_AUTHTOKEN`, `NGROK_DOMAIN`, `MUSIC_WORKER_KEY`. Bật **Notebook access** cho từng cái.
+
+**Mỗi lần dùng**
+1. **Runtime → Run all** (Ctrl+F9). Khi Colab hỏi quyền đọc Secrets, bấm **Grant access**.
+2. Chờ đến khi thấy **"WORKER TẠO NHẠC ĐÃ SẴN SÀNG"**, rồi tạo nhạc trong app như bình thường.
+3. **Đừng bật Kaggle và Colab cùng lúc**, vì hai bên dùng chung tên miền ngrok. Trước khi bật Colab, hãy tắt hoặc hủy phiên Kaggle đang Queued.
+4. Rảnh 30 phút thì worker tự tắt và **tự ngắt runtime** để trả GPU. Muốn tắt sớm thì vào **Runtime → Disconnect and delete runtime**.
+
+---
+
 ## 3. Cách dùng trang Tạo nhạc
 
 Trang có hai tab, dùng theo trường hợp:

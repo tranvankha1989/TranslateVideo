@@ -81,7 +81,7 @@ async def _health(client: MusicWorkerClient) -> MusicWorkerHealth:
     ready = int(data.get("ready_gpus") or 0)
     error: Optional[str] = None
     if not auth_ok:
-        error = "Sai mật khẩu worker. Kiểm tra lại MUSIC_WORKER_KEY trên Kaggle."
+        error = "Sai mật khẩu worker. Kiểm tra lại MUSIC_WORKER_KEY (Secret trên Kaggle hoặc Space Hugging Face)."
     elif ready == 0:
         error = "Worker đang nạp model, chờ thêm vài phút."
     return MusicWorkerHealth(
