@@ -1,6 +1,6 @@
 {
-  "version": "3.15.0",
+  "version": "3.15.1",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-23",
-  "description": "Trang Tạo nhạc AI (YuE2 trên GPU Kaggle miễn phí), Ca sĩ riêng: chọn và nghe thử, lưu từ bài đã tạo, thiết kế giọng hát mới"
+  "description": "Tạo nhạc: lời hát có nhấn nhá hơn, 16 dòng nhạc gọn và nhất quán, notebook Colab dự phòng khi Kaggle kẹt hàng đợi"
 }
