@@ -116,6 +116,26 @@ const VIETNAMESE_CHARS = /[àáạảãâầấậẩẫăằắặẳẵèéẹ
 const CJK_CHARS = /[\u4e00-\u9fff]/;
 const MAX_STYLE_CHARS = 1000;
 const DEFAULT_STYLE = "heartfelt pop ballad, expressive lead vocal, natural vibrato, emotional chorus";
+const MAX_EMOTIONS = 2;
+const OPPOSITE_MOODS = new Set(["sad|bright", "bright|sad", "calm|intense", "intense|calm"]);
+
+/** Hai cảm xúc này có trái ngược nhau không (buồn ↔ vui, bình yên ↔ cháy bỏng). */
+export function moodsClash(a?: string, b?: string): boolean {
+  return !!a && !!b && OPPOSITE_MOODS.has(`${a}|${b}`);
+}
+
+/** Giữ tối đa 2 cảm xúc hợp nhau theo thứ tự đã chọn, giống coherent_emotions ở backend. */
+export function coherentEmotions(ids: string[], options: MusicOptions | null): string[] {
+  const moodOf = (id: string) =>
+    options?.groups.find((g) => g.key === "emotions")?.options.find((o) => o.id === id)?.mood ?? "";
+  const kept: string[] = [];
+  for (const id of ids) {
+    if (kept.length >= MAX_EMOTIONS || kept.includes(id)) continue;
+    if (kept.some((k) => moodsClash(moodOf(id), moodOf(k)))) continue;
+    kept.push(id);
+  }
+  return kept;
+}
 
 /** Ngôn ngữ hát YuE2 cần biết, giống detect_language ở backend. */
 export function detectSongLanguage(lyrics: string): string {
@@ -141,13 +161,25 @@ export function buildStylePrompt(style: MusicStyleSelection, options: MusicOptio
       .map((id) => group?.options.find((o) => o.id === id)?.prompt ?? "")
       .filter(Boolean);
   };
-  const parts = [language, ...pick("genre"), ...pick("vocal"), ...pick("timbres"), ...pick("techniques"),
-    ...pick("emotions"), ...pick("arc")];
+  const genre = options?.groups.find((g) => g.key === "genre")?.options.find((o) => o.id === style.genre);
+  const genrePrompt = genre?.prompt ?? "";
+  // Dòng nhạc đã nêu ngôn ngữ (vd "Vietnamese bolero") thì không lặp lại ở đầu
+  const skipLanguage = !!genrePrompt && !!language && genrePrompt.toLowerCase().includes(language.toLowerCase());
+  const timbres = pick("timbres");
+  const emotionsGroup = options?.groups.find((g) => g.key === "emotions");
+  const emotions = coherentEmotions(style.emotions, options)
+    .map((id) => emotionsGroup?.options.find((o) => o.id === id)?.prompt ?? "")
+    .filter(Boolean);
+  const parts = [skipLanguage ? "" : language, genrePrompt, ...pick("vocal"),
+    // Chọn Chất giọng thì dùng lựa chọn đó, không thì dùng chất giọng hợp với dòng nhạc
+    ...(timbres.length ? timbres : [genre?.vocal_prompt ?? ""]),
+    ...pick("techniques"), ...emotions, ...pick("arc")];
   if (style.instruments.trim()) parts.push(style.instruments.trim());
   if (style.extra.trim()) parts.push(style.extra.trim());
   if (style.bpm) parts.push(`${style.bpm} BPM`);
-  else parts.push(...pick("tempo"));
-  if (parts.length === 1) parts.push(DEFAULT_STYLE); // chỉ có phần ngôn ngữ (có thể rỗng)
+  else if (style.tempo) parts.push(...pick("tempo"));
+  else if (genre?.bpm) parts.push(`${genre.bpm} BPM`); // nhịp chuẩn của dòng nhạc
+  if (!genre && parts.filter(Boolean).length <= 1) parts.push(DEFAULT_STYLE); // chưa chọn gì ngoài ngôn ngữ
   return parts
     .map((p) => p.trim().replace(/^,+|,+$/g, ""))
     .filter(Boolean)

@@ -34,6 +34,12 @@ export interface MusicOption {
   prompt?: string;
   /** Nhạc cụ đi kèm (tiếng Việt), chỉ có ở nhóm Dòng nhạc. */
   detail?: string;
+  /** Dòng nhạc: chất giọng mặc định, dùng khi không chọn Chất giọng. */
+  vocal_prompt?: string;
+  /** Dòng nhạc: BPM mặc định, dùng khi không chọn Nhịp độ / BPM. */
+  bpm?: number | null;
+  /** Cảm xúc: nhóm sad / bright / calm / intense, để không ghép 2 cảm xúc trái ngược. */
+  mood?: string;
 }
 
 export interface MusicOptionGroup {
@@ -41,6 +47,8 @@ export interface MusicOptionGroup {
   label: string;
   multi: boolean;
   options: MusicOption[];
+  /** Số lựa chọn tối đa của nhóm chọn nhiều (backend cũ không trả về). */
+  limit?: number;
 }
 
 export interface MusicOptions {

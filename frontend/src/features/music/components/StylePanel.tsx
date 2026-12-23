@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import type { MusicOptionGroup, StyleGroupKey } from "../types";
+import { moodsClash } from "../utils";
 
 const MULTI_LIMIT = 3;
 
@@ -68,8 +69,11 @@ export function StylePanel({ only, showAdvanced = false }: StylePanelProps) {
       if (value.includes(id)) {
         setStyle({ [group.key]: value.filter((v) => v !== id) });
       } else {
-        // Giữ tối đa 3 lựa chọn: bỏ lựa chọn cũ nhất
-        setStyle({ [group.key]: [...value, id].slice(-MULTI_LIMIT) });
+        // Cảm xúc: bỏ cảm xúc trái ngược với cái vừa chọn (vui ↔ buồn), giọng hát mới rõ cảm xúc
+        const mood = group.options.find((o) => o.id === id)?.mood;
+        const kept = value.filter((v) => !moodsClash(mood, group.options.find((o) => o.id === v)?.mood));
+        // Giữ tối đa số lựa chọn của nhóm: bỏ lựa chọn cũ nhất
+        setStyle({ [group.key]: [...kept, id].slice(-(group.limit || MULTI_LIMIT)) });
       }
     } else {
       setStyle({ [group.key]: value === id ? null : id });
@@ -98,7 +102,8 @@ export function StylePanel({ only, showAdvanced = false }: StylePanelProps) {
             </span>
             {group.multi && (
               <span className="text-[10px] text-on-surface-variant/60">
-                chọn tối đa {MULTI_LIMIT}
+                chọn tối đa {group.limit || MULTI_LIMIT}
+                {group.key === "emotions" && ", không chọn 2 cảm xúc trái nhau"}
               </span>
             )}
           </div>

@@ -36,6 +36,11 @@ class MusicOption(BaseModel):
     prompt: str = ""
     # Nhạc cụ đi kèm (tiếng Việt), chỉ có ở nhóm Dòng nhạc
     detail: str = ""
+    # Dòng nhạc: chất giọng mặc định (dùng khi không chọn Chất giọng) và BPM mặc định (khi không chọn Nhịp độ/BPM)
+    vocal_prompt: str = ""
+    bpm: Optional[int] = None
+    # Cảm xúc: nhóm "sad" / "bright" / "calm" / "intense" để không ghép 2 cảm xúc trái ngược
+    mood: str = ""
 
 
 class MusicOptionGroup(BaseModel):
@@ -43,6 +48,8 @@ class MusicOptionGroup(BaseModel):
     label: str
     multi: bool
     options: list[MusicOption]
+    # Số lựa chọn tối đa của nhóm chọn nhiều (0 = không áp dụng)
+    limit: int = 0
 
 
 class MusicOptionsResponse(BaseModel):

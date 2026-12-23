@@ -14,60 +14,59 @@ from app.schemas.music import (
 )
 from app.services.translators.constants import VIETNAMESE_DIACRITICS_PATTERN
 
-# (id, nhãn tiếng Việt, gợi ý ngắn, mô tả tiếng Anh gửi cho model, nhạc cụ đi kèm bằng tiếng Việt)
+# (id, nhãn, gợi ý, thể loại + nhạc cụ gửi YuE2, nhạc cụ tiếng Việt, chất giọng mặc định, BPM mặc định)
+# Giữ ngắn và nhất quán: mỗi dòng nhạc chỉ một thể loại, vài nhạc cụ chính. Chất giọng mặc định chỉ dùng khi
+# người dùng không chọn Chất giọng; BPM mặc định chỉ dùng khi không chọn Nhịp độ hoặc tự nhập BPM.
 GENRES = [
     ("ballad", "Ballad", "Chậm, sâu lắng",
-     "heartfelt pop ballad, soft felt piano, warm acoustic guitar, lush strings swell in the chorus",
-     "Piano, guitar mộc, dàn dây"),
+     "emotional pop ballad, acoustic piano, soft strings", "Piano, dàn dây",
+     "warm expressive vocal", 72),
     ("vpop", "Nhạc trẻ (V-pop)", "Trẻ trung, bắt tai",
-     "modern V-pop, bright synths, punchy drums, catchy hook, polished pop production",
-     "Synth, trống điện tử, bass"),
+     "modern V-pop, bright synth, punchy drums, catchy chorus", "Synth, trống điện tử",
+     "youthful clear vocal", 105),
     ("bolero", "Bolero", "Trữ tình, hoài cổ",
-     "Vietnamese bolero, slow romantic rumba-bolero rhythm, nylon-string classical guitar arpeggios, "
-     "soft strings, gentle accordion, nostalgic",
-     "Guitar cổ điển, dàn dây, accordion"),
+     "Vietnamese bolero, nylon acoustic guitar, soft rumba beat", "Guitar cổ điển, nhịp rumba",
+     "sweet vibrato vocal", 78),
     ("tinh_ca_xua", "Tình ca xưa", "Lãng mạn, thập niên 60–70",
-     "vintage Vietnamese romantic ballad, 1960s-70s Saigon style, nylon guitar, soft piano, brushed drums, "
-     "mellow saxophone, warm analog tone",
-     "Guitar, piano, saxophone, trống chổi"),
-    ("folk", "Trữ tình quê hương", "Đàn bầu, đàn tranh",
-     "Vietnamese folk-inspired ballad, dan bau monochord and dan tranh zither, bamboo flute, gentle strings",
-     "Đàn bầu, đàn tranh, sáo trúc"),
+     "vintage love song, grand piano, warm saxophone", "Piano, saxophone",
+     "deep storytelling vocal", 68),
+    ("folk", "Trữ tình quê hương", "Sáo trúc, đàn tranh",
+     "Vietnamese folk ballad, bamboo flute, dan tranh, acoustic guitar", "Sáo trúc, đàn tranh, guitar mộc",
+     "sweet folk vocal", 82),
     ("acoustic", "Acoustic", "Mộc, gần gũi",
-     "intimate acoustic pop, fingerpicked acoustic guitar, light percussion, warm and organic",
-     "Guitar mộc, bộ gõ nhẹ"),
+     "unplugged acoustic, fingerstyle guitar, cajon, live room", "Guitar mộc, trống cajon",
+     "raw intimate vocal", 90),
     ("lofi", "Lo-fi chill", "Thư giãn",
-     "lo-fi chill pop, mellow electric piano, soft vinyl crackle, relaxed boom-bap drums, warm bass",
-     "Piano điện, tiếng đĩa than, trống nhẹ"),
+     "lo-fi chillhop, Rhodes piano, soft boom-bap drums", "Piano điện, trống nhẹ",
+     "airy relaxed vocal", 78),
     ("rnb", "R&B", "Mượt, quyến rũ",
-     "smooth contemporary R&B, silky electric piano, deep bass, crisp snaps, groovy",
-     "Piano điện, bass sâu, búng tay"),
+     "smooth R&B, deep sub-bass, electric piano", "Bass sâu, piano điện",
+     "soulful vocal with runs", 92),
     ("indie", "Indie", "Tự do, mơ màng",
-     "dreamy indie pop, shimmering electric guitars, airy synth pads, steady drums",
-     "Guitar điện vang, synth mờ ảo"),
+     "dreamy indie pop, reverb electric guitar, warm bass", "Guitar điện vang, bass",
+     "effortless airy vocal", 102),
     ("rock", "Rock", "Mạnh mẽ",
-     "anthemic pop rock, driving electric guitars, live drums, powerful bass",
-     "Guitar điện, trống, bass mạnh"),
+     "alternative rock, overdriven electric guitar, driving drums", "Guitar điện, trống",
+     "powerful raspy vocal", 128),
     ("vinahouse", "Remix / Vinahouse", "Quẩy, sôi động",
-     "Vietnamese vinahouse remix, four-on-the-floor club beat, heavy rolling bassline, hypnotic synth leads, "
-     "energetic drops",
-     "Synth, bass dày, trống club"),
+     "energetic Vinahouse remix, bouncy heavy kick, off-beat bass", "Trống club, bass nảy",
+     "bright crisp vocal", 138),
     ("edm", "EDM / Dance", "Sôi động",
-     "energetic dance pop, four-on-the-floor beat, euphoric synth leads, big drop",
-     "Synth, trống nhảy, drop"),
+     "progressive house EDM, wide supersaw synth, euphoric drop", "Synth, drop",
+     "soaring vocal", 126),
     ("hiphop", "Rap / Hip-hop", "Nhịp mạnh",
-     "melodic hip-hop, hard-hitting 808 drums, dark piano loop, rhythmic flow",
-     "Trống 808, vòng piano"),
+     "modern hip-hop trap, deep 808 bass, crisp hi-hats", "Trống 808, hi-hat",
+     "tight rhythmic rap vocal", 94),
     ("tet", "Nhạc Tết / mùa xuân", "Rộn ràng, vui tươi",
-     "festive Vietnamese Lunar New Year pop, bright and cheerful, dan tranh zither, bamboo flute, "
-     "upbeat brass, lively percussion",
-     "Đàn tranh, sáo, kèn đồng, trống rộn ràng"),
+     "upbeat Vietnamese Lunar New Year pop, acoustic guitar, bamboo flute, dan tranh",
+     "Guitar mộc, sáo trúc, đàn tranh",
+     "joyful energetic vocal", 115),
     ("kids", "Thiếu nhi", "Trong sáng, dễ thuộc",
-     "cheerful children's song, simple catchy melody, xylophone, ukulele, hand claps, bright and playful",
-     "Xylophone, ukulele, vỗ tay"),
+     "cheerful kids song, ukulele, xylophone, handclaps", "Ukulele, xylophone, vỗ tay",
+     "pure clear joyful vocal", 110),
     ("cinematic", "Cinematic", "Hoành tráng",
-     "epic cinematic pop, orchestral strings, big taiko drums, choir, soaring",
-     "Dàn nhạc giao hưởng, trống taiko, hợp xướng"),
+     "epic cinematic orchestral, sweeping strings, taiko drums", "Dàn nhạc giao hưởng, trống taiko",
+     "dramatic soaring vocal", 85),
 ]
 
 VOCALS = [
@@ -79,7 +78,7 @@ VOCALS = [
 TIMBRES = [
     ("breathy", "Thì thầm", "Gần, nhiều hơi", "intimate breathy voice"),
     ("clear", "Trong trẻo", "", "clear bright voice"),
-    ("warm", "Ấm áp", "", "warm velvety tone"),
+    ("warm", "Ấm áp", "", "warm vocal tone"),
     ("raspy", "Khàn", "Có chất mộc", "slightly raspy textured voice"),
     ("powerful", "Nội lực", "", "powerful full-bodied voice"),
     ("soft", "Nhẹ nhàng", "", "soft gentle delivery"),
@@ -87,9 +86,9 @@ TIMBRES = [
 
 TECHNIQUES = [
     ("vibrato", "Ngân rung", "", "natural vibrato"),
-    ("long_notes", "Ngân dài", "", "sustained long notes at phrase endings"),
-    ("melisma", "Luyến láy", "", "gentle melismatic runs"),
-    ("falsetto", "Giọng gió", "Falsetto", "delicate falsetto in high phrases"),
+    ("long_notes", "Ngân dài", "", "long sustained notes"),
+    ("melisma", "Luyến láy", "", "melismatic runs"),
+    ("falsetto", "Giọng gió", "Falsetto", "falsetto high notes"),
     ("belting", "Đẩy cao", "Bùng nổ ở điệp khúc", "strong belting in the chorus"),
     ("adlibs", "Tiếng đệm", "oh, yeah, la la", "expressive ad-libs"),
     ("harmony", "Hát bè", "", "layered backing harmonies"),
@@ -97,7 +96,7 @@ TECHNIQUES = [
 
 EMOTIONS = [
     ("aching", "Day dứt", "", "aching and vulnerable"),
-    ("tearful", "Nghẹn ngào", "", "tearful, voice cracking with emotion"),
+    ("tearful", "Nghẹn ngào", "", "tearful and heartbroken"),
     ("nostalgic", "Hoài niệm", "", "nostalgic and bittersweet"),
     ("romantic", "Lãng mạn", "", "tender and romantic"),
     ("lonely", "Cô đơn", "", "lonely and melancholic"),
@@ -107,13 +106,37 @@ EMOTIONS = [
     ("peaceful", "Bình yên", "", "calm and peaceful"),
 ]
 
+# Hai cảm xúc khác nhóm trái ngược nhau (buồn ↔ vui, êm ↔ cháy) làm giọng hát "trung bình cộng", nghe nhạt
+EMOTION_MOODS = {
+    "aching": "sad", "tearful": "sad", "lonely": "sad", "nostalgic": "sad",
+    "happy": "bright", "hopeful": "bright",
+    "peaceful": "calm", "passionate": "intense",
+    "romantic": "",
+}
+_OPPOSITE_MOODS = {("sad", "bright"), ("bright", "sad"), ("calm", "intense"), ("intense", "calm")}
+MAX_EMOTIONS = 2
+
+
+def coherent_emotions(ids) -> list[str]:
+    """Giữ tối đa 2 cảm xúc hợp nhau, theo thứ tự đã chọn; cảm xúc trái với cái đã giữ thì bỏ."""
+    kept: list[str] = []
+    for emotion in dict.fromkeys(ids or []):
+        if emotion not in EMOTION_MOODS or len(kept) >= MAX_EMOTIONS:
+            continue
+        mood = EMOTION_MOODS[emotion]
+        if any((mood, EMOTION_MOODS[k]) in _OPPOSITE_MOODS for k in kept):
+            continue
+        kept.append(emotion)
+    return kept
+
+
 ARCS = [
     ("build", "Nhẹ → bùng nổ", "Verse nhẹ, điệp khúc vỡ òa",
-     "soft intimate verses building to a soaring emotional chorus"),
+     "soft verses building to a soaring chorus"),
     ("intimate", "Nhẹ nhàng suốt bài", "", "restrained and intimate throughout"),
     ("energetic", "Sôi động suốt bài", "", "high energy from start to finish"),
     ("slow_burn", "Cao trào cuối bài", "Dồn nén rồi vỡ ở cuối",
-     "slow-burning, holding back until a big final chorus"),
+     "slow build to a big final chorus"),
 ]
 
 TEMPOS = [
@@ -124,8 +147,8 @@ TEMPOS = [
 
 LENGTHS = [
     ("short", "Ngắn (~1 phút)", "1 Verse + 1 Chorus"),
-    ("medium", "Vừa (~2–3 phút)", "Intro, 2 Verse, 2 Chorus, Outro"),
-    ("full", "Đầy đủ (~4 phút)", "Có Pre-Chorus, Bridge, điệp khúc cuối"),
+    ("medium", "Vừa (~2–3 phút)", "2 Verse, Pre-Chorus, Bridge, 3 Chorus"),
+    ("full", "Đầy đủ (~4 phút)", "2 Verse, Pre-Chorus, Bridge dài, điệp khúc cuối lặp 2 lần"),
 ]
 
 _LOOKUP = {
@@ -143,11 +166,15 @@ MAX_STYLE_CHARS = 1000
 
 def get_options() -> MusicOptionsResponse:
     def group(key: str, label: str, items, multi: bool) -> MusicOptionGroup:
-        return MusicOptionGroup(
-            key=key, label=label, multi=multi,
-            options=[MusicOption(id=i[0], label=i[1], hint=i[2], prompt=i[3],
-                                 detail=i[4] if len(i) > 4 else "") for i in items],
-        )
+        options = []
+        for i in items:
+            option = MusicOption(id=i[0], label=i[1], hint=i[2], prompt=i[3], mood=EMOTION_MOODS.get(i[0], "")
+                                 if key == "emotions" else "")
+            if key == "genre":
+                option.detail, option.vocal_prompt, option.bpm = i[4], i[5], i[6]
+            options.append(option)
+        limit = _GROUP_LABELS[key][1] if multi else 0
+        return MusicOptionGroup(key=key, label=label, multi=multi, options=options, limit=limit)
 
     return MusicOptionsResponse(
         groups=[
@@ -188,12 +215,17 @@ def build_style(selection: MusicStyleSelection, lyrics: str) -> str:
         # Người dùng tự viết/dán prompt: dùng nguyên văn, chỉ thêm ngôn ngữ hát nếu prompt chưa nhắc tới
         text = custom if language.lower() in custom.lower() else f"{language}, {custom}"
         return text[:MAX_STYLE_CHARS]
-    parts: list[str] = [language]
-    parts += _pick("genre", selection.genre)
+    genre = _LOOKUP["genre"].get(selection.genre or "")
+    # Dòng nhạc đã nêu ngôn ngữ (vd "Vietnamese bolero") thì không lặp lại ở đầu
+    parts: list[str] = [] if genre and language.lower() in genre[3].lower() else [language]
+    if genre:
+        parts.append(genre[3])
     parts += _pick("vocal", selection.vocal)
-    parts += _pick("timbres", selection.timbres)
+    timbres = _pick("timbres", selection.timbres)
+    # Chọn Chất giọng thì dùng lựa chọn đó, không thì dùng chất giọng hợp với dòng nhạc (tránh 2 chất giọng trái nhau)
+    parts += timbres or ([genre[5]] if genre else [])
     parts += _pick("techniques", selection.techniques)
-    parts += _pick("emotions", selection.emotions)
+    parts += _pick("emotions", coherent_emotions(selection.emotions))
     parts += _pick("arc", selection.arc)
     if selection.instruments.strip():
         parts.append(selection.instruments.strip())
@@ -201,9 +233,11 @@ def build_style(selection: MusicStyleSelection, lyrics: str) -> str:
         parts.append(selection.extra.strip())
     if selection.bpm:
         parts.append(f"{selection.bpm} BPM")  # BPM tự nhập ưu tiên hơn nút Nhịp độ
-    else:
+    elif selection.tempo:
         parts += _pick("tempo", selection.tempo)
-    if len(parts) == 1:
+    elif genre:
+        parts.append(f"{genre[6]} BPM")  # nhịp chuẩn của dòng nhạc
+    if len(parts) == 1 and not genre:
         # Không chọn gì: mặc định một bản ballad có cảm xúc
         parts += ["heartfelt pop ballad, expressive lead vocal, natural vibrato, emotional chorus"]
     style = ", ".join(p.strip().strip(",") for p in parts if p and p.strip())
@@ -212,7 +246,7 @@ def build_style(selection: MusicStyleSelection, lyrics: str) -> str:
 
 _GROUP_LABELS = {
     "genre": ("Dòng nhạc", 1), "vocal": ("Giọng hát", 1), "timbres": ("Chất giọng", 2),
-    "techniques": ("Kỹ thuật hát", 3), "emotions": ("Cảm xúc", 3), "arc": ("Diễn biến", 1), "tempo": ("Nhịp độ", 1),
+    "techniques": ("Kỹ thuật hát", 3), "emotions": ("Cảm xúc", MAX_EMOTIONS), "arc": ("Diễn biến", 1), "tempo": ("Nhịp độ", 1),
 }
 _SINGLE = {"genre", "vocal", "arc", "tempo"}
 
@@ -225,6 +259,8 @@ def catalog_for_prompt() -> str:
             f"{i[0]} = {i[1]}{f' ({i[2]})' if i[2] else ''}" for i in _LOOKUP[group].values()
         )
         kind = "chọn 1 id" if group in _SINGLE else f"chọn 1–{limit} id"
+        if group == "emotions":
+            kind += ", không chọn 2 cảm xúc trái ngược nhau (buồn với vui, bình yên với cháy bỏng)"
         lines.append(f'- "{group}" ({label}, {kind}): {items}')
     return "\n".join(lines)
 
@@ -243,6 +279,7 @@ def sanitize_ai_selection(raw: object) -> MusicStyleSelection:
         else:
             values = value if isinstance(value, list) else [value]
             picked[group] = [v for v in dict.fromkeys(values) if isinstance(v, str) and v in table][:limit]
+    picked["emotions"] = coherent_emotions(picked.get("emotions"))
     return MusicStyleSelection(**picked)
 
 
@@ -252,8 +289,9 @@ def merge_selection(user: MusicStyleSelection, ai: MusicStyleSelection) -> Music
     for group in _GROUP_LABELS:
         if not getattr(merged, group):
             setattr(merged, group, getattr(ai, group))
-    # Đã tự nhập BPM thì không cần nút Nhịp độ
-    if merged.bpm:
+    # Đã tự nhập BPM thì không cần nút Nhịp độ. Có dòng nhạc mà người dùng không tự chọn nhịp thì dùng BPM chuẩn
+    # của dòng nhạc đó, không lấy nhịp AI chọn (vd nhạc Tết 115 BPM, không phải "Vừa" 95 BPM)
+    if merged.bpm or (merged.genre and not user.tempo):
         merged.tempo = user.tempo
     return merged
 
