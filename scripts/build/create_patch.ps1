@@ -46,6 +46,9 @@ $frontendDist = Join-Path $Root "frontend\dist"
 $rootDist = Join-Path $Root "dist"
 if (Test-Path $frontendDist) {
     if (-not (Test-Path $rootDist)) { New-Item -ItemType Directory -Path $rootDist -Force | Out-Null }
+    # Xoa file giao dien cua cac ban truoc (index-<hash>.js/css), neu khong goi patch to dan theo tung ban
+    $rootAssets = Join-Path $rootDist "assets"
+    if (Test-Path $rootAssets) { Remove-Item (Join-Path $rootAssets "*") -Recurse -Force }
     Copy-Item -Path "$frontendDist\*" -Destination $rootDist -Recurse -Force
 }
 
