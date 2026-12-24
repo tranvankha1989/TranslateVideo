@@ -154,7 +154,7 @@ def _is_cape(img, r, p, q, name, size, cape):
     return (far | ((cloth < skin) & (r > limit * .4))) & ~np.asarray(collar)
 
 
-def _paste(im, piece, M):
+def paste(im, piece, M):
     h, w = piece.shape[:2]
     c = np.array([[0, 0, 1], [w, 0, 1], [0, h, 1], [w, h, 1]], float) @ M.T
     x0, y0 = np.floor(c.min(0)).astype(int) - 1
@@ -196,7 +196,7 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None):
         if flat is not None:
             piece = piece.copy()
             piece[..., :3] = flat
-        _paste(im, piece, M)
+        paste(im, piece, M)
 
 
 @lru_cache(maxsize=16)
@@ -212,4 +212,4 @@ def draw_head(im, path, centre, radius, up, facing):
     u = np.asarray(up, float) / (np.linalg.norm(up) + 1e-6)
     right = np.array([-u[1], u[0]])
     L = np.column_stack([right * g * facing, -u * g])
-    _paste(im, img, np.column_stack([L, np.asarray(centre, float) - L @ np.array([w / 2, h / 2])]))
+    paste(im, img, np.column_stack([L, np.asarray(centre, float) - L @ np.array([w / 2, h / 2])]))

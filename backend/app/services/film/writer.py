@@ -36,7 +36,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"break_weapon","who"}  kiếm của who gãy (chỉ khi who đang cầm kiếm lành)
 - {"type":"get_weapon","who","weapon":"none|sword|broken|staff|guns"}  nhận hoặc cất vũ khí
 - {"type":"awaken","who","form":"id hình thái của who, bỏ trống nếu người đó chưa có hình thái nào"}  who thức tỉnh: trời tối lại, sức mạnh
-  bung ra theo hệ (lôi, hoả, phong, thuỷ, thổ), dấu ấn và vũ khí phát sáng. Đang thức tỉnh mà dùng bước này với form khác là đổi hình thái.
+  bung ra theo hệ của hình thái, dấu ấn và vũ khí phát sáng. Đang thức tỉnh mà dùng bước này với form khác là đổi hình thái.
   Các bước đánh và "special" sau đó tự mang hiệu ứng của hệ đang dùng. Giữ nguyên qua các cảnh sau cho tới khi có bước {"type":"calm_down","who"} (trở lại bình thường)
 - {"type":"wait","seconds":0.5-4}  khoảng lặng
 """
@@ -59,7 +59,8 @@ QUY TẮC VIẾT:
 
 
 ROLES = {"main": "nhân vật chính", "ally": "đồng đội của nhân vật chính", "villain": "phản diện", "side": "nhân vật phụ"}
-ELEMENTS = {"lightning": "lôi", "fire": "hoả", "wind": "phong", "water": "thuỷ", "earth": "thổ"}
+ELEMENTS = {"lightning": "lôi", "fire": "hoả", "wind": "phong", "water": "thuỷ", "earth": "thổ",
+            "ice": "băng", "poison": "độc", "light": "quang (ánh sáng)", "dark": "ám (bóng tối)", "custom": "riêng"}
 
 
 def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
@@ -68,7 +69,7 @@ def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
         w = (weapons or {}).get(c.id, c.weapon)
         rows.append({"id": c.id, "tên": c.name, "tính cách": c.personality, "xưng hô": c.address, "tình trạng": c.status,
                      "vóc dáng": "trẻ em" if c.look.size == "child" else "người lớn", "đang cầm": w,
-                     **({"vai trò": ROLES[c.role]} if c.role else {}),
+                     **({"vai trò": ROLES.get(c.role, c.role)} if c.role else {}),
                      **({"các hình thái": [{"id": m.id, "tên": m.name or ELEMENTS[m.element], "hệ": ELEMENTS[m.element]} for m in c.look.forms]} if c.look.forms else {}),
                      **({"đang ở hình thái": weapons[c.id + AWAKE]} if c.id + AWAKE in (weapons or {}) else {})})
     return json.dumps(rows, ensure_ascii=False, indent=0)

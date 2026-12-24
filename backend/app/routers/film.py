@@ -181,8 +181,8 @@ def default_joints():
 
 
 @router.post("/projects/{pid}/images")
-async def upload_image(pid: str, kind: Literal["head", "body", "background"] = Form(...), file: UploadFile = File(...)):
-    """Hình khuôn mặt / hình vẽ toàn thân (tự bỏ nền) hoặc ảnh bối cảnh."""
+async def upload_image(pid: str, kind: Literal["head", "body", "icon", "background"] = Form(...), file: UploadFile = File(...)):
+    """Hình khuôn mặt / hình vẽ toàn thân / biểu tượng kỹ năng (tự bỏ nền) hoặc ảnh bối cảnh."""
     data = await file.read(MAX_IMAGE + 1)
     if len(data) > MAX_IMAGE:
         raise HTTPException(400, "Hình lớn quá 15 MB.")
@@ -191,7 +191,7 @@ async def upload_image(pid: str, kind: Literal["head", "body", "background"] = F
         folder = store.files_dir(pid)
 
     def work():
-        name = f"{new_id({'head': 'mat', 'body': 'nguoi', 'background': 'nen'}[kind])}"
+        name = f"{new_id({'head': 'mat', 'body': 'nguoi', 'icon': 'bieutuong', 'background': 'nen'}[kind])}"
         if kind != "background":
             w, h = save_clean_png(data, folder / f"{name}.png")
             return f"{name}.png", w, h

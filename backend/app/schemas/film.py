@@ -16,6 +16,7 @@ Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
 Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red"]
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
 HEX = r"^#[0-9a-fA-F]{6}$"
+MAX_FORMS = 20
 MAX_SOURCE = 60_000  # ký tự nguyên văn tối đa của một tập
 FILE_NAME = r"^[a-z0-9_]+\.(png|jpg)$"
 
@@ -38,9 +39,11 @@ class FilmForm(_Model):
     """Một hình thái sau khi thức tỉnh, mỗi cái một hệ sức mạnh."""
     id: str = Field(default_factory=lambda: new_id("ht"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
     name: str = Field(default="", max_length=40)
-    element: Literal["lightning", "fire", "wind", "water", "earth"] = "lightning"
+    element: Literal["lightning", "fire", "wind", "water", "earth", "ice", "poison", "light", "dark", "custom"] = "lightning"
+    style: Optional[Literal["lightning", "fire", "wind", "water", "earth"]] = None  # kiểu hiệu ứng; trống là kiểu vốn có của hệ
     color: str = Field(default="#35e0ff", pattern=HEX)
     image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình riêng; không có thì lấy awake_image đổi màu dấu ấn
+    icon: Optional[str] = Field(default=None, pattern=FILE_NAME)   # biểu tượng riêng: làm dấu ấn và bay quanh người
 
 
 class FilmLook(_Model):
@@ -56,7 +59,7 @@ class FilmLook(_Model):
     body_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     cape: Optional[str] = Field(default=None, pattern=HEX)            # màu áo choàng app tự vẽ
     awake_image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình có dấu ấn, dùng chung cho các hình thái, cùng dáng với hình thường
-    forms: list[FilmForm] = Field(default_factory=list, max_length=8)
+    forms: list[FilmForm] = Field(default_factory=list, max_length=MAX_FORMS)
     joints: dict[str, tuple[float, float]] = Field(default_factory=dict)
 
 
@@ -66,7 +69,7 @@ class FilmCharacter(_Model):
     personality: str = Field(default="", max_length=600)
     address: str = Field(default="", max_length=600)  # cách xưng hô
     status: str = Field(default="", max_length=600)   # tình trạng tới tập gần nhất
-    role: Literal["", "main", "ally", "villain", "side"] = ""
+    role: str = Field(default="", max_length=60)  # viết tự do; bản cũ lưu main, ally, villain, side
     weapon: Weapon = "none"                            # vũ khí lúc bắt đầu phim
     look: FilmLook = Field(default_factory=FilmLook)
     voice: FilmVoice = Field(default_factory=FilmVoice)
@@ -201,14 +204,14 @@ class ImportCharacter(_Model):
 class CharacterDraft(_Model):
     """Hồ sơ đọc từ file, chờ người dùng xem; mục để trống là file không nhắc tới."""
     name: str = Field(min_length=1, max_length=60)
-    role: Literal["", "main", "ally", "villain", "side"] = ""
+    role: str = Field(default="", max_length=60)  # viết tự do; bản cũ lưu main, ally, villain, side
     gender: Literal["", "male", "female"] = ""
     size: Literal["", "adult", "child"] = ""
     personality: str = Field(default="", max_length=600)
     address: str = Field(default="", max_length=600)
     status: str = Field(default="", max_length=600)
     weapon: Optional[Weapon] = None
-    forms: list[FilmForm] = Field(default_factory=list, max_length=8)
+    forms: list[FilmForm] = Field(default_factory=list, max_length=MAX_FORMS)
 
 
 class CharacterDraftsRequest(_Model):

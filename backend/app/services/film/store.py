@@ -143,6 +143,10 @@ def _cast(project: FilmProject, scene: FilmScene, voices: bool) -> list:
     out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
     for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
         c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "forms", "awake_image")}
+        for f in c["look"].get("forms", []):
+            for k in ("style", "icon"):
+                if f[k] is None:
+                    f.pop(k)
     return out
 
 

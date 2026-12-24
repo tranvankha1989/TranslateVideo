@@ -13,17 +13,21 @@ export interface FilmVoice {
   speed: number;
 }
 
-export type Element = "lightning" | "fire" | "wind" | "water" | "earth";
-export type Role = "" | "main" | "ally" | "villain" | "side";
+export type EffectStyle = "lightning" | "fire" | "wind" | "water" | "earth";
+export type Element = EffectStyle | "ice" | "poison" | "light" | "dark" | "custom";
 
 /** Một hình thái sau khi thức tỉnh. */
 export interface FilmForm {
   id: string;
   name: string;
   element: Element;
+  /** Kiểu hiệu ứng; null là kiểu vốn có của hệ. */
+  style: EffectStyle | null;
   color: string;
   /** Hình riêng; null thì app lấy hình có dấu ấn rồi đổi màu. */
   image: string | null;
+  /** Biểu tượng riêng: làm dấu ấn trên trán và bay quanh người. */
+  icon: string | null;
 }
 
 export interface FilmLook {
@@ -51,7 +55,8 @@ export interface FilmCharacter {
   personality: string;
   address: string;
   status: string;
-  role: Role;
+  /** Viết tự do. */
+  role: string;
   weapon: Weapon;
   look: FilmLook;
   voice: FilmVoice;
@@ -60,7 +65,7 @@ export interface FilmCharacter {
 /** Hồ sơ đọc từ file; mục trống là file không nhắc tới. */
 export interface CharacterDraft {
   name: string;
-  role: Role;
+  role: string;
   gender: "" | "male" | "female";
   size: "" | "adult" | "child";
   personality: string;

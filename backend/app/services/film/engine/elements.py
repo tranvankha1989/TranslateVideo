@@ -1,14 +1,99 @@
 """Hình thái của nhân vật: mỗi hệ (lôi, hoả, phong, thuỷ, thổ) có hiệu ứng quanh người, trên vũ khí và trong chưởng riêng."""
+from functools import lru_cache
+from pathlib import Path
+
+import cv2
 import numpy as np
 
 from . import draw as D
 from .draw import RR, U, bgr, circ, line, poly
-from .motion import CHEST, HIP, LE, LF, LH, LK, NECK, RE, RF, RH, RK
+from .motion import CHEST, HEAD, HIP, LE, LF, LH, LK, NECK, RE, RF, RH, RK
+from .puppet import paste, read_rgba
 
-COLORS = {"lightning": (53, 224, 255), "fire": (255, 122, 30), "wind": (140, 240, 180), "water": (60, 140, 255), "earth": (208, 150, 74)}
-SOUND = {"lightning": "thunder", "fire": "blaze", "wind": "swoosh", "water": "splash", "earth": "rock"}
-DEFAULT = {"el": "lightning", "col": bgr(*COLORS["lightning"]), "image": None}
+# hệ: (kiểu chuyển động, mảnh bay kèm, dấu ấn, màu gốc, tiếng)
+KINDS = {
+    "lightning": ("lightning", None, "lightning", (53, 224, 255), "thunder"),
+    "fire": ("fire", None, "fire", (255, 122, 30), "blaze"),
+    "wind": ("wind", None, "wind", (140, 240, 180), "swoosh"),
+    "water": ("water", None, "water", (60, 140, 255), "splash"),
+    "earth": ("earth", "rock", "earth", (208, 150, 74), "rock"),
+    "ice": ("earth", "crystal", "ice", (150, 226, 255), "break"),
+    "poison": ("water", None, "poison", (124, 214, 60), "splash"),
+    "light": ("wind", "star", "star", (255, 214, 90), "swoosh"),
+    "dark": ("fire", None, "moon", (138, 77, 255), "blaze"),
+    "custom": ("lightning", None, "star", (255, 213, 74), "thunder"),
+}
+STYLES = ("lightning", "fire", "wind", "water", "earth")
+COLORS = {k: v[3] for k, v in KINDS.items()}
+# Dấu ấn trên trán, vẽ trong khung -1..1 (x hướng ra trước mặt, y hướng lên)
+MARKS = {
+    "lightning": [[(.25, 1.1), (-.6, -.05), (-.08, -.02), (-.3, -1.1), (.62, .22), (.1, .2)]],
+    "fire": [[(0, 1.2), (.34, .5), (.72, .62), (.7, -.35), (.36, -.95), (-.36, -.95), (-.7, -.35), (-.62, .3), (-.3, .12)]],
+    "wind": [[(-1, .62), (.35, .95), (.95, .5), (.5, .2), (.3, .52), (-.2, .5)], [(-.7, -.02), (.6, .02), (.98, -.45), (.5, -.95), (.12, -.62), (.45, -.55), (.4, -.28)]],
+    "water": [[(0, 1.2), (.42, .35), (.66, -.25), (.45, -.8), (0, -1), (-.45, -.8), (-.66, -.25), (-.42, .35)]],
+    "earth": [[(0, 1.05), (.4, .3), (0, -.1), (-.4, .3)], [(-.55, .1), (-.12, -.38), (-.55, -1), (-1, -.4)], [(.55, .1), (1, -.4), (.55, -1), (.12, -.38)]],
+    "poison": [[(0, .2), (.5, .62), (.62, 1.05), (.2, .85), (-.2, .85), (-.62, 1.05), (-.5, .62)], [(-.75, .1), (.75, .1), (.5, -.55), (.22, -.6), (.2, -1), (-.2, -1), (-.22, -.6), (-.5, -.55)]],
+    "star": [[(np.sin(k * np.pi / 4) * (1.15 if k % 2 == 0 else .34), np.cos(k * np.pi / 4) * (1.15 if k % 2 == 0 else .34)) for k in range(8)]],
+    "moon": [[(.35, 1.05), (-.35, .85), (-.8, .25), (-.8, -.35), (-.35, -.9), (.4, -1.05), (.75, -.8), (.15, -.6), (-.15, -.1), (-.05, .5)]],
+}
+MARKS["ice"] = [[(np.sin(t) * r + np.cos(t) * w, np.cos(t) * r - np.sin(t) * w) for r, w in ((0, .13), (1.15, .13), (1.15, -.13), (0, -.13))]
+                for t in np.arange(6) * np.pi / 3]
 BONES = ((NECK, LE), (LE, LH), (NECK, RE), (RE, RH), (HIP, LK), (LK, LF), (HIP, RK), (RK, RF), (NECK, HIP))
+
+
+def make(element: str, col=None, image=None, style=None, icon=None) -> dict:
+    """Thông số vẽ của một hình thái. style đổi kiểu chuyển động của hệ; icon là đường dẫn biểu tượng người dùng tải lên."""
+    motion, chip, sign, base, sound = KINDS.get(element) or KINDS["lightning"]
+    if style in STYLES and style != motion:
+        motion = style
+        chip = chip if chip != "rock" else None
+        if element == "custom":
+            sound = KINDS[style][4]
+    if motion == "earth":
+        chip = chip or "rock"
+    return {"el": motion, "chip": chip, "mark": sign, "col": col or bgr(*base), "sound": sound, "image": image, "icon": icon,
+            "extra": motion != "earth" and bool(chip or icon)}  # mảnh hay biểu tượng bay thêm bên cạnh hiệu ứng chính
+
+
+DEFAULT = make("lightning")
+
+
+@lru_cache(maxsize=32)
+def _sprite(path: str):
+    img = read_rgba(Path(path))
+    k = 160 / max(img.shape[:2])
+    return cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
+
+
+def _icon(f, c, r, path, spin=0.):
+    """Vẽ biểu tượng vừa trong vòng tròn bán kính r."""
+    img = _sprite(path)
+    h, w = img.shape[:2]
+    k = 2 * r / max(h, w)
+    if k * max(h, w) < 2:
+        return
+    L = np.array([[np.cos(spin), -np.sin(spin)], [np.sin(spin), np.cos(spin)]]) * k
+    paste(f, img, np.column_stack([L, np.asarray(c, float) - L @ np.array([w / 2, h / 2])]))
+
+
+def _chip(f, c, r, form, seed, spin):
+    """Một mảnh bay: biểu tượng của người dùng, tinh thể, ngôi sao hoặc viên đá."""
+    c = np.array(c, float)
+    if form["icon"]:
+        _icon(f, c, r * 1.5, form["icon"], .5 * np.sin(spin))
+    elif form["chip"] == "crystal":
+        deep, mid, light = tones(form["col"])
+        a = spin * .4 + seed
+        d, n = np.array([np.sin(a), -np.cos(a)]) * r * 1.5, np.array([np.cos(a), np.sin(a)]) * r * .55
+        poly(f, [c + d * 1.12, c + n * 1.3, c - d * 1.12, c - n * 1.3], deep)
+        poly(f, [c + d, c + n, c - d, c - n], mid)
+        poly(f, [c + d, c, c - d, c - n], light)
+    elif form["chip"] == "star":
+        g = r * (.75 + .25 * np.sin(spin * 3 + seed))
+        for k, col in ((1.25, form["col"]), (.8, (255, 255, 255))):
+            poly(f, [c + np.array([x, -y]) * g * k for x, y in MARKS["star"][0]], col)
+    else:
+        _rock(f, c, r, form["col"], seed, spin)
 
 
 def tones(col):
@@ -57,15 +142,38 @@ def _swirl(f, fx, v, x, y, rx, ry, a0, arc, col, w, rise=0.):
         _ribbon(f, fx, run, col, w)
 
 
+def mark(f, fx, v, c, p, q, form):
+    """Dấu ấn phát sáng trên trán, dùng khi hình thái không có hình riêng để hiện dấu ấn."""
+    z = v.z * c.k
+    up = U(p[HEAD] - p[NECK])
+    up = np.array([up[0], -up[1]])
+    side = np.array([-up[1], up[0]])
+    side = side if side[0] * c.f(q) > 0 else -side
+    body = bool(c.look.get("body_image"))
+    o = np.array(v.p(*p[HEAD])) + (side * (0 if body else 13) + up * (24 if body else 22)) * z
+    deep, mid, light = tones(form["col"])
+    pulse = 1 + .08 * np.sin(q * .22)
+    if form["icon"]:
+        circ(fx, o / 2, 13 * z, _glow(form["col"], .5))
+        _icon(f, o, 17 * z * pulse, form["icon"])
+        return
+    for r, col in ((14, deep), (11.5, mid), (7.5, light)):
+        for shape in MARKS[form["mark"]]:
+            poly(f, [o + (side * x * .85 + up * y) * r * z * pulse for x, y in shape], col)
+    circ(fx, o / 2, 11 * z, _glow(form["col"], .55))
+
+
 def around(f, fx, v, c, p, i, q, form):
     """Hiệu ứng thường trực quanh người khi đang ở một hình thái."""
     from .stage import quang
     el, col, k = form["el"], form["col"], c.k
     z = v.z * k
     quang(fx, np.array(v.p(*p[CHEST])) / 2, 210 * z, _glow(col, .16))
+    if not form["image"]:
+        mark(f, fx, v, c, p, q, form)
     if el == "lightning":
         s = [np.array(v.p(*a)) for a in p]
-        for n in range(6):
+        for n in range(3):
             seed = (i // 3) * 6 + n * 97
             r = RR[seed % 6000]
             if r[5] < .3:
@@ -76,8 +184,8 @@ def around(f, fx, v, c, p, i, q, form):
             side = np.array([-e[1], e[0]]) * (1 if r[1] < .5 else -1) * z
             D.bolt(f, fx, a + (b - a) * .1 * r[2] + side * (10 + 14 * r[3]), b + side * (16 + 24 * r[4]) + e * 14 * z, col, 2.6 * z, seed, .24)
     elif el == "fire":
-        for j, (joint, size) in enumerate(((LH, 15), (RH, 15), (LF, 17), (RF, 17), (NECK, 13))):
-            D.flame(f, fx, v, q, lambda t, joint=joint: c.at(t)[joint] - [c.f(t) * (16 if joint == NECK else 0), 0], 1.1, size * k, 60 + j, 8, glow=.3, cols=tones(col))
+        if c.wpn[-1][1] is None:  # lửa chỉ ở vũ khí; tay không thì ở nắm đấm
+            D.flame(f, fx, v, q, lambda t: c.at(t)[RH], 1.1, 15 * k, 60, 8, glow=.3, cols=tones(col))
         for n in range(9):
             r = RR[(n * 29) % 6000]
             a = (q * .02 * (.7 + r[1]) + r[0]) % 1
@@ -98,7 +206,7 @@ def around(f, fx, v, c, p, i, q, form):
             g = (2.5 + 4.5 * r[3]) * np.sin(np.pi * a) * z
             circ(f, o, g, tones(col)[1])
             circ(f, (o[0] - g * .3, o[1] - g * .3), g * .4, (255, 255, 255))
-    else:
+    if el == "earth" or form["extra"]:
         x = p[HIP][0]
         for n in range(7):
             r = RR[(n * 41 + 3) % 6000]
@@ -106,7 +214,7 @@ def around(f, fx, v, c, p, i, q, form):
             if np.sin(t) > .25:
                 continue
             o = v.p(x + (92 + 34 * r[0]) * k * np.cos(t), (40 + 250 * r[1] + 9 * np.sin(q * .09 + n)) * k - 22 * np.sin(t) * k)
-            _rock(f, np.array(o), (9 + 9 * r[2]) * z, col, n, q * .03 * (1 if n % 2 else -1))
+            _chip(f, np.array(o), (9 + 9 * r[2]) * z, form, n, q * .03 * (1 if n % 2 else -1))
 
 
 def blade(f, fx, v, c, a, b, z, q, form):
@@ -128,12 +236,18 @@ def blade(f, fx, v, c, a, b, z, q, form):
     else:
         for k in range(5):
             u = .22 + .17 * k
-            _rock(f, a + (b - a) * u + n * (8 if k % 2 else -8) * z, (7 - .6 * k) * z, col, k + 20, k)
+            _chip(f, a + (b - a) * u + n * (8 if k % 2 else -8) * z, (7 - .6 * k) * z, form, k + 20, k)
 
 
 def gather(f, fx, v, o, g, i, q, form):
     """Tụ lực trước khi đổi hình thái; g chạy từ 0 tới 1."""
     el, col, z = form["el"], form["col"], v.z
+    if form["extra"]:
+        for k in range(9):
+            r = RR[(k * 61 + 4) % 6000]
+            a = (q * .03 * (.7 + .6 * r[1]) + r[0]) % 1
+            t = r[2] * 6.28 + a
+            _chip(f, v.p(*(o + np.array([np.cos(t), np.sin(t) * .8]) * (300 - 260 * a))), (8 + 10 * r[4]) * a * z, form, k, q * .1 + k)
     if el == "lightning":
         for k in range(int(2 + 6 * g)):
             r = RR[((i // 2) * 11 + k * 53) % 6000]
@@ -148,7 +262,7 @@ def gather(f, fx, v, o, g, i, q, form):
         at = lambda s: v.p(*(o + np.array([np.cos(t - s), np.sin(t - s) * .8]) * (far + 60 * s)))
         c = np.array(at(0))
         if el == "earth":
-            _rock(f, c, (6 + 13 * r[4]) * a * z, col, k, q * .1 + k)
+            _chip(f, c, (6 + 13 * r[4]) * a * z, form, k, q * .1 + k)
         elif el == "wind":
             _ribbon(f, fx, [at(s) for s in np.linspace(0, .7, 6)], col, 3.2 * a * z)
         elif el == "water":
@@ -197,7 +311,11 @@ def erupt(f, fx, v, o, s, i, q, c1, form):
             line(f, v.p(o[0] + e - 34, -8), tip, light, 3 * z)
         for k in range(16):
             r = RR[(k * 23 + 8) % 6000]
-            _rock(f, np.array(v.p(o[0] + (r[0] - .5) * 52 * s, 30 + (18 + 24 * r[1]) * s - 1.6 * s * s)), (7 + 11 * r[2]) * z * min(1, g * 2), col, k, s * .3)
+            _chip(f, np.array(v.p(o[0] + (r[0] - .5) * 52 * s, 30 + (18 + 24 * r[1]) * s - 1.6 * s * s)), (7 + 11 * r[2]) * z * min(1, g * 2), form, k, s * .3)
+    if form["extra"]:
+        for k in range(14):
+            r = RR[(k * 23 + 8) % 6000]
+            _chip(f, v.p(o[0] + (r[0] - .5) * 56 * s, 30 + (18 + 24 * r[1]) * s - 1.6 * s * s), (10 + 12 * r[2]) * z * min(1, g * 2), form, k, s * .3)
 
 
 def along(f, fx, v, a, b, i, q, form):
@@ -225,7 +343,7 @@ def along(f, fx, v, a, b, i, q, form):
         r = RR[(k * 13 + 4) % 6000]
         u = (r[0] + q * .035 * (.8 + .5 * r[1])) % 1
         o = np.array(v.p(*(a + d * u + n * 150 * (r[2] - .5))))
-        if el == "earth":
-            _rock(f, o, (13 + 20 * r[3]) * z, col, k, q * .25 + k)
+        if el == "earth" or form["extra"]:
+            _chip(f, o, (13 + 20 * r[3]) * z, form, k, q * .25 + k)
         elif el == "water":
             circ(f, o, (4 + 8 * r[3]) * z, tones(col)[2])

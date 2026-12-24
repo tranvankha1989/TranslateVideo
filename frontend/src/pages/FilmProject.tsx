@@ -7,7 +7,7 @@ import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
 import { VoicePicker } from "@/features/film/components/VoicePicker";
-import { newCharacter, ROLES, WEAPONS } from "@/features/film/options";
+import { newCharacter, roleName, WEAPONS } from "@/features/film/options";
 import type { EpisodeCard, FilmBase, FilmCharacter, FilmOverview } from "@/features/film/types";
 
 export default function FilmProject() {
@@ -139,7 +139,7 @@ export default function FilmProject() {
                 <div className="p-4 flex flex-col gap-1">
                   <h3 className="font-semibold text-on-surface">{c.name}</h3>
                   <p className="text-xs text-on-surface-variant line-clamp-2">{c.personality || "Chưa ghi tính cách"}</p>
-                  <p className="text-xs text-on-surface-variant line-clamp-2">{c.role && `${ROLES[c.role]} · `}{WEAPONS[c.weapon]}{c.status && ` · ${c.status}`}</p>
+                  <p className="text-xs text-on-surface-variant line-clamp-2">{c.role && `${roleName(c.role)} · `}{WEAPONS[c.weapon]}{c.status && ` · ${c.status}`}</p>
                 </div>
               </button>
               <div className="flex justify-between px-2 pb-2">

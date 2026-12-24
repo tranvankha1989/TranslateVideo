@@ -51,7 +51,7 @@ export const filmApi = {
   previewCharacter: (pid: string, character: FilmCharacter, form: string) =>
     request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character, form }),
   joints: () => request<Record<string, Point>>("/joints"),
-  upload: (pid: string, kind: "head" | "body" | "background", file: File) => {
+  upload: (pid: string, kind: "head" | "body" | "icon" | "background", file: File) => {
     const form = new FormData();
     form.append("kind", kind);
     form.append("file", file);

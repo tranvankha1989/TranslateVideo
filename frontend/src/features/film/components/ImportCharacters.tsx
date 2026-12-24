@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { CHARACTER_PROMPT, formName, ROLES, WEAPONS } from "../options";
+import { CHARACTER_PROMPT, formName, roleName, WEAPONS } from "../options";
 import type { CharacterDraft, FilmOverview } from "../types";
 import { Btn, Icon, inputClass, Modal } from "./ui";
 
@@ -38,7 +38,7 @@ export function CharacterReader({ projectId, onRead }: { projectId: string; onRe
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-on-surface"><b>1.</b> Chép câu lệnh, dán vào ChatGPT hoặc Gemini, thay dòng cốt truyện bằng truyện của bạn.</p>
+        <p className="text-sm text-on-surface"><b>1.</b> Chép câu lệnh, dán vào ChatGPT hoặc Gemini, thay dòng cốt truyện bằng truyện của bạn. AI thiết kế luôn kỹ năng cho từng người.</p>
         <Btn icon="content_copy" onClick={() => void copyPrompt()}>Chép câu lệnh cho AI</Btn>
       </div>
       <div className="flex flex-col gap-2">
@@ -104,7 +104,7 @@ function Review({ film, found, onClose, onDone }: {
       <div className="flex flex-col gap-3">
         {found.map((c) => {
           const on = picked.has(c.name);
-          const tags = [c.role && ROLES[c.role], c.gender && (c.gender === "male" ? "Nam" : "Nữ"), c.size && (c.size === "child" ? "Trẻ em" : "Người lớn"), c.weapon && WEAPONS[c.weapon]].filter(Boolean);
+          const tags = [roleName(c.role), c.gender && (c.gender === "male" ? "Nam" : "Nữ"), c.size && (c.size === "child" ? "Trẻ em" : "Người lớn"), c.weapon && WEAPONS[c.weapon]].filter(Boolean);
           return (
             <label key={c.name} className={cn("flex gap-3 rounded-xl border p-4 cursor-pointer", on ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5")}>
               <input
@@ -121,7 +121,7 @@ function Review({ film, found, onClose, onDone }: {
                 {c.personality && <span><b>Tính cách:</b> {c.personality}</span>}
                 {c.address && <span><b>Xưng hô:</b> {c.address}</span>}
                 {c.status && <span><b>Tình trạng:</b> {c.status}</span>}
-                {!!c.forms.length && <span><b>Hình thái:</b> {c.forms.map(formName).join(", ")}</span>}
+                {!!c.forms.length && <span><b>Kỹ năng:</b> {c.forms.map(formName).join(", ")}</span>}
               </span>
             </label>
           );

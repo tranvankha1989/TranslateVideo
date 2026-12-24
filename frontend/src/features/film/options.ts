@@ -1,4 +1,4 @@
-import type { Background, BeatType, CharacterDraft, Element, Emotion, FilmBeat, FilmCharacter, FilmForm, FilmScene, MusicCue, Role, Weapon } from "./types";
+import type { Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, FilmBeat, FilmCharacter, FilmForm, FilmScene, MusicCue, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -36,13 +36,13 @@ export const WEAPONS: Record<Weapon, string> = {
   guns: "Hai súng",
 };
 
-export const ROLES: Record<Role, string> = {
-  "": "Chưa chọn",
-  main: "Nhân vật chính",
-  ally: "Đồng đội",
-  villain: "Phản diện",
-  side: "Nhân vật phụ",
-};
+/** Gợi ý vai trò; người dùng gõ vai khác cũng được. */
+export const ROLE_IDEAS = [
+  "Nhân vật chính", "Đồng đội", "Phản diện", "Nhân vật phụ", "Sư phụ", "Đệ tử", "Trùm cuối", "Đối thủ", "Người yêu",
+  "Người thân", "Kẻ bí ẩn", "Kẻ phản bội", "Tay sai", "Người qua đường",
+];
+const OLD_ROLES: Record<string, string> = { main: "Nhân vật chính", ally: "Đồng đội", villain: "Phản diện", side: "Nhân vật phụ" };
+export const roleName = (role: string) => OLD_ROLES[role] ?? role;
 
 export const ELEMENTS: Record<Element, { label: string; color: string }> = {
   lightning: { label: "Lôi (sấm sét)", color: "#35e0ff" },
@@ -50,11 +50,24 @@ export const ELEMENTS: Record<Element, { label: string; color: string }> = {
   wind: { label: "Phong (gió)", color: "#8cf0b4" },
   water: { label: "Thủy (nước)", color: "#3c8cff" },
   earth: { label: "Thổ (đất đá)", color: "#d0964a" },
+  ice: { label: "Băng (tuyết)", color: "#96e2ff" },
+  poison: { label: "Độc", color: "#7cd63c" },
+  light: { label: "Quang (ánh sáng)", color: "#ffd65a" },
+  dark: { label: "Ám (bóng tối)", color: "#8a4dff" },
+  custom: { label: "Tự tạo", color: "#ffd54a" },
 };
-export const MAX_FORMS = 8;
+/** Kiểu hiệu ứng để chọn khi tự tạo kỹ năng. */
+export const EFFECT_STYLES: Record<EffectStyle, string> = {
+  lightning: "Tia chớp",
+  fire: "Bốc cháy",
+  wind: "Vòng xoáy",
+  water: "Dòng chảy",
+  earth: "Mảnh bay",
+};
+export const MAX_FORMS = 20;
 
 const shortElement = (e: Element) => ELEMENTS[e].label.split(" (")[0];
-export const formName = (f: FilmForm) => f.name.trim() || `Hệ ${shortElement(f.element)}`;
+export const formName = (f: FilmForm) => f.name.trim() || (f.element === "custom" ? "Kỹ năng riêng" : `Hệ ${shortElement(f.element)}`);
 
 /** Tên hình thái của một người; không rõ id thì là hình thái đầu tiên, giống lúc dựng phim. */
 export function formNameOf(c: FilmCharacter | undefined, id: string | null | undefined): string {
@@ -63,8 +76,8 @@ export function formNameOf(c: FilmCharacter | undefined, id: string | null | und
 }
 
 export function newForm(have: FilmForm[]): FilmForm {
-  const element = (Object.keys(ELEMENTS) as Element[]).find((e) => !have.some((f) => f.element === e)) ?? "lightning";
-  return { id: newId("ht"), name: "", element, color: ELEMENTS[element].color, image: null };
+  const element = (Object.keys(ELEMENTS) as Element[]).find((e) => !have.some((f) => f.element === e)) ?? "custom";
+  return { id: newId("ht"), name: "", element, style: element === "custom" ? "lightning" : null, color: ELEMENTS[element].color, image: null, icon: null };
 }
 
 /** Điền mục có trong file vào nhân vật đang sửa; mục file không nhắc tới giữ nguyên. */
@@ -91,17 +104,22 @@ export const CHARACTER_PROMPT = `Viết hồ sơ nhân vật cho phim người q
 Cốt truyện: <dán cốt truyện vào đây>
 
 Trả lời ĐÚNG mẫu dưới đây, mỗi nhân vật một khối, các khối cách nhau một dòng trống.
-Giữ nguyên tên mục trước dấu hai chấm, mỗi mục viết trên một dòng, không thêm mục khác.
+Giữ nguyên tên mục trước dấu hai chấm, mỗi mục viết trên một dòng (riêng Kỹ năng thì mỗi kỹ năng một dòng), không thêm mục khác.
 
 Tên: (tối đa 60 ký tự)
-Vai trò: (chọn một: Nhân vật chính / Đồng đội / Phản diện / Nhân vật phụ)
+Vai trò: (vài chữ, ví dụ: Nhân vật chính, Đồng đội, Phản diện, Sư phụ, Trùm cuối)
 Giới tính: (Nam / Nữ)
 Vóc dáng: (Người lớn / Trẻ em)
 Tính cách: (1–2 câu, tối đa 600 ký tự)
 Cách xưng hô: (với từng người, tối đa 600 ký tự)
 Tình trạng hiện tại: (lúc đầu phim, tối đa 600 ký tự)
 Vũ khí: (chọn một: Tay không / Kiếm / Kiếm gãy / Gậy / Hai súng)
-Hình thái: (Hệ - Tên, cách nhau bằng dấu chấm phẩy. Hệ chỉ gồm Lôi, Hỏa, Phong, Thủy, Thổ. Không có thì ghi Không)
+Kỹ năng: (mỗi kỹ năng một dòng, theo thứ tự: Hệ - Tên gọi - Kiểu hiệu ứng - Màu. Không có thì ghi Không)
+  Hệ: Lôi, Hỏa, Phong, Thủy, Thổ, Băng, Độc, Quang, Ám, hoặc hệ mới do bạn nghĩ ra (Hoa, Máu, Âm Thanh…).
+  Tên gọi: tên chiêu nghe hay, hợp tính cách và cốt truyện, tối đa 40 ký tự.
+  Kiểu hiệu ứng: chọn một trong Tia chớp / Bốc cháy / Vòng xoáy / Dòng chảy / Mảnh bay.
+  Màu: mã màu dạng #rrggbb, mỗi kỹ năng một màu khác nhau.
+  Thiết kế 2–5 kỹ năng cho nhân vật chính và phản diện chính, vai phụ thì 0–2.
 
 Ví dụ:
 
@@ -113,7 +131,10 @@ Tính cách: Chính trực, lì lợm, thương sư phụ, trọng bạn bè.
 Cách xưng hô: Gọi Kiếm Tôn Vô Danh là sư phụ, xưng con. Với Tiểu Hỏa: xưng tôi, gọi cậu.
 Tình trạng hiện tại: Khỏe mạnh, đang luyện kiếm trên đảo cùng sư phụ, chưa thức tỉnh.
 Vũ khí: Kiếm
-Hình thái: Lôi - Lôi Long; Phong - Phong Ảnh
+Kỹ năng:
+Lôi - Lôi Long Trảm - Tia chớp - #35e0ff
+Phong - Phong Ảnh Bộ - Vòng xoáy - #8cf0b4
+Hoa - Vạn Hoa Kiếm Vũ - Mảnh bay - #ff8ac8
 `;
 
 export const EMOTIONS: Record<Emotion, string> = {

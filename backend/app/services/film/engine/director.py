@@ -64,10 +64,10 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
     shared = _file(files_dir, L.get("awake_image")) if normal else None
     look["forms"] = {}
     for m in L.get("forms") or []:
-        el = m.get("element") if m.get("element") in elements.COLORS else "lightning"
-        col = bgr(*_rgb(m.get("color"), elements.COLORS[el]))
+        el = m.get("element")
+        col = bgr(*_rgb(m.get("color"), elements.COLORS.get(el, elements.COLORS["lightning"])))
         own = _file(files_dir, m.get("image")) if normal else None
-        look["forms"][m["id"]] = {"el": el, "col": col, "image": own or ((shared, normal, col) if shared else None)}
+        look["forms"][m["id"]] = elements.make(el, col, own or ((shared, normal, col) if shared else None), m.get("style"), _file(files_dir, m.get("icon")))
     return look
 
 
@@ -593,7 +593,7 @@ class Director:
         S.shk += [(c1, 18)] + [(c1 + k * 6, 8) for k in range(1, 9)]
         S.sfx += [(c0, "charge", .9, 0), (c1, "beam", 1., 0), (c2 - 2, "boom", .8, 0)]
         if form:
-            S.sfx += [(c1, elements.SOUND[form["el"]], .8, 0), (c1 + 24, elements.SOUND[form["el"]], .5, 0)]
+            S.sfx += [(c1, form["sound"], .8, 0), (c1 + 24, form["sound"], .5, 0)]
         S.post.append(_beam(a, v, c0, c1, c2, cols, blocked and blade, fire, form))
         self._cam_close(t, a, 1.45, -5)
         self._cam_wide(c1 - 7, True, .05)
@@ -744,7 +744,7 @@ class Director:
         a.play(c0, "90_12", 77, 94, .65, bl=7)
         a.eye += [(t, "closed"), (c1, "angry"), (c1 + 60, "normal")]
         S.dim.append((c0, c1 + 34, .5))
-        S.sfx += [(c0, "charge", .9, 0), (c1 - 2, elements.SOUND[form["el"]], 1., 0), (c1, "boom", .5 if quick else .8, 0)]
+        S.sfx += [(c0, "charge", .9, 0), (c1 - 2, form["sound"], 1., 0), (c1, "boom", .5 if quick else .8, 0)]
         S.shk += [(c0 + k * 8, 4) for k in range(2 if quick else 5)] + [(c1, 16 if quick else 34)]
         S.post.append(_burst(a, c0, c1, form))
         S.flash.append((c1, 6 if quick else 9, light))

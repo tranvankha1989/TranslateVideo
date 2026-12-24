@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { ELEMENTS, fillCharacter, MAX_FORMS, newForm, ROLES, WEAPONS } from "../options";
-import type { CharacterDraft, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview } from "../types";
+import { EFFECT_STYLES, ELEMENTS, fillCharacter, MAX_FORMS, newForm, ROLE_IDEAS, roleName, WEAPONS } from "../options";
+import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview } from "../types";
 import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
@@ -15,6 +15,8 @@ const MODES = [
   { id: "body", label: "Hình vẽ toàn thân", icon: "accessibility_new", hint: "App cho hình của bạn cử động" },
 ] as const;
 const ELEMENT_NAMES = Object.fromEntries(Object.entries(ELEMENTS).map(([k, v]) => [k, v.label])) as Record<Element, string>;
+const STYLE_OPTIONS = (Object.keys(EFFECT_STYLES) as EffectStyle[]).map((value) => ({ value, label: EFFECT_STYLES[value] }));
+const ICON = "icon:";
 const HAIR = { none: "Không tóc", white: "Tóc xoã", spiky: "Tóc dựng", top: "Tóc búi", fire: "Tóc lửa" };
 
 interface CharacterEditorProps {
@@ -83,11 +85,13 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
 
   const upload = async (f: File | undefined, awake?: string) => {
     if (!f) return;
-    const kind = look.mode === "body" ? "body" : "head";
+    const icon = awake?.startsWith(ICON) ? awake.slice(ICON.length) : "";
+    const kind = icon ? "icon" : look.mode === "body" ? "body" : "head";
     setBusy(awake === undefined ? "upload" : `awake${awake}`);
     try {
       const { file: name } = await filmApi.upload(projectId, kind, f);
-      if (awake) setForm(awake, { image: name });
+      if (icon) setForm(icon, { icon: name });
+      else if (awake) setForm(awake, { image: name });
       else if (awake === "") setLook({ awake_image: name });
       else setLook(kind === "body" ? { body_image: name, joints: {} } : { head_image: name });
     } catch (e) {
@@ -180,8 +184,9 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
             <Field label="Tên nhân vật">
               <input className={inputClass} value={c.name} maxLength={60} autoFocus={isNew} placeholder="Ví dụ: Khôi" onChange={(e) => set({ name: e.target.value })} />
             </Field>
-            <Field label="Vai trò" hint="Biên kịch AI viết theo vai này.">
-              <Select value={c.role} options={ROLES} onChange={(role) => set({ role })} />
+            <Field label="Vai trò" hint="Chọn gợi ý hoặc tự gõ vai bất kỳ. Biên kịch AI viết theo vai này.">
+              <input className={inputClass} list="vai-tro" value={roleName(c.role)} maxLength={60} placeholder="Ví dụ: Nhân vật chính" onChange={(e) => set({ role: e.target.value })} />
+              <datalist id="vai-tro">{ROLE_IDEAS.map((r) => <option key={r} value={r} />)}</datalist>
             </Field>
             <Field label="Tính cách">
               <textarea rows={3} className={inputClass} value={c.personality} maxLength={600} placeholder="Ví dụ: nóng nảy, giữ lời" onChange={(e) => set({ personality: e.target.value })} />
@@ -273,16 +278,6 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
             </p>
             {!!look.forms.length && look.mode !== "design" && image && (
               <div className="flex flex-wrap items-center gap-3">
-                <input
-                  ref={awakeFile}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    void upload(e.target.files?.[0], awakeFor.current);
-                    e.target.value = "";
-                  }}
-                />
                 <Btn icon="upload" busy={busy === "awake"} onClick={() => pickAwake("")}>
                   {look.awake_image ? "Đổi hình có dấu ấn" : "Tải hình có dấu ấn"}
                 </Btn>
@@ -292,11 +287,28 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
                 </span>
               </div>
             )}
+            <input
+              ref={awakeFile}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                void upload(e.target.files?.[0], awakeFor.current);
+                e.target.value = "";
+              }}
+            />
             {look.forms.map((f) => (
               <div key={f.id} className={cn("flex flex-col gap-3 rounded-xl border p-3", f.id === shown ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5")}>
                 <div className="flex flex-wrap items-end gap-3">
                   <Field label="Hệ">
-                    <Select value={f.element} options={ELEMENT_NAMES} onChange={(element) => setForm(f.id, { element, color: ELEMENTS[element].color })} />
+                    <Select value={f.element} options={ELEMENT_NAMES} onChange={(element) => setForm(f.id, { element, color: ELEMENTS[element].color, style: element === "custom" ? (f.style ?? "lightning") : null })} />
+                  </Field>
+                  <Field label="Kiểu hiệu ứng">
+                    <Select
+                      value={f.style ?? (f.element === "custom" ? "lightning" : "")}
+                      options={[...(f.element === "custom" ? [] : [{ value: "" as const, label: "Theo hệ" }]), ...STYLE_OPTIONS]}
+                      onChange={(style) => setForm(f.id, { style: style || null })}
+                    />
                   </Field>
                   <Color label="Màu" value={f.color} onChange={(color) => setForm(f.id, { color })} />
                   <div className="flex-1 min-w-40">
@@ -307,6 +319,8 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Btn icon="visibility" disabled={f.id === shown} onClick={() => setShown(f.id)}>{f.id === shown ? "Đang xem" : "Xem thử"}</Btn>
+                  <Btn icon="add_reaction" busy={busy === `awake${ICON}${f.id}`} onClick={() => pickAwake(ICON + f.id)}>{f.icon ? "Đổi biểu tượng" : "Tải biểu tượng"}</Btn>
+                  {f.icon && <Btn icon="close" onClick={() => setForm(f.id, { icon: null })}>Bỏ biểu tượng</Btn>}
                   {look.mode !== "design" && image && (
                     <Btn icon="upload" busy={busy === `awake${f.id}`} onClick={() => pickAwake(f.id)}>{f.image ? "Đổi hình riêng" : "Tải hình riêng"}</Btn>
                   )}
@@ -319,7 +333,8 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
               <div><Btn icon="add" onClick={addForm}>Thêm hình thái</Btn></div>
             )}
             {!!look.forms.length && (
-              <p className="text-xs text-on-surface-variant">Người bên phải trong hình xem thử là hình thái đang xem.</p>
+              <p className="text-xs text-on-surface-variant">Người bên phải trong hình xem thử là hình thái đang xem. Biểu tượng bạn tải lên sẽ thành dấu ấn trên trán và bay quanh người, vào cả chưởng.
+                Muốn kỹ năng ngoài các hệ có sẵn thì chọn hệ Tự tạo.</p>
             )}
           </section>
 
