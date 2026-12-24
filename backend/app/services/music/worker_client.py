@@ -1,7 +1,8 @@
 """
 app/services/music/worker_client.py
 ───────────────────────────────────
-Gọi YuE2 Music Worker chạy trên Kaggle (qua ngrok / Cloudflare Tunnel) hoặc Hugging Face Space (hf_music_space/).
+Gọi YuE2 Music Worker chạy trên Kaggle (qua ngrok / Cloudflare Tunnel), Hugging Face Space (hf_music_space/)
+hoặc Modal (modal_music_worker/).
 Cấu hình trong .env: MUSIC_WORKER_URL, MUSIC_WORKER_KEY.
 """
 import os
@@ -17,6 +18,8 @@ from app.core.config import BASE_DIR
 
 API_PREFIX = "/api/music"
 _URL_SUFFIXES = ("/api/music/health", "/api/music/jobs", "/api/music", "/health")
+# Modal bật máy GPU khi có request đầu tiên và giữ request đó tới khi worker mở cổng (~1–2 phút)
+MODAL_COLD_START_TIMEOUT = 240.0
 
 
 class WorkerError(RuntimeError):
@@ -72,7 +75,14 @@ class MusicWorkerClient:
         return bool(self.base_url)
 
     @property
+    def is_modal(self) -> bool:
+        return ".modal.run" in self.base_url.lower()
+
+    @property
     def _off_hint(self) -> str:
+        if self.is_modal:
+            return ("Máy Modal chưa bật được: kiểm tra đã chạy 'modal deploy modal_music_worker/app.py' "
+                    "và tài khoản Modal còn credit.")
         if ".hf.space" in self.base_url.lower():
             return "Space Hugging Face đang tắt (Paused) hoặc đang khởi động: mở trang Space → Restart rồi chờ vài phút."
         return "Hãy chạy notebook YuE2 Music Worker trên Kaggle."
@@ -92,10 +102,14 @@ class MusicWorkerClient:
         if not self.configured:
             raise WorkerError("Chưa cấu hình địa chỉ worker tạo nhạc (trang Tạo nhạc → nút Máy chủ).")
         url = f"{self.base_url}{API_PREFIX}{path}"
+        if self.is_modal:
+            timeout = max(timeout, MODAL_COLD_START_TIMEOUT)
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
                 resp = await client.request(method, url, headers=self._headers(), **kwargs)
         except httpx.TimeoutException as exc:
+            if self.is_modal:
+                raise WorkerError("Máy Modal khởi động quá lâu, thử lại sau 1 phút.") from exc
             raise WorkerError("Worker không phản hồi (quá thời gian chờ).") from exc
         except httpx.ConnectError as exc:
             raise WorkerError(f"Không kết nối được worker. {self._off_hint}") from exc

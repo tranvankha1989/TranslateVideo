@@ -123,6 +123,29 @@ Khi notebook Kaggle cứ đứng ở **Queued** vì Kaggle hết máy T4, hãy d
 3. **Đừng bật Kaggle và Colab cùng lúc**, vì hai bên dùng chung tên miền ngrok. Trước khi bật Colab, hãy tắt hoặc hủy phiên Kaggle đang Queued.
 4. Rảnh 30 phút thì worker tự tắt và **tự ngắt runtime** để trả GPU. Muốn tắt sớm thì vào **Runtime → Disconnect and delete runtime**.
 
+## 2d. Dự phòng trả theo giây: Modal (không phải chờ hàng đợi)
+
+Modal (modal.com) chỉ bật máy T4 khi app gửi việc tới, và tự tắt sau 5 phút không có yêu cầu nào. Bạn **không phải mở notebook hay giữ tab**, chỉ trả tiền cho thời gian máy thực sự chạy.
+
+- **Giá:** T4 khoảng 0,59 USD/giờ. Một bài khoảng 3,5 phút mất khoảng 14 phút, tức là khoảng 0,15 USD.
+- **Credit miễn phí:** gói Starter được tặng 30 USD/tháng, nhưng **phải thêm thẻ thanh toán** thì mới mở đủ. Chưa thêm thẻ thì chỉ có 1 USD.
+- **Đo thật (24/12/2026):** máy bật sau 8 giây, nạp model 43 giây, bài 49 giây tạo xong trong 193 giây.
+- **Giới hạn:** 1 card T4, mỗi lần 1 bài. Nếu tắt app khi bài đang tạo, khoảng 5 phút sau máy tắt và **bài đó bị mất**.
+
+**Thiết lập một lần** (PowerShell, ở thư mục gốc repo):
+```
+pip install modal
+python -m modal setup
+modal secret create yue2-music-worker MUSIC_WORKER_KEY=<mật khẩu tự đặt>
+modal run modal_music_worker/app.py::download_models
+modal deploy modal_music_worker/app.py
+```
+Lệnh `deploy` in ra địa chỉ dạng `https://<tài-khoản>--yue2-music-worker-serve.us-east.modal.run`. Trong app, vào **Tạo nhạc → nút Máy chủ**, dán địa chỉ đó cùng mật khẩu vừa đặt.
+
+**Mỗi lần dùng:** cứ tạo nhạc như bình thường. Yêu cầu đầu tiên sẽ tự bật máy (chờ khoảng 1 phút).
+
+Muốn quay lại Kaggle thì dán lại địa chỉ ngrok và mật khẩu của Kaggle vào nút Máy chủ.
+
 ---
 
 ## 3. Cách dùng trang Tạo nhạc
