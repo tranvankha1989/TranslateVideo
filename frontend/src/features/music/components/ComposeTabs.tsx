@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import type { CotMode } from "../types";
 import { estimateSongSeconds, genSeconds } from "../utils";
+import { CarefulToggle, LyricsCheckPanel } from "./LyricsCheck";
 import { LyricsEditor } from "./LyricsEditor";
 import { StylePanel } from "./StylePanel";
 import { StylePromptBox } from "./StylePromptBox";
@@ -203,6 +204,8 @@ export function IdeaTab() {
         </div>
       </details>
 
+      <CarefulToggle disabled={isWriting} />
+
       <GenerationGate>
         <PrimaryButton icon="auto_awesome" onClick={analyze} loading={isWriting}>
           {isWriting ? "AI đang phân tích và soạn lời..." : "Phân tích ý tưởng"}
@@ -298,6 +301,8 @@ export function CustomTab() {
           </button>
         </div>
         <LyricsEditor value={lyrics} onChange={(v) => setDraft({ lyrics: v })} disabled={isWriting} />
+        <LyricsCheckPanel />
+        <CarefulToggle disabled={isWriting} />
       </div>
 
       <div className="flex flex-col gap-3">

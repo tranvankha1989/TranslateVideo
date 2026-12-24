@@ -4,6 +4,7 @@ import { musicApi } from "@/features/music/api";
 import {
   EMPTY_STYLE,
   type CotMode,
+  type LyricsReview,
   type MusicOptions,
   type MusicStyleSelection,
   type MusicTrack,
@@ -44,6 +45,8 @@ interface MusicDraft {
   tab: MusicTab;
   idea: string;
   length: SongLength;
+  /** Viết kỹ: 2 bản nháp + giám khảo AI chấm chéo (chậm hơn, tốn nhiều lượt Gemini hơn). */
+  careful: boolean;
   title: string;
   lyrics: string;
   style: MusicStyleSelection;
@@ -70,6 +73,8 @@ interface MusicState extends PersistedMusic {
   isGenerating: boolean;
   /** Lời và phong cách ở tab Soạn nhạc vừa được AI soạn từ ý tưởng. */
   aiDrafted: boolean;
+  /** Kết quả chấm của lần AI viết lời gần nhất; `lyrics` là đúng bản đã chấm (sửa lời thì không còn hiện). */
+  lyricsCheck: { lyrics: string; careful: boolean; review: LyricsReview | null; warnings: string[] } | null;
   singers: SingerVoice[];
 
   setDraft: (patch: Partial<MusicDraft>) => void;
@@ -105,6 +110,7 @@ export const useMusicStore = create<MusicState>()(
       tab: "idea",
       idea: "",
       length: "full",
+      careful: true,
       title: "",
       lyrics: "",
       style: EMPTY_STYLE,
@@ -124,6 +130,7 @@ export const useMusicStore = create<MusicState>()(
       isWritingLyrics: false,
       isGenerating: false,
       aiDrafted: false,
+      lyricsCheck: null,
 
       setDraft: (patch) => set(patch),
       setStyle: (patch) => set((s) => ({ style: { ...s.style, ...patch } })),
@@ -168,7 +175,7 @@ export const useMusicStore = create<MusicState>()(
       },
 
       writeLyrics: async (useDraftLyrics) => {
-        const { idea, length, style, lyrics } = get();
+        const { idea, length, style, lyrics, careful } = get();
         set({ isWritingLyrics: true });
         try {
           const result = await musicApi.writeLyrics(
@@ -176,8 +183,13 @@ export const useMusicStore = create<MusicState>()(
             length,
             style,
             useDraftLyrics ? lyrics : "",
+            careful,
           );
-          set({ lyrics: result.lyrics, title: result.title });
+          set({
+            lyrics: result.lyrics,
+            title: result.title,
+            lyricsCheck: { lyrics: result.lyrics, careful, review: result.review, warnings: result.warnings },
+          });
           return result;
         } finally {
           set({ isWritingLyrics: false });
@@ -328,6 +340,7 @@ export const useMusicStore = create<MusicState>()(
         tab: s.tab,
         idea: s.idea,
         length: s.length,
+        careful: s.careful,
         title: s.title,
         lyrics: s.lyrics,
         style: s.style,

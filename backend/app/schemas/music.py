@@ -122,8 +122,22 @@ class WriteLyricsRequest(BaseModel):
     length: SongLength = "full"
     style: MusicStyleSelection = Field(default_factory=MusicStyleSelection)
     draft_lyrics: str = Field(default="", max_length=6000)
+    # Viết kỹ: 2 bản nháp + giám khảo chấm chéo (chậm hơn, tốn nhiều lượt Gemini hơn)
+    careful: bool = True
     # Key Gemini lưu ở trình duyệt (dùng chung với trang Dịch Video); bỏ trống = dùng GEMINI_API_KEY trong .env
     api_key: Optional[str] = Field(default=None, max_length=200)
+
+
+class LyricsProblem(BaseModel):
+    line: str
+    why: str
+
+
+class LyricsReview(BaseModel):
+    score: float
+    scores: dict[str, float]
+    problems: list[LyricsProblem] = Field(default_factory=list)
+    comment: str = ""
 
 
 class WriteLyricsResponse(BaseModel):
@@ -133,6 +147,10 @@ class WriteLyricsResponse(BaseModel):
     # Phong cách AI chọn cho bài (phần người dùng đã chọn được giữ nguyên)
     style: Optional[MusicStyleSelection] = None
     model: Optional[str] = None
+    # Giám khảo chấm bản lời cuối (None = viết nhanh hoặc giám khảo không phản hồi)
+    review: Optional[LyricsReview] = None
+    # Các đoạn vẫn còn nhịp đều như thơ
+    warnings: list[str] = Field(default_factory=list)
 
 
 class GenerateMusicRequest(BaseModel):

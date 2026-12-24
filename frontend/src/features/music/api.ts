@@ -57,7 +57,8 @@ export const musicApi = {
     idea: string,
     length: SongLength,
     style: MusicStyleSelection,
-    draft_lyrics = "",
+    draft_lyrics: string,
+    careful: boolean,
   ) =>
     request<WriteLyricsResult>("/lyrics", {
       method: "POST",
@@ -66,6 +67,7 @@ export const musicApi = {
         length,
         style,
         draft_lyrics,
+        careful,
         api_key: getGeminiKey() || null,
       }),
     }),

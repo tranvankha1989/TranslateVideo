@@ -157,7 +157,8 @@ async def music_worker_health():
 @router.post("/lyrics", response_model=WriteLyricsResponse)
 async def music_write_lyrics(body: WriteLyricsRequest):
     try:
-        return await write_lyrics(body.idea, body.length, body.style, body.draft_lyrics, body.api_key)
+        return await write_lyrics(body.idea, body.length, body.style, body.draft_lyrics, body.api_key,
+                                  careful=body.careful)
     except LyricsError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

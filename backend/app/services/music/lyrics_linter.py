@@ -9,8 +9,9 @@ Thanh bằng: không dấu, huyền. Thanh trắc: sắc, hỏi, ngã, nặng.
 import re
 import unicodedata
 
-MIN_SYLLABLES = 5
-MAX_SYLLABLES = 10
+MIN_SYLLABLES = 3
+MAX_SYLLABLES = 11
+MIN_SPREAD = 3  # trong một đoạn, câu dài nhất phải hơn câu ngắn nhất ít nhất từng này chữ
 MAX_FLAT_RUN = 2  # không quá 2 câu liền nhau kết bằng thanh bằng
 
 # Dấu thanh tiếng Việt sau khi tách Unicode (NFD); mũ/móc/trăng của nguyên âm không phải dấu thanh
@@ -51,7 +52,7 @@ def parse_sections(lyrics: str) -> list[tuple[str, list[str]]]:
         line = raw.strip()
         tag = re.fullmatch(r"\[\s*([^\]]+?)\s*\]", line)
         if tag:
-            sections.append((tag.group(1), []))
+            sections.append((re.sub(r"\s*\d+$", "", tag.group(1)), []))  # "Verse 1" -> "Verse"
         elif line:
             if not sections:
                 sections.append(("Verse", []))
@@ -61,6 +62,31 @@ def parse_sections(lyrics: str) -> list[tuple[str, list[str]]]:
 
 def _key(text: str) -> str:
     return " ".join(syllables(text))
+
+
+def poem_issues(lyrics: str) -> list[str]:
+    """Các đoạn có nhịp đều như thơ (thơ 5/6/7/8 chữ, lục bát). Giọng hát AI đọc đều theo nhịp này."""
+    issues: list[str] = []
+    seen: set[tuple[str, tuple[int, ...]]] = set()
+    patterns: dict[str, tuple[int, ...]] = {}
+    for name, lines in parse_sections(lyrics):
+        counts = tuple(n for n in (len(syllables(line)) for line in lines) if n)
+        if len(counts) < 2 or (name, counts) in seen:
+            continue
+        seen.add((name, counts))
+        patterns.setdefault(name, counts)
+        shown = "-".join(map(str, counts))
+        spread = max(counts) - min(counts)
+        if spread == 0:
+            issues.append(f"[{name}] mọi câu đều {counts[0]} chữ: đều như thơ, cần xen câu ngắn câu dài.")
+        elif len(counts) >= 4 and counts == (6, 8) * (len(counts) // 2):
+            issues.append(f"[{name}] nhịp {shown} là thơ lục bát: phá nhịp, xen câu ngắn 3–5 chữ với câu dài 8–11 chữ.")
+        elif len(counts) >= 3 and spread < MIN_SPREAD:
+            issues.append(f"[{name}] nhịp {shown} vẫn gần đều như thơ: câu dài nhất phải hơn câu ngắn nhất "
+                          f"ít nhất {MIN_SPREAD} chữ.")
+    if "Verse" in patterns and patterns["Verse"] == patterns.get("Chorus"):
+        issues.append("[Chorus] có nhịp số chữ giống hệt [Verse]: điệp khúc phải đổi nhịp để nghe bật lên.")
+    return issues
 
 
 def lint_lyrics(lyrics: str, length: str = "medium", title: str = "") -> list[str]:
@@ -86,6 +112,8 @@ def lint_lyrics(lyrics: str, length: str = "medium", title: str = "") -> list[st
     if len({tuple(_key(line) for line in c) for c in choruses}) > 1:
         issues.append("Các lần [Chorus] không giống nhau: điệp khúc phải lặp lại nguyên văn.")
 
+    issues += poem_issues(lyrics)
+
     # ── Từng đoạn có lời (Chorus/Pre-Chorus lặp lại chỉ soát lần đầu) ──
     seen: set[tuple[str, str]] = set()
     for name, lines in sections:
@@ -100,11 +128,11 @@ def lint_lyrics(lyrics: str, length: str = "medium", title: str = "") -> list[st
         for line, n in zip(lines, counts):
             if n and not MIN_SYLLABLES <= n <= MAX_SYLLABLES:
                 issues.append(f"[{name}] câu \"{line}\" có {n} chữ (nên {MIN_SYLLABLES}–{MAX_SYLLABLES}).")
-        if len(lines) >= 3 and len(set(counts)) == 1:
-            issues.append(f"[{name}] mọi câu đều {counts[0]} chữ: đều như thơ, cần xen câu ngắn câu dài.")
 
         endings = [syllables(line)[-1] for line in lines if syllables(line)]
-        repeated = sorted({w for w in endings if endings.count(w) > 1})
+        # Câu móc lặp nguyên văn trong điệp khúc là chủ ý, chỉ tính một lần
+        unique_ends = [key.split()[-1] for key in dict.fromkeys(_key(line) for line in lines) if key]
+        repeated = sorted({w for w in unique_ends if unique_ends.count(w) > 1})
         for w in repeated:
             issues.append(f"[{name}] chữ cuối câu \"{w}\" lặp lại trong cùng đoạn: đổi chữ gieo vần.")
 

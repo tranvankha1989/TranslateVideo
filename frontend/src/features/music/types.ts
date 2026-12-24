@@ -105,12 +105,23 @@ export interface SingerVoice {
   created_at: number;
 }
 
+/** Điểm giám khảo AI chấm bản lời cuối. */
+export interface LyricsReview {
+  score: number;
+  scores: Record<string, number>;
+  problems: { line: string; why: string }[];
+  comment: string;
+}
+
 export interface WriteLyricsResult {
   title: string;
   lyrics: string;
   style_hint: string;
   style: MusicStyleSelection | null;
   model: string | null;
+  review: LyricsReview | null;
+  /** Các đoạn vẫn còn nhịp đều như thơ. */
+  warnings: string[];
 }
 
 export interface GenerateMusicPayload {

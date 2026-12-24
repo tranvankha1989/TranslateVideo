@@ -1,0 +1,95 @@
+import { cn } from "@/lib/utils";
+import { useMusicStore } from "@/store/useMusicStore";
+
+/** Công tắc "Viết kỹ": AI viết 2 bản, giám khảo AI chấm chéo rồi sửa. */
+export function CarefulToggle({ disabled }: { disabled?: boolean }) {
+  const careful = useMusicStore((s) => s.careful);
+  const setDraft = useMusicStore((s) => s.setDraft);
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+      <div>
+        <p className="text-sm font-semibold text-on-surface">Viết kỹ</p>
+        <p className="text-[11px] text-on-surface-variant mt-0.5">
+          AI viết 2 bản lời, giám khảo AI chấm và sửa bản tốt hơn. Chờ lâu hơn và tốn nhiều lượt Gemini hơn.
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={careful}
+        aria-label="Viết kỹ"
+        disabled={disabled}
+        onClick={() => setDraft({ careful: !careful })}
+        className={cn(
+          "relative shrink-0 w-10 h-[22px] rounded-full border transition-colors duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+          careful ? "bg-primary/70 border-primary/60" : "bg-white/10 border-white/15 hover:bg-white/15",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white shadow transition-all duration-200",
+            careful ? "left-[20px]" : "left-[2px]",
+          )}
+        />
+      </button>
+    </div>
+  );
+}
+
+/** Điểm và nhận xét của giám khảo cho bản lời đang hiện; người dùng sửa lời thì tự ẩn vì điểm không còn đúng. */
+export function LyricsCheckPanel() {
+  const check = useMusicStore((s) => s.lyricsCheck);
+  const lyrics = useMusicStore((s) => s.lyrics);
+  if (!check || check.lyrics !== lyrics) return null;
+  const { review, warnings, careful } = check;
+  if (!review && !warnings.length && !careful) return null;
+
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 flex flex-col gap-3 text-xs">
+      {review ? (
+        <>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-semibold text-on-surface">Giám khảo AI chấm lời</span>
+            <span className="text-lg font-bold text-primary">{review.score.toFixed(1)}/10</span>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-on-surface-variant">
+            {Object.entries(review.scores).map(([label, score]) => (
+              <span key={label}>
+                {label} <b className="text-on-surface">{score}</b>
+              </span>
+            ))}
+          </div>
+          {review.comment && <p className="text-on-surface leading-relaxed">{review.comment}</p>}
+          {review.problems.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-on-surface-variant hover:text-on-surface">
+                {review.problems.length} câu có thể sửa thêm
+              </summary>
+              <ul className="mt-2 flex flex-col gap-2">
+                {review.problems.map((p, i) => (
+                  <li key={i} className="leading-relaxed">
+                    <span className="text-on-surface">“{p.line}”</span>
+                    <br />
+                    <span className="text-on-surface-variant">{p.why}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      ) : (
+        careful && <p className="text-on-surface-variant">Giám khảo AI chưa chấm được bản lời này (Gemini đang bận).</p>
+      )}
+      {warnings.length > 0 && (
+        <div className="text-amber-400 leading-relaxed">
+          <b>Lời vẫn còn chỗ đều như thơ, AI có thể hát như đọc. Nên sửa trước khi tạo nhạc:</b>
+          <ul className="mt-1 list-disc pl-4">
+            {warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
