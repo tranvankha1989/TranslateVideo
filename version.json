@@ -1,6 +1,6 @@
 {
-  "version": "3.18.3",
+  "version": "3.18.4",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-24",
-  "description": "Tu chon giong nhan vat, trang thai nhan vat, dung chung GPU voi Nhac AI, sua loi dung canh"
+  "description": "Cham diem kich ban on dinh, trau chuot loi thoai, key Gemini du phong"
 }
