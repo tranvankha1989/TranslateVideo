@@ -24,12 +24,13 @@ from app.schemas.film import (
     ReadLineRequest,
     SaveVoicesRequest,
     SceneIdsRequest,
+    SceneMusic,
     UpdateEpisodeRequest,
     UpdateFilmRequest,
     VoiceSuggestRequest,
     new_id,
 )
-from app.services.film import casting, importer, profiles, store
+from app.services.film import casting, importer, profiles, songs, store
 from app.services.film.engine import sheet
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
@@ -40,6 +41,7 @@ from app.services.film.writer import Writer
 
 router = APIRouter(prefix="/api/film", tags=["Film"])
 MAX_IMAGE = 15 * 1024 * 1024
+MAX_SONG = 80 * 1024 * 1024
 MAX_SCRIPT = 5 * 1024 * 1024
 
 
@@ -91,7 +93,7 @@ def create_film(req: CreateFilmRequest):
         if not req.name.strip():
             raise HTTPException(400, "Hãy đặt tên cho phim.")
         project = FilmProject(name=req.name.strip(), story=req.story, narrator=FilmVoice(voice_id=male))
-    project.aspect = req.aspect
+    project.aspect, project.genre = req.aspect, req.genre
     return _overview(store.save(project))
 
 
@@ -280,6 +282,25 @@ async def cut_sheet(pid: str, file: UploadFile = File(...)):
         raise HTTPException(400, str(exc)) from exc
 
 
+@router.post("/projects/{pid}/songs")
+async def add_song(pid: str, file: Optional[UploadFile] = File(None), track_id: str = Form("")):
+    """Đưa một bài nhạc vào phim: file của người dùng hoặc bài đã làm ở trang Tạo nhạc."""
+    data = await file.read(MAX_SONG + 1) if file else b""
+    if len(data) > MAX_SONG:
+        raise HTTPException(400, "File nhạc lớn quá 80 MB.")
+    with friendly():
+        return (await asyncio.to_thread(songs.add, pid, data, file.filename or "" if file else "", track_id)).model_dump()
+
+
+@router.delete("/projects/{pid}/songs/{name}")
+def remove_song(pid: str, name: str):
+    with friendly():
+        if any(j["status"] in ("queued", "running") and j["kind"] == "join" for j in film_manager.views(pid)):
+            raise FilmError("Phim đang được ghép. Đợi xong rồi hãy xoá nhạc nhé.")
+        songs.remove(pid, name)
+    return {"ok": True}
+
+
 @router.post("/projects/{pid}/read")
 async def read_text(pid: str, req: ReadLineRequest):
     """Đọc thử một câu bằng giọng của nhân vật."""
@@ -359,9 +380,12 @@ def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
             if film_manager.busy(eid, "ai"):
                 raise FilmError("Biên kịch đang sửa tập này. Đợi xong rồi hãy chỉnh tiếp nhé.")
             # Dấu duyệt chỉ đổi qua nút Duyệt, không nhận từ bản đang sửa
-            marks = {s.id: s.approved_hash for s in e.scenes}
+            old, songs = {s.id: s for s in e.scenes}, {m.file for m in p.songs}
             for s in req.scenes:
-                s.approved_hash = marks.get(s.id, "")
+                s.approved_hash = ""
+                if s.id in old:
+                    store.keep_approval(old[s.id], s)
+                s.music_file = s.music_file if s.music_file in songs else None
                 for b in s.beats:
                     b.who = b.who if b.who in ids else None
                     b.target = b.target if b.target in ids else None
@@ -424,6 +448,13 @@ async def draw_panels(pid: str, eid: str):
 async def render_scenes(pid: str, eid: str, req: SceneIdsRequest):
     with friendly():
         return film_manager.start_render(pid, eid, req.scene_ids).view()
+
+
+@router.post("/projects/{pid}/episodes/{eid}/scenes/{sid}/with-music")
+async def scene_with_music(pid: str, eid: str, sid: str, req: SceneMusic):
+    """Xem thử một cảnh đã dựng cùng nhạc nền, không cần ghép cả tập."""
+    with friendly():
+        return {"url": await asyncio.to_thread(film_manager.scene_with_music, pid, eid, sid, req)}
 
 
 @router.post("/projects/{pid}/episodes/{eid}/join")

@@ -63,6 +63,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const filmJob = api.job("render", "join");
   const all = scenes.length > 0 && states.length === scenes.length;
   const missing = states.filter((s) => s.approved && !s.video_url).map((s) => s.id);
+  const dated = states.filter((s) => s.approved && s.old_look).map((s) => s.id);
   const total = states.reduce((n, s) => n + s.seconds, 0);
 
   const patch = (id: string, change: Partial<FilmScene>) => setScenes((list) => list.map((s) => (s.id === id ? { ...s, ...change } : s)));
@@ -137,6 +138,8 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
         onReview={() => start(() => filmApi.ai(projectId, episodeId, "review"))}
         onFix={() => start(() => filmApi.ai(projectId, episodeId, "fix"))}
         onPolish={() => start(() => filmApi.ai(projectId, episodeId, "polish"))}
+        onIllustrate={() => start(() => filmApi.ai(projectId, episodeId, "illustrate"))}
+        onExtend={(minutes) => start(() => filmApi.ai(projectId, episodeId, "extend", { minutes }))}
         onCancel={() => aiJob && void filmApi.cancel(aiJob.id)}
         onAddScene={() => setScenes((list) => [...list, newScene()])}
       />
@@ -147,6 +150,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           number={i + 1}
           count={scenes.length}
           project={project}
+          episodeId={episodeId}
           scene={s}
           state={byId[s.id]}
           lastPanels={api.lastPanels}
@@ -159,6 +163,8 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           onApprove={(ok) => api.approve([s.id], ok)}
           onRewrite={(instruction) => start(() => filmApi.ai(projectId, episodeId, "rewrite_scene", { scene_id: s.id, instruction }))}
           onRender={() => start(() => filmApi.render(projectId, episodeId, [s.id]))}
+          onMusicAll={(music) => setScenes((list) => list.map((x) => ({ ...x, ...music })))}
+          onSongs={api.reload}
         />
       ))}
 
@@ -185,6 +191,11 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             <Check checked={episode.subtitles} onChange={(subtitles) => api.setMeta({ subtitles })}>Phụ đề</Check>
             {approved < scenes.length && (
               <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
+            )}
+            {!!dated.length && !filmJob && (
+              <Btn icon="auto_awesome" disabled={!!aiJob} title="Các cảnh này dựng bằng bản app cũ. Dựng lại để có dáng cầm vũ khí, vết thương và âm thanh mới" onClick={() => start(() => filmApi.render(projectId, episodeId, dated))}>
+                Dựng lại {dated.length} cảnh bằng hình mới
+              </Btn>
             )}
             {rendered < scenes.length ? (
               <Btn tone="primary" icon="movie" disabled={!missing.length || !!filmJob || !!aiJob} title={missing.length ? undefined : "Duyệt truyện tranh trước đã"} onClick={() => start(() => filmApi.render(projectId, episodeId, missing))}>

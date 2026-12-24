@@ -6,6 +6,8 @@ Lần đầu, bấm **Mở phim mẫu** để có sẵn phim "Chiếc nón của
 
 **Khổ phim:** khi tạo phim chọn **Ngang 16:9** (YouTube, TV) hoặc **Dọc 9:16** (TikTok, Shorts, Reels). Đổi sau ở cuối trang phim cũng được, nhưng các cảnh đã dựng phải dựng lại.
 
+**Thể loại:** chọn lúc tạo phim hoặc ở cuối trang phim (kiếm hiệp, hành động, kinh dị, hài, tình cảm, trinh thám, viễn tưởng, cổ tích). Thể loại quyết định màu phim, nhịp máy quay, có máu hay không và cách AI viết kịch bản.
+
 **Logo bản quyền:** ở cuối trang phim, bấm **Tải logo lên**, chọn một trong 4 góc, kéo kích thước và độ rõ, rồi **Lưu logo**. Logo hiện suốt mọi tập, được gắn lúc ghép tập. Đổi logo thì chỉ cần ghép lại.
 
 ## 1. Tạo nhân vật
@@ -38,6 +40,8 @@ Không cần vẽ từng động tác: app tự cho dáng đứng đó đi, ch�
 Muốn điền cho riêng một người thì mở người đó, bấm **Điền nhanh**. Hình ảnh và giọng đọc bạn chọn riêng cho từng người.
 
 Nội dung đúng mẫu được đọc ngay, không cần Gemini API Key. Viết tự do thì gửi tới Gemini để đọc giúp.
+
+**Kho vũ khí:** bấm vào ô vũ khí để chọn trong 57 món có hình: kiếm, đao, thương, côn, ám khí, cung nỏ, pháp bảo và pháp khí của pháp sư (pháp trượng, nguyệt trượng, đũa phép, sách phép). Tinh thể trên pháp trượng sáng theo màu kỹ năng đầu tiên của nhân vật. Mỗi người có thế cầm riêng, giữ nguyên qua mọi cảnh.
 
 **Áo choàng bay:** đánh dấu mục này để app tự vẽ áo choàng bay theo gió. Áo choàng có sẵn trong hình của bạn sẽ được bỏ đi, vì áo vẽ liền vào người thì không cử động được.
 
@@ -72,6 +76,10 @@ Trên thẻ mỗi nhân vật có nhãn: **Còn sống**, **Bị thương**, **�
 
 **Lời thoại nghe nhạt hoặc như đang hét?** Bấm **Trau chuốt lời thoại**: AI viết lại câu nói cho đúng tính cách từng người, giữ nguyên diễn biến. Ô **Tính cách** của nhân vật ghi càng rõ cách nói (nói cụt, hay đùa, hay hỏi ngược...) thì thoại càng có chất. Khi chọn giọng, để tốc độ khoảng 0,90–1,15; nhanh hơn 1,20 nghe như đọc vội.
 
+**Phim ngắn hơn số phút đã chọn?** App ghi "Phim dài khoảng…, bạn chọn…" ngay dưới các nút. Ngắn hơn thì bấm **Viết thêm cho đủ**: AI thêm lời thoại, hiệp đấu và cảnh nối, giữ nguyên diễn biến. Kịch bản viết mới tự qua bước này.
+
+**Dàn dựng hình ảnh:** AI chọn hình minh hoạ cho lời kể, cách từng người xuất hiện, ai lao ra đỡ đòn, chiêu trúng một hay nhiều người, cảnh nào chỉ là luyện tập. Lời thoại giữ nguyên. Nhân vật có phần ngoại hình tả là cầm gậy phép mà đang để gậy thường thì được đổi sang pháp trượng. Cảnh nào bị đổi thì duyệt lại cảnh đó.
+
 **Cách tính điểm:** 10 trừ các lỗi còn lại, lỗi nặng trừ 1,2 điểm, lỗi nhẹ trừ 0,4 điểm. Khi chấm lại, AI soát từng lỗi cũ xem đã sửa chưa rồi mới tìm lỗi do phần vừa đổi gây ra, và app ghi rõ sửa được mấy lỗi, thêm mấy lỗi. Kịch bản chưa đổi thì điểm giữ nguyên. Bấm **Sửa theo góp ý** mà bản mới kém điểm hơn thì app tự giữ kịch bản cũ. Bạn tự sửa tay làm phát sinh lỗi mới thì điểm vẫn có thể giảm.
 
 Không muốn dùng AI thì bấm **Tự viết tay** rồi thêm từng khung.
@@ -90,7 +98,11 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 - Sửa lời: bấm vào bong bóng thoại và gõ.
 - Nghe từng câu: **Nghe**. Chưa ưng thì **Đọc lại** để máy đọc kiểu khác.
 - Đổi hành động, cảm xúc, thứ tự: bấm **Sửa** dưới khung tranh.
-- Đổi nơi chốn, mưa, nhạc, dùng ảnh nền của bạn: bấm **Bối cảnh**.
+- Đổi nơi chốn: bấm **Bối cảnh**, chọn trong 10 nơi có hình, hoặc **Ảnh của bạn** rồi kéo ảnh và kéo thanh phóng to cho vừa. Hai hình người trong khung là chỗ nhân vật đứng.
+- Khung **Người kể chuyện** có hình riêng: chọn nơi chốn, bóng hình (ma vương, đoàn quân, trận pháp) hoặc ảnh của bạn.
+- Khung **Bước vào / Rời đi** có cách xuất hiện: đi bộ, chạy, ngự kiếm, từ trời lao xuống, hoá khói, khinh công.
+- Khung **Tung chưởng** chọn được **Người lao ra đỡ thay** và **Trúng cả nhóm đứng cạnh**.
+- Khung **Bị thương**, **Hồi phục**, **Luyện tập với tảng đá**: vết thương được nhớ qua các cảnh, tới khi có khung Hồi phục. Bị nhẹ có một vết xước; bị nặng có vết chém ở ngực, rỉ máu khoé miệng và ôm vết thương. Phim hài và cổ tích không có máu.
 - Muốn cảnh diễn ra khác đi: bấm **Tả lại cảnh này**, gõ mong muốn, AI viết lại riêng cảnh đó.
 
 Ưng cảnh nào thì bấm **Duyệt cảnh**. Sửa nội dung sau khi duyệt thì phải duyệt lại.
@@ -102,6 +114,20 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 3. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
 
 Dựng video dùng CPU của máy, không tốn tiền GPU. Riêng giọng đọc dùng máy GPU đã chọn trong Cài đặt: GPU riêng, hoặc dùng chung với máy Nhạc AI.
+
+### Nhạc nền
+
+Trong **Bối cảnh** của mỗi cảnh:
+
+1. Chọn nhạc có sẵn, **Tải nhạc của bạn** (MP3, WAV, M4A, FLAC), hoặc **Lấy từ Tạo nhạc**.
+2. Chỉnh âm lượng. Để **Bám cao trào** thì nhạc dồn lên khi đánh, lặng đi trước đòn quyết định rồi bùng lại.
+3. Cảnh đã dựng thì bấm **Nghe cùng nhạc**. Ưng thì bấm **Dùng cho cả tập**.
+
+Đổi nhạc không phải dựng lại cảnh, chỉ cần ghép lại. Nhạc của người khác có thể làm video bị nhắc bản quyền khi đăng.
+
+### Video dựng bằng bản cũ
+
+Video cũ vẫn dùng và ghép được. Bấm **Dựng lại bằng hình mới** ở từng cảnh, hoặc nút dựng lại ở thanh dưới cùng, để có hình và âm thanh mới.
 
 ## 5. Để tập sau không quên chuyện cũ
 

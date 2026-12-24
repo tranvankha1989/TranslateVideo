@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName, WEAPONS } from "../options";
+import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName } from "../options";
 import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview, Move } from "../types";
 import { CharacterSheet } from "./CharacterSheet";
 import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
+import { WeaponPicker } from "./WeaponPicker";
 import { VoicePicker } from "./VoicePicker";
 
 const MODES = [
@@ -292,7 +293,7 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
                 <Select value={look.size} options={{ adult: "Người lớn", child: "Trẻ em" }} onChange={(size) => setLook({ size })} />
               </Field>
               <Field label="Vũ khí lúc đầu phim">
-                <Select value={c.weapon} options={WEAPONS} onChange={(weapon) => set({ weapon })} />
+                <WeaponPicker value={c.weapon} onChange={(weapon) => set({ weapon })} />
               </Field>
               {look.mode !== "body" && (
                 <Color label="Màu người" value={look.color} onChange={(color) => setLook({ color })} />

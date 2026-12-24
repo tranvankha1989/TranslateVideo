@@ -116,6 +116,13 @@ class SceneMixer:
             put("fx", vary(pick("metal")), t + .55, .10, pan)
         elif name in ("rain", "fire", "waves"):
             put("bed", _loop(_sound(name), D, .5), 0, g * (1 if name == "rain" else .8), pan)
+        elif ":" in name or name == "cough":
+            from . import spells
+            kind = name.split(":")[0]
+            put("fx" if kind in ("cast", "cough") else "big", spells.play(name), t, {"cast": .55, "go": .62, "strike": 1., "wake": .95, "cough": .8}[kind] * g, pan)
+        elif name == "drone":  # tiếng nền trầm rờn rợn suốt cảnh
+            k = np.arange(int(D * SR)) / SR
+            put("bed", (np.sin(2 * np.pi * 49 * k) + .7 * np.sin(2 * np.pi * 51.7 * k) + .35 * np.sin(2 * np.pi * 98.6 * k) + _lp(self.noise(D), 160)[:len(k)] * 1.5) * (.6 + .4 * np.sin(k * .5)), 0, .055 * g)
         elif name == "wind":
             k = np.arange(int(D * SR)) / SR
             put("bed", _bp(self.noise(D), 180, 900)[:len(k)] * (.5 + .5 * np.sin(k * .8) ** 2), 0, .05 * g)
@@ -169,7 +176,7 @@ class SceneMixer:
         if kind == "punch":
             put("big", _lay((pick("hit"), 1), (pick("meat"), .7)), x, .8, p)
         elif kind == "kick":
-            put("big", _lay((_speed(pick("hit"), .8), 1), (pick("meat"), .7), (_lp(_sound("cannon"), 300), .6)), x, .95, p)
+            put("big", _lay((_speed(pick("hit"), .8), 1), (pick("meat"), .7), (_lp(_sound("cannon"), 300), .6)), x, .95 * self.S.genre.dub, p)
         elif kind == "slash":
             put("big", _lay((pick("sword"), .9), (pick("meat"), .7)), x, .8, p)
         else:
@@ -215,40 +222,140 @@ def scene_audio(scene, voices, wav_path: Path, duck_path: Path):
     np.save(str(duck_path), duck[::441].astype(np.float32))
 
 
-def episode_audio(parts: list[dict], out: Path):
-    """parts: [{wav, duck, music, frames}] theo thứ tự; cảnh liền nhau cùng loại nhạc thì nhạc chạy liền."""
-    mixes, ducks, spans, at = [], [], [], 0
+# ── Nhạc nền bám diễn biến ──────────────────────────────────────────────────
+BEAT = {"miss": .45, "punch": .6, "kick": .7, "slash": .75, "final": 1., "gun": .6, "clang": .55, "beam": .9, "boom": .9, "break": .9, "go": .55, "strike": 1., "wake": 1.}
+STEP = 441  # đường âm lượng ghi 100 điểm mỗi giây
+
+
+def cue_sheet(S) -> dict:
+    """Mốc đánh nhau và mốc lặng/bùng của cảnh, tính bằng giây trên phim."""
+    real = lambda q: round(S.real(q) / 30, 3)
+    beats = [(real(t), BEAT[k.split(":")[0]]) for t, k, *_ in [*S.HIT, *S.sfx] if k.split(":")[0] in BEAT]
+    return {"frames": int(S.N), "beats": sorted(beats), "drops": sorted([real(a), real(b), p] for a, b, p in S.drops)}
+
+
+def _tension(n, beats):
+    """Độ căng 0..1: dâng dần 2,5 giây trước mỗi đòn, sau đó dịu xuống từ từ."""
+    t, calm = np.arange(n) / 100, np.ones(n)
+    for at, w in beats:
+        d = t - at
+        calm *= 1 - .7 * w * np.where(d < 0, np.clip(1 + d / 2.5, 0, 1) ** 1.5, np.exp(-np.maximum(d, 0) / 2.2))
+    return 1 - calm
+
+
+def _soft(x, seconds):
+    """Làm mượt một đường 100 điểm/giây, hai đầu không bị tụt."""
+    k = int(seconds * 100) | 1
+    w = np.hanning(k + 2)[1:-1]
+    return np.convolve(np.pad(x, k // 2, "edge"), w / w.sum(), "valid")
+
+
+def _peaks(y, count=4):
+    """Những chỗ bài nhạc bùng lên mạnh nhất (giây), để ghép đúng vào đòn quyết định."""
+    x = np.abs(y).mean(1)
+    e = np.sqrt(np.add.reduceat(x ** 2, np.arange(0, len(x), 2205)) / 2205)  # 20 điểm mỗi giây
+    if len(e) < 160:
+        return [0.]
+    c = np.concatenate([[0], np.cumsum(e)])
+    i = np.arange(20, len(e) - 80)
+    after, before = (c[i + 80] - c[i]) / 80, (c[i] - c[i - 20]) / 20
+    jump = np.maximum(0, e[i] - e[i - 1]) + np.maximum(0, e[i + 1] - e[i])
+    score, out = after / e.mean() + .5 * (after - before) / e.mean() + .8 * jump / (jump.max() + 1e-9), []
+    while len(out) < count and score.max() > 0:
+        k = int(score.argmax())
+        out.append(i[k] / 20)
+        score[max(0, k - 120):k + 120] = 0
+    return out
+
+
+@lru_cache(maxsize=4)
+def _track(path, level):
+    """Bản nhạc nối vòng được, đã đưa về độ to `level`."""
+    y, rate = sf.read(path, dtype="float32", always_2d=True)
+    y = np.stack([_resample(y[:, min(c, y.shape[1] - 1)], rate) for c in range(2)], 1).astype(np.float32)
+    y *= level / (np.sqrt((y ** 2).mean()) + 1e-9)
+    k = min(int(1.5 * SR), len(y) // 3)
+    up = np.linspace(0, 1, k, dtype=np.float32)[:, None]
+    loop = y[:len(y) - k].copy()
+    loop[:k] = loop[:k] * up + y[len(y) - k:] * (1 - up)
+    return loop, _peaks(loop)
+
+
+def _source(p):
+    own = p.get("music_file")
+    if own and Path(own).is_file():
+        return str(own), .10
+    cue = p.get("music") or "none"
+    path = ASSETS / "music" / f"{cue}.ogg"
+    return (str(path), MUSIC_LEVEL.get(cue, .09)) if path.is_file() else None
+
+
+def _score(parts, total):
+    """Nhạc nền cho cả chuỗi cảnh; cảnh liền nhau cùng bài thì nhạc chạy liền."""
+    music, used, spans, at = np.zeros((total, 2), np.float32), {}, [], 0
+    points = total // STEP + 2
+    gain, bright, drops = np.ones(points), np.ones(points), []
     for p in parts:
         n = int(round(p["frames"] / 30 * SR))
-        x, _ = sf.read(p["wav"], always_2d=True)
-        x = np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n]
-        d = np.load(p["duck"])
-        mixes.append(x)
-        ducks.append(np.interp(np.arange(n), np.arange(len(d)) * 441, d))
-        cue = p.get("music") or "none"
-        if spans and spans[-1][0] == cue:
+        a, b = at // STEP, min(points, (at + n) // STEP + 1)
+        cues = p.get("cues") if p.get("music_follow", True) else None
+        if cues and (cues["beats"] or cues["drops"]):
+            level = _tension(b - a, cues["beats"])
+            gain[a:b], bright[a:b] = .6 + .6 * level, np.clip(.25 + 1.1 * level, 0, 1)
+            drops += [(at + int(x * SR), at + int(y * SR), w) for x, y, w in cues["drops"]]
+        gain[a:b] *= p.get("music_volume", 1)
+        source = _source(p)
+        if spans and spans[-1][0] == source:
             spans[-1][2] = at + n
         else:
-            spans.append([cue, at, at + n])
+            spans.append([source, at, at + n])
         at += n
-    mix, duck = np.concatenate(mixes), np.concatenate(ducks)[:, None]
-    music, used = np.zeros_like(mix), {}
-    for cue, a, b in spans:
-        path = ASSETS / "music" / f"{cue}.ogg"
-        if cue == "none" or not path.is_file():
+    gain, bright = _soft(gain, .8), _soft(bright, .8)
+    for a, b, w in drops:
+        i, j = a // STEP, b // STEP
+        t = np.arange(points - j) / 100
+        gain[j:] *= 1 + .55 * w * np.minimum(1, np.exp(-(t - 1.5) / 1.8))
+        bright[j:] = np.maximum(bright[j:], w * np.minimum(1, np.exp(-(t - 3) / 2)))
+        hole = np.interp(np.arange(i, j), [i, i + min(30, (j - i) / 2)], [1, 0])  # tắt dần trong 0,3 giây, bùng lại thì tức thì
+        gain[i:j] *= hole if w >= .8 else 1 - (1 - hole) * .75
+    for source, a, b in spans:
+        if source is None:
             continue
-        y, rate = sf.read(str(path), always_2d=True)
-        y = np.stack([_resample(y[:, c], rate) for c in range(2)], 1) if y.shape[1] > 1 else np.repeat(_resample(y[:, 0], rate)[:, None], 2, 1)
-        need, tail = b - a, min(int(1.0 * SR), len(mix) - b)
-        need += tail
-        loop = np.stack([_loop(y[:, c], (need + used.get(cue, 0)) / SR + 1, 1.5) for c in range(2)], 1)[used.get(cue, 0):][:need]
-        used[cue] = (used.get(cue, 0) + need) % max(1, len(y) - 2 * SR)
-        loop = loop / (np.sqrt((loop ** 2).mean()) + 1e-9) * MUSIC_LEVEL.get(cue, .09)
-        fi, fo = min(int(.5 * SR), need // 3), min(int(1.3 * SR), need // 2)
-        loop[:fi] *= np.linspace(0, 1, fi)[:, None]
-        loop[-fo:] *= np.linspace(1, 0, fo)[:, None] ** 1.4
-        music[a:a + len(loop)] += loop
-    sf.write(str(out), (np.tanh((mix + music * duck) * 1.15) * .95).astype(np.float32), SR, subtype="FLOAT")
+        y, peaks = _track(*source)
+        end = b + min(SR, total - b)
+        cuts = [(a, used.get(source, 0))]  # (từ mẫu nào trên phim, đọc từ đâu trong bài)
+        hits = [t for _, t, w in drops if a <= t < end and w >= .8]
+        cuts += [(t, int(peaks[k % len(peaks)] * SR)) for k, t in enumerate(hits)]
+        out = np.zeros((end - a, 2), np.float32)
+        for k, (t, start) in enumerate(cuts):
+            stop = cuts[k + 1][0] if k + 1 < len(cuts) else end
+            out[t - a:stop - a] = y[(start + np.arange(stop - t)) % len(y)]
+            used[source] = (start + stop - t) % len(y)
+        at100 = np.arange(a, end) / STEP
+        open_ = np.interp(at100, np.arange(points), bright).astype(np.float32)[:, None]
+        if open_.min() < .99:  # lúc yên thì nhạc nghe ở xa, càng căng càng rõ
+            dull = np.stack([_lp(out[:, c], 1100) for c in range(2)], 1).astype(np.float32)
+            out = dull * (1 - open_) + out * open_
+        out *= np.interp(at100, np.arange(points), gain).astype(np.float32)[:, None]
+        fi, fo = min(int(.5 * SR), len(out) // 3), min(int(1.3 * SR), len(out) // 2)
+        out[:fi] *= np.linspace(0, 1, fi, dtype=np.float32)[:, None]
+        out[-fo:] *= np.linspace(1, 0, fo, dtype=np.float32)[:, None] ** 1.4
+        music[a:end] += out
+    return music
+
+
+def episode_audio(parts: list[dict], out: Path):
+    """parts theo thứ tự: {wav, duck, frames, cues, music, music_file, music_volume, music_follow}."""
+    mixes, ducks = [], []
+    for p in parts:
+        n = int(round(p["frames"] / 30 * SR))
+        x, _ = sf.read(p["wav"], dtype="float32", always_2d=True)
+        d = np.load(p["duck"])
+        mixes.append(np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n])
+        ducks.append(np.interp(np.arange(n), np.arange(len(d)) * 441, d).astype(np.float32))
+    mix = np.concatenate(mixes)
+    mix += _score(parts, len(mix)) * np.concatenate(ducks)[:, None]
+    sf.write(str(out), np.tanh(mix * 1.15) * .95, SR, subtype="FLOAT")
 
 
 def preview_mix(wav_path: Path, out: Path):

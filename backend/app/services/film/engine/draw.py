@@ -130,7 +130,8 @@ def bg(v, art):
             y0 = int(np.clip(M[1, 2], 0, Ht))
             f[y0:] = I[y0:]
         else:
-            f = over(f, I, cv2.warpAffine(a, M, (W, Ht)))
+            # Khổ dọc nhìn xuống dưới hết lớp đất: kéo dài mép đất, không để lộ lớp nền phía sau
+            f = over(f, I, cv2.warpAffine(a, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE if TALL and k == "gnd" else cv2.BORDER_CONSTANT))
     return f
 
 

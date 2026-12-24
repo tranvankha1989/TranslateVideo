@@ -15,6 +15,7 @@ from app.core.config import logger
 from app.schemas.film import MAX_SOURCE, FilmCharacter, FilmEpisode, FilmLook, FilmProject, ImportApplyRequest, ImportPlan
 
 from .casting import catalog, fill_missing
+from .engine import arms
 from .store import FilmError, change, load, project_dir
 
 MAX_TEXT = 600_000        # chừng 120.000 từ
@@ -173,7 +174,7 @@ class Importer:
             'Trả về JSON: {' + ('"story": "cốt truyện chung 2–4 câu", ' if first else "") +
             '"episodes": [{"start": số đoạn bắt đầu, "title": "tên tập 2–6 chữ, không ghi số tập", "summary": "tóm tắt 2–4 câu, đúng văn bản, ghi rõ kết cục"}], '
             '"characters": [{"name": "tên gọi thường dùng nhất", "gender": "male|female", "size": "adult|child", "personality": "tính cách, vai trò", '
-            '"address": "xưng hô với những người khác", "weapon": "none|sword|staff|guns", "hair": "none|white|spiky|top|fire", '
+            '"address": "xưng hô với những người khác", "weapon": "tên vũ khí hay dùng, không có thì none", "hair": "none|white|spiky|top|fire", '
             '"hat": bool, "beard": bool}]}. Mọi chữ bằng tiếng Việt, không thêm chuyện không có trong văn bản.', .2, check)
 
     @staticmethod
@@ -205,7 +206,8 @@ class Importer:
     @staticmethod
     def _character(name: str, raw: dict) -> dict:
         keep = {k: raw.get(k) for k in ("gender", "size", "weapon", "hair", "hat", "beard")}
-        allowed = {"gender": ("male", "female"), "size": ("adult", "child"), "weapon": ("none", "sword", "staff", "guns"),
+        keep["weapon"] = arms.find(keep["weapon"])
+        allowed = {"gender": ("male", "female"), "size": ("adult", "child"), "weapon": ("none", "guns", *arms.ARMS),
                    "hair": ("none", "white", "spiky", "top", "fire"), "hat": (True, False), "beard": (True, False)}
         clean = {k: v for k, v in keep.items() if v in allowed[k]}
         return {"name": name, "personality": str(raw.get("personality") or "")[:400], "address": str(raw.get("address") or "")[:200], **clean}

@@ -45,7 +45,7 @@ export default function FilmProject() {
   }, [characters, projectId]);
 
   const save = useCallback(
-    async (patch: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "logo">>) => {
+    async (patch: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "genre" | "logo">>) => {
       try {
         setFilm(await filmApi.update(projectId, patch));
       } catch (e) {
@@ -146,7 +146,7 @@ export default function FilmProject() {
                 <div className="p-4 flex flex-col gap-1">
                   <h3 className="font-semibold text-on-surface">{c.name}</h3>
                   <p className="text-xs text-on-surface-variant line-clamp-2">{c.personality || "Chưa ghi tính cách"}</p>
-                  <p className="text-xs text-on-surface-variant line-clamp-2">{c.role && `${roleName(c.role)} · `}{WEAPONS[c.weapon]}{c.status && ` · ${c.status}`}</p>
+                  <p className="text-xs text-on-surface-variant line-clamp-2">{c.role && `${roleName(c.role)} · `}{WEAPONS[c.weapon] ?? c.weapon}{c.status && ` · ${c.status}`}</p>
                   {!!film.seen[c.id]?.length && <p className="text-xs text-on-surface-variant">Có mặt trong tập {film.seen[c.id].join(", ")}</p>}
                 </div>
               </button>

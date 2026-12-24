@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point, VoiceSuggestion,
+  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, Genre, ImportPlan, Point, SceneMusic, VoiceSuggestion,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -32,9 +32,9 @@ const ep = (pid: string, eid: string) => `/projects/${pid}/episodes/${eid}`;
 
 export const filmApi = {
   list: () => request<FilmCard[]>("/projects"),
-  create: (body: { name?: string; story?: string; sample?: boolean; aspect?: Aspect }) => request<FilmOverview>("/projects", "POST", body),
+  create: (body: { name?: string; story?: string; sample?: boolean; aspect?: Aspect; genre?: Genre }) => request<FilmOverview>("/projects", "POST", body),
   get: (pid: string) => request<FilmOverview>(`/projects/${pid}`),
-  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "logo">>) =>
+  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "genre" | "logo">>) =>
     request<FilmOverview>(`/projects/${pid}`, "PUT", body),
   remove: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, "DELETE"),
 
@@ -66,6 +66,17 @@ export const filmApi = {
     form.append("file", file);
     return request<{ files: string[]; joints: Record<string, Point> }>(`/projects/${pid}/sheet`, "POST", form);
   },
+  /** Đưa một bài nhạc vào phim: file trên máy hoặc bài đã làm ở trang Tạo nhạc. */
+  addSong: (pid: string, from: File | { track_id: string }) => {
+    const form = new FormData();
+    if (from instanceof File) form.append("file", from);
+    else form.append("track_id", from.track_id);
+    return request<FilmSong>(`/projects/${pid}/songs`, "POST", form);
+  },
+  removeSong: (pid: string, file: string) => request<{ ok: boolean }>(`/projects/${pid}/songs/${file}`, "DELETE"),
+  /** Video của một cảnh đã dựng, có nhạc nền như lúc ghép. */
+  sceneWithMusic: (pid: string, eid: string, sid: string, music: SceneMusic) =>
+    request<{ url: string }>(`${ep(pid, eid)}/scenes/${sid}/with-music`, "POST", music),
   fileUrl: (pid: string, file: string) => `${API_BASE_URL}/outputs/films/${pid}/files/${file}`,
 
   importScript: (pid: string, o: { file: File | null; text: string; minutes: string; mode: string; use_headings: boolean }) => {

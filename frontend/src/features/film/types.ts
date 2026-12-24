@@ -1,11 +1,39 @@
-export type Weapon = "none" | "sword" | "broken" | "staff" | "guns";
+/** Id trong kho vũ khí (WEAPON_LIST ở options.ts), "none" hoặc "guns". */
+export type Weapon = string;
 export type Emotion = "normal" | "calm" | "angry" | "sad" | "scared" | "surprised";
 export type BeatType =
   | "say" | "narrate" | "enter" | "leave" | "fight" | "shoot" | "special" | "finish"
-  | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait";
-export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "snow" | "red";
+  | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait"
+  | "hurt" | "heal" | "train";
+export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "snow" | "red" | "abyss" | "ruins" | "storm";
+export type Sign = "demon" | "army" | "seal";
+export type Arrival = "sword" | "sky" | "blink" | "leap";
+export type Genre = "wuxia" | "action" | "horror" | "comedy" | "drama" | "detective" | "scifi" | "fairy";
 export type MusicCue = "none" | "sad" | "tense" | "battle" | "memory" | "epic" | "hope";
 export type Point = [number, number];
+
+/** Cách đặt ảnh vào khung: lấy phần nào (0..1) và phóng to bao nhiêu (1..3). */
+export interface ImageFrame {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/** Bài nhạc của người dùng trong một phim. */
+export interface FilmSong {
+  file: string;
+  name: string;
+  seconds: number;
+}
+
+export interface SceneMusic {
+  music: MusicCue;
+  /** Bài riêng, thay cho nhạc có sẵn. */
+  music_file: string | null;
+  music_volume: number;
+  /** Dồn lên khi đánh, lặng trước đòn quyết định rồi bùng lại. */
+  music_follow: boolean;
+}
 
 export interface FilmVoice {
   voice_id: string;
@@ -119,18 +147,29 @@ export interface FilmBeat {
   /** Hình thái khi thức tỉnh. */
   form: string | null;
   take: number;
+  /** Cách tới hoặc rời đi; null là đi bộ. */
+  how: Arrival | null;
+  /** Tung chưởng: ai lao ra đỡ thay cho đối thủ. */
+  shield: string | null;
+  /** Tung chưởng: trúng cả nhóm đứng quanh đối thủ. */
+  area: boolean;
+  /** Hình minh hoạ riêng cho lời kể; trống hết thì giữ cảnh đang có. */
+  place: Background | null;
+  sign: Sign | null;
+  image: string | null;
+  image_frame: ImageFrame | null;
 }
 
-export interface FilmScene {
+export interface FilmScene extends SceneMusic {
   id: string;
   title: string;
   context: string;
   background: Background;
   background_image: string | null;
+  background_frame: ImageFrame | null;
   rain: boolean;
   prop: "none" | "burning_temple";
   caption: string;
-  music: MusicCue;
   beats: FilmBeat[];
   approved_hash: string;
 }
@@ -190,6 +229,8 @@ export interface FilmBase {
   narrator: FilmVoice;
   /** Khổ phim: ngang 16:9 hoặc dọc 9:16. */
   aspect: Aspect;
+  genre: Genre;
+  songs: FilmSong[];
   logo: FilmLogo | null;
   characters: FilmCharacter[];
 }
@@ -225,7 +266,13 @@ export interface SceneState {
   panels: Record<string, PanelImage>;
   video_url: string | null;
   seconds: number;
+  /** Độ dài ước tính theo kịch bản, tính bằng giây. */
+  guess: number;
   has_old_video: boolean;
+  /** Video dựng bằng bản app cũ: vẫn dùng được, dựng lại thì có hình mới. */
+  old_look: boolean;
+  /** Ai bị thương lúc vào cảnh, mức 1..3. */
+  wounds: Record<string, number>;
   weapons: Record<string, Weapon>;
   /** Những người vào cảnh khi đang thức tỉnh, kèm id hình thái. */
   awake: Record<string, string>;
@@ -270,4 +317,4 @@ export interface FilmJob {
   result: WrapUp | null;
 }
 
-export type AiAction = "write" | "rewrite_scene" | "fix" | "polish" | "review" | "wrap_up";
+export type AiAction = "write" | "rewrite_scene" | "fix" | "polish" | "illustrate" | "extend" | "review" | "wrap_up";

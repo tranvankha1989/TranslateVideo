@@ -131,7 +131,6 @@ def _missile(f, fx, w, o, d, size, q, i, form, seed):
 
 def prepare(S, a, v, move, form, c0, c1, c2, blocked, d):
     """Tư thế tay, chuyển động của đích và tiếng động riêng của từng chiêu."""
-    snd = form["sound"]
     up = lambda q: a.goc(q)[CHEST] + [30 * d, 260]
     down = lambda q: a.goc(q)[HIP] + [120 * d, -70]
     ahead = lambda q: v.goc(min(q, c2))[CHEST]
@@ -143,14 +142,15 @@ def prepare(S, a, v, move, form, c0, c1, c2, blocked, d):
         a.aim(c1 - 14, c2 - 6, "L", down)
     elif move in ("bolt", "tornado"):
         a.aim(c1 - 5, c2 - 4, "R", ahead)
-    S.sfx.append((c0, "charge", .8, 0))
+    kind = form["kind"]
+    S.sfx.append((c0, f"cast:{kind}", .8, 0))
     hits = {"bolt": (c1, c1 + 14, c1 + 28), "ball": (c1 + 4,), "bind": (c1, c1 + 14, c2 - 1), "sky": (c1 + 8, c1 + 22, c2 - 2),
             "rain": (c1 + 6, c1 + 18, c1 + 30, c2 - 4), "spikes": (c1, c1 + 16, c1 + 32), "tornado": (c1, c1 + 18, c1 + 34),
             "wave": (c1, c1 + 24), "slash": (c1, c1 + 12, c1 + 24)}[move]
-    S.sfx += [(t, "slash" if move == "slash" else snd, .85, 0) for t in hits]
-    if move == "slash":
-        S.sfx.append((c1 + 2, snd, .5, 0))
-    S.sfx.append((c2 - 2, "boom", .8, 0))
+    S.sfx += [(t, f"go:{kind}:{move}", .85, 0) for t in hits if t < c2 - 3]
+    S.sfx.append((c2 - 1, f"strike:{kind}", .55 if blocked else 1., 0))
+    if blocked:
+        S.sfx.append((c2 - 1, "clang", .8, 0))
     S.shk += [(t, 11) for t in hits]
     if blocked:
         return

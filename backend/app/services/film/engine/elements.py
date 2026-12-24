@@ -62,7 +62,7 @@ def make(element: str, col=None, image=None, style=None, icon=None, move=None) -
             sound = KINDS[style][4]
     if motion == "earth":
         chip = chip or "rock"
-    return {"el": motion, "chip": chip, "mark": sign, "col": col or bgr(*base), "sound": sound, "image": image, "icon": icon, "move": move,
+    return {"el": motion, "kind": element if element in KINDS else "lightning", "chip": chip, "mark": sign, "col": col or bgr(*base), "sound": sound, "image": image, "icon": icon, "move": move,
             "extra": motion != "earth" and bool(chip or icon)}  # mảnh hay biểu tượng bay thêm bên cạnh hiệu ứng chính
 
 

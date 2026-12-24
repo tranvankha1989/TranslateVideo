@@ -6,14 +6,24 @@ Schema cho tính năng Làm phim người que: dự án → nhân vật + các t
 from typing import Annotated, Literal, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+
+
+def _weapon(value: str) -> str:
+    from app.services.film.engine.arms import ARMS  # nạp muộn vì gói film cần schema này
+
+    if value not in ARMS and value not in ("none", "guns"):
+        raise ValueError("Vũ khí này không có trong kho.")
+    return value
+
 
 Color = str
-Weapon = Literal["none", "sword", "broken", "staff", "guns"]
+Weapon = Annotated[str, AfterValidator(_weapon)]
 BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "special", "finish", "fall", "get_up",
-                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait"]
+                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train"]
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
-Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red"]
+Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red", "abyss", "ruins", "storm"]
+Sign = Literal["demon", "army", "seal"]
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
 Face = Literal["normal", "talk", "closed", "angry", "angry_talk", "sad", "sad_talk", "scared", "surprised"]
 Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash"]
@@ -23,6 +33,7 @@ HEX = r"^#[0-9a-fA-F]{6}$"
 MAX_FORMS = 20
 MAX_SOURCE = 60_000  # ký tự nguyên văn tối đa của một tập
 FILE_NAME = r"^[a-z0-9_]+\.(png|jpg)$"
+SONG_NAME = r"^nhac_[a-z0-9]+\.ogg$"
 
 
 def new_id(prefix: str) -> str:
@@ -86,6 +97,13 @@ class FilmCharacter(_Model):
     own_voice: Optional[bool] = None  # người dùng tự chọn giọng; None là phim làm từ bản cũ, chưa ghi lại
 
 
+class ImageFrame(_Model):
+    """Cách đặt ảnh vào khung: phóng to bao nhiêu và lấy phần nào của ảnh."""
+    x: float = Field(default=.5, ge=0, le=1)
+    y: float = Field(default=.5, ge=0, le=1)
+    zoom: float = Field(default=1, ge=1, le=3)
+
+
 class FilmBeat(_Model):
     id: str = Field(default_factory=lambda: new_id("b"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
     type: BeatType
@@ -100,20 +118,36 @@ class FilmBeat(_Model):
     shots: int = Field(default=5, ge=1, le=10)
     length: Literal["short", "long"] = "short"
     seconds: float = Field(default=1.2, ge=.3, le=6)
+    how: Optional[Literal["sword", "sky", "blink", "leap"]] = None  # cách tới/đi: ngự kiếm, từ trời, dịch chuyển, khinh công; trống là đi bộ
     form: Optional[str] = Field(default=None, max_length=40)  # hình thái khi "awaken", chiêu dùng khi "special"
     take: int = Field(default=0, ge=0, le=999)  # số lần "đọc lại"
+    shield: Optional[str] = Field(default=None, max_length=40)  # chiêu "special": ai lao ra đỡ thay cho target
+    area: bool = False  # chiêu "special": đánh trúng cả nhóm đứng quanh target
+    # Hình minh hoạ riêng cho lời kể chuyện; trống hết thì giữ nguyên cảnh đang có
+    place: Optional[Background] = None
+    sign: Optional[Sign] = None  # bóng hình hiện trên nơi đó
+    image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # ảnh của người dùng, thay cho place và sign
+    image_frame: Optional[ImageFrame] = None
 
 
-class FilmScene(_Model):
+class SceneMusic(_Model):
+    """Nhạc nền của một cảnh. Đổi nhạc không phải dựng lại hình."""
+    music: Music = "tense"
+    music_file: Optional[str] = Field(default=None, pattern=SONG_NAME)  # bài riêng của người dùng, thay cho nhạc có sẵn
+    music_volume: float = Field(default=1, ge=0, le=2)
+    music_follow: bool = True  # dồn lên khi đánh, lặng trước đòn quyết định rồi bùng lại
+
+
+class FilmScene(SceneMusic):
     id: str = Field(default_factory=lambda: new_id("c"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
     title: str = Field(default="", max_length=120)
     context: str = Field(default="", max_length=800)  # mô tả ngữ cảnh
     background: Background = "sunset"
     background_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
+    background_frame: Optional[ImageFrame] = None
     rain: bool = False
     prop: Literal["none", "burning_temple"] = "none"
     caption: str = Field(default="", max_length=60)
-    music: Music = "tense"
     beats: list[FilmBeat] = Field(default_factory=list, max_length=40)
     approved_hash: str = Field(default="", max_length=64)
 
@@ -159,6 +193,13 @@ class FilmEpisode(_Model):
     output: Optional[FilmOutput] = None
 
 
+class FilmSong(_Model):
+    """Bài nhạc người dùng đưa vào phim, dùng được cho mọi cảnh."""
+    file: str = Field(pattern=SONG_NAME)
+    name: str = Field(default="", max_length=120)
+    seconds: float = 0
+
+
 class FilmLogo(_Model):
     """Logo bản quyền in lên mọi tập của phim."""
     file: str = Field(pattern=FILE_NAME)
@@ -168,6 +209,7 @@ class FilmLogo(_Model):
 
 
 Aspect = Literal["landscape", "portrait"]
+Genre = Literal["wuxia", "action", "horror", "comedy", "drama", "detective", "scifi", "fairy"]
 
 
 class FilmProject(_Model):
@@ -177,7 +219,9 @@ class FilmProject(_Model):
     threads: list[str] = Field(default_factory=list, max_length=30)  # chuyện còn dang dở
     narrator: FilmVoice = Field(default_factory=FilmVoice)
     aspect: Aspect = "landscape"
+    genre: Genre = "wuxia"  # quyết định màu phim, nhịp máy quay, có máu hay không và cách AI viết
     logo: Optional[FilmLogo] = None
+    songs: list[FilmSong] = Field(default_factory=list, max_length=60)
     characters: list[FilmCharacter] = Field(default_factory=list, max_length=20)
     episodes: list[FilmEpisode] = Field(default_factory=list, max_length=100)
     created_at: str = ""
@@ -190,6 +234,7 @@ class CreateFilmRequest(_Model):
     story: str = Field(default="", max_length=3000)
     sample: bool = False
     aspect: Aspect = "landscape"
+    genre: Genre = "wuxia"
 
 
 class UpdateFilmRequest(_Model):
@@ -198,6 +243,7 @@ class UpdateFilmRequest(_Model):
     threads: Optional[list[str]] = None
     narrator: Optional[FilmVoice] = None
     aspect: Optional[Aspect] = None
+    genre: Optional[Genre] = None
     logo: Optional[FilmLogo] = None  # gửi null là bỏ logo
 
 
@@ -295,7 +341,7 @@ class SceneIdsRequest(_Model):
 
 
 class AiRequest(_Model):
-    action: Literal["write", "rewrite_scene", "fix", "polish", "review", "wrap_up"]
+    action: Literal["write", "rewrite_scene", "fix", "polish", "illustrate", "extend", "review", "wrap_up"]
     instruction: str = Field(default="", max_length=3000)
     scene_id: Optional[str] = None
     minutes: float = Field(default=2, ge=.5, le=8)

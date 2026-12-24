@@ -1,16 +1,19 @@
-import { CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, WEAPONS } from "../options";
-import type { BeatType, FilmBeat, FilmCharacter } from "../types";
+import { ARRIVALS, CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, SIGNS } from "../options";
+import type { Arrival, BeatType, FilmBase, FilmBeat, Sign } from "../types";
+import { PlacePicker } from "./PlacePicker";
 import { Check, Field, Select } from "./ui";
+import { WeaponPicker } from "./WeaponPicker";
 
 interface BeatFormProps {
   beat: FilmBeat;
-  characters: FilmCharacter[];
+  project: FilmBase;
   onChange: (patch: Partial<FilmBeat>) => void;
 }
 
 const TYPES = Object.fromEntries(Object.entries(BEATS).map(([k, v]) => [k, v.label])) as Record<BeatType, string>;
 
-export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
+export function BeatForm({ beat, project, onChange }: BeatFormProps) {
+  const { characters } = project;
   const people = characters.map((c) => ({ value: c.id, label: conditionOf(c) === "dead" || conditionOf(c) === "missing" ? `${c.name} (${CONDITIONS[conditionOf(c)].toLowerCase()})` : c.name }));
   const pick = (v: string | null) => (v ? people : [{ value: "", label: "Chọn…" }, ...people]);
   const t = beat.type;
@@ -55,7 +58,7 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
       {t === "shoot" && (
         <>
           <Field label="Kết quả">
-            <Select value={beat.result === "hit" ? "hit" : "miss"} options={{ miss: "Đối thủ tránh được", hit: "Trúng, đối thủ ngã" }} onChange={(result) => onChange({ result })} />
+            <Select value={beat.result === "hit" ? "hit" : "miss"} options={{ miss: "Đối thủ tránh được", hit: "Trúng, bị thương nặng" }} onChange={(result) => onChange({ result })} />
           </Field>
           <Field label="Số phát">
             <Select value={String(beat.shots)} options={Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} onChange={(v) => onChange({ shots: Number(v) })} />
@@ -74,8 +77,20 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
             </Field>
           )}
           <Field label="Kết quả">
-            <Select value={beat.result === "block" ? "block" : "hit"} options={{ hit: "Trúng, đối thủ ngã", block: "Đối thủ đỡ được" }} onChange={(result) => onChange({ result })} />
+            <Select value={beat.result === "block" ? "block" : "hit"} options={{ hit: "Trúng, bị thương nặng", block: "Đối thủ đỡ được" }} onChange={(result) => onChange({ result, ...(result === "block" ? { shield: null, area: false } : {}) })} />
           </Field>
+          {beat.result !== "block" && (
+            <>
+              <Field label="Người lao ra đỡ thay">
+                <Select
+                  value={beat.shield ?? ""}
+                  options={[{ value: "", label: "Không ai" }, ...people.filter((p) => p.value !== beat.who && p.value !== beat.target)]}
+                  onChange={(shield) => onChange({ shield: shield || null, ...(shield ? { area: false } : {}) })}
+                />
+              </Field>
+              {!beat.shield && <Check checked={beat.area} onChange={(area) => onChange({ area })}>Trúng cả nhóm đứng cạnh</Check>}
+            </>
+          )}
         </>
       )}
       {(t === "enter" || t === "leave") && (
@@ -83,7 +98,13 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
           <Field label="Phía">
             <Select value={beat.side} options={{ left: "Bên trái", right: "Bên phải" }} onChange={(side) => onChange({ side })} />
           </Field>
-          <Check checked={beat.run} onChange={(run) => onChange({ run })}>Chạy</Check>
+          <Field label={t === "enter" ? "Cách xuất hiện" : "Cách rời đi"}>
+            <Select
+              value={beat.how ?? (beat.run ? "run" : "walk")}
+              options={[{ value: "walk", label: "Đi bộ" }, { value: "run", label: "Chạy" }, ...(Object.keys(ARRIVALS) as Arrival[]).map((k) => ({ value: k as string, label: ARRIVALS[k][t === "enter" ? "come" : "go"] }))]}
+              onChange={(v) => onChange({ run: v === "run", how: v in ARRIVALS ? (v as Arrival) : null })}
+            />
+          </Field>
         </>
       )}
       {t === "awaken" && !!forms.length && (
@@ -95,9 +116,45 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
           />
         </Field>
       )}
+      {t === "train" && (
+        <>
+          {!!forms.length && (
+            <Field label="Dùng chiêu">
+              <Select
+                value={forms.find((f) => f.id === beat.form)?.id ?? ""}
+                options={[{ value: "", label: "Chém bằng vũ khí" }, ...forms.map((f) => ({ value: f.id, label: formName(f) }))]}
+                onChange={(form) => onChange({ form: form || null })}
+              />
+            </Field>
+          )}
+          <Field label="Kết quả">
+            <Select value={beat.result === "block" ? "block" : "hit"} options={{ hit: "Đá vỡ tan", block: "Đá trơ ra, bị dội lại" }} onChange={(result) => onChange({ result })} />
+          </Field>
+        </>
+      )}
+      {t === "narrate" && (
+        <div className="col-span-2 flex flex-col gap-3">
+          <span className="text-xs font-medium text-on-surface-variant">Hình minh hoạ cho câu kể</span>
+          <PlacePicker
+            projectId={project.id}
+            use="narrate"
+            aspect={project.aspect}
+            value={beat.place}
+            image={beat.image}
+            frame={beat.image_frame}
+            none="Giữ cảnh đang có"
+            onChange={({ place, image, frame }) => onChange({ ...(place !== undefined && { place, ...(place === null && { sign: null }) }), ...(image !== undefined && { image }), ...(frame !== undefined && { image_frame: frame }) })}
+          />
+          {beat.place && !beat.image && (
+            <Field label="Bóng hình hiện trên nơi đó">
+              <Select value={beat.sign ?? ""} options={[{ value: "", label: "Không có" }, ...Object.entries(SIGNS).map(([value, label]) => ({ value, label }))]} onChange={(v) => onChange({ sign: (v || null) as Sign | null })} />
+            </Field>
+          )}
+        </div>
+      )}
       {t === "get_weapon" && (
         <Field label="Cầm">
-          <Select value={beat.weapon} options={WEAPONS} onChange={(weapon) => onChange({ weapon })} />
+          <WeaponPicker value={beat.weapon} onChange={(weapon) => onChange({ weapon })} />
         </Field>
       )}
       {t === "wait" && (

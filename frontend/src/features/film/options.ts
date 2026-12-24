@@ -1,4 +1,4 @@
-import type { Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Known, Move, MusicCue, Weapon } from "./types";
+import type { Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, MusicCue, Sign, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -8,6 +8,31 @@ export const BACKGROUNDS: Record<Background, string> = {
   bamboo: "Rừng trúc",
   snow: "Núi tuyết",
   red: "Trời đỏ máu",
+  abyss: "Ma vực dung nham",
+  ruins: "Chiến trường tàn",
+  storm: "Giông bão",
+};
+/** Thứ tự các hình trong assets/film/noichon.webp (5 cột). */
+export const PLACE_ORDER = Object.keys(BACKGROUNDS) as Background[];
+
+export const SIGNS: Record<Sign, string> = { demon: "Bóng ma vương khổng lồ", army: "Đoàn quân giáo mác", seal: "Trận pháp phát sáng" };
+export const ARRIVALS: Record<Arrival, { come: string; go: string }> = {
+  sword: { come: "Ngự kiếm bay tới", go: "Ngự kiếm bay đi" },
+  sky: { come: "Từ trời lao xuống", go: "Phóng lên trời" },
+  blink: { come: "Hoá khói hiện ra", go: "Hoá khói biến mất" },
+  leap: { come: "Khinh công đáp xuống", go: "Khinh công nhảy đi" },
+};
+
+/** Thể loại quyết định màu phim, nhịp máy quay, có máu hay không và cách AI viết. */
+export const GENRES: Record<Genre, { label: string; hint: string }> = {
+  wuxia: { label: "Kiếm hiệp, tiên hiệp", hint: "Màu đậm, có máu, nhạc dồn theo trận đánh" },
+  action: { label: "Hành động", hint: "Nhịp nhanh, máy quay sát, có máu" },
+  horror: { label: "Kinh dị", hint: "Màu lạnh và tối, tiếng ù rờn rợn, ít cho thấy kẻ ác" },
+  comedy: { label: "Hài", hint: "Màu tươi, không có máu, ngã thì sao xoay trên đầu" },
+  drama: { label: "Tình cảm, đời thường", hint: "Màu ấm, nhịp chậm, nhiều khoảng lặng" },
+  detective: { label: "Trinh thám", hint: "Màu trầm, giấu manh mối, giữ căng thẳng" },
+  scifi: { label: "Khoa học viễn tưởng", hint: "Màu xanh lạnh, khung hình rộng" },
+  fairy: { label: "Cổ tích, thiếu nhi", hint: "Màu tươi sáng, không có máu" },
 };
 
 /** Độ dài một tập phim, tính bằng phút. */
@@ -16,6 +41,7 @@ export const EPISODE_LENGTHS = [
   { value: "2", label: "Khoảng 2 phút" },
   { value: "3", label: "Khoảng 3 phút" },
   { value: "5", label: "Khoảng 5 phút" },
+  { value: "8", label: "Khoảng 8 phút" },
 ];
 
 export const MUSIC: Record<MusicCue, string> = {
@@ -28,12 +54,71 @@ export const MUSIC: Record<MusicCue, string> = {
   hope: "Hy vọng",
 };
 
+export const WEAPON_GROUPS: [string, string][] = [["kiem", "Kiếm"], ["dao", "Đao"], ["thuong", "Thương, kích"], ["con", "Côn, gậy"], ["amkhi", "Ám khí"], ["dacbiet", "Vũ khí đặc biệt"], ["cung", "Cung nỏ"], ["phapbao", "Pháp bảo"], ["phapsu", "Pháp khí của pháp sư"]];
+/** [id, tên, nhóm], đúng thứ tự các hình trong assets/film/vukhi.webp (8 cột). */
+export const WEAPON_LIST: [Weapon, string, string][] = [
+  ["sword", "Trường kiếm", "kiem"],
+  ["short_sword", "Đoản kiếm", "kiem"],
+  ["great_sword", "Cự kiếm", "kiem"],
+  ["soft_sword", "Nhuyễn kiếm", "kiem"],
+  ["twin_swords", "Song kiếm", "kiem"],
+  ["ancient_sword", "Cổ kiếm", "kiem"],
+  ["demon_sword", "Ma kiếm", "kiem"],
+  ["god_sword", "Thần kiếm", "kiem"],
+  ["jade_sword", "Ngọc kiếm", "kiem"],
+  ["broken", "Kiếm gãy", "kiem"],
+  ["great_blade", "Đại đao", "dao"],
+  ["long_blade", "Trường đao", "dao"],
+  ["tang_blade", "Đường đao", "dao"],
+  ["twin_blades", "Song đao", "dao"],
+  ["heavy_blade", "Đại khảm đao", "dao"],
+  ["sickle", "Liêm đao", "dao"],
+  ["spear", "Trường thương", "thuong"],
+  ["fire_spear", "Hỏa thương", "thuong"],
+  ["thunder_spear", "Lôi thương", "thuong"],
+  ["dragon_spear", "Long thương", "thuong"],
+  ["halberd", "Phương thiên họa kích", "thuong"],
+  ["double_spear", "Song đầu thương", "thuong"],
+  ["staff", "Trường côn", "con"],
+  ["iron_staff", "Thiết côn", "con"],
+  ["ruyi_staff", "Kim cô bổng", "con"],
+  ["nunchaku", "Song tiết côn", "con"],
+  ["monk_staff", "Thiền trượng", "con"],
+  ["knives", "Phi đao", "amkhi"],
+  ["stars", "Phi tiêu", "amkhi"],
+  ["needles", "Ngân châm", "amkhi"],
+  ["rings", "Thiết hoàn", "amkhi"],
+  ["sleeve_arrows", "Tụ tiễn", "amkhi"],
+  ["flying_sword", "Phi kiếm", "amkhi"],
+  ["iron_fan", "Thiết phiến", "dacbiet"],
+  ["jade_flute", "Ngọc tiêu", "dacbiet"],
+  ["zither", "Cổ cầm", "dacbiet"],
+  ["umbrella", "Bảo tán", "dacbiet"],
+  ["whip", "Nhuyễn tiên", "dacbiet"],
+  ["hook_swords", "Song câu", "dacbiet"],
+  ["judge_brush", "Phán quan bút", "dacbiet"],
+  ["gourd", "Hồ lô pháp khí", "dacbiet"],
+  ["long_bow", "Trường cung", "cung"],
+  ["short_bow", "Đoản cung", "cung"],
+  ["god_bow", "Thần cung", "cung"],
+  ["demon_bow", "Ma cung", "cung"],
+  ["crossbow", "Liên nỏ", "cung"],
+  ["dragon_orb", "Long châu", "phapbao"],
+  ["spirit_orb", "Linh châu", "phapbao"],
+  ["god_seal", "Thần ấn", "phapbao"],
+  ["pagoda", "Bảo tháp", "phapbao"],
+  ["mirror", "Linh kính", "phapbao"],
+  ["sash", "Hỗn thiên lăng", "phapbao"],
+  ["soul_bell", "Trấn hồn chuông", "phapbao"],
+  ["magic_staff", "Pháp trượng", "phapsu"],
+  ["moon_staff", "Nguyệt trượng", "phapsu"],
+  ["wand", "Đũa phép", "phapsu"],
+  ["spell_book", "Sách phép", "phapsu"],
+];
 export const WEAPONS: Record<Weapon, string> = {
   none: "Tay không",
-  sword: "Kiếm",
-  broken: "Kiếm gãy",
-  staff: "Gậy",
   guns: "Hai súng",
+  ...Object.fromEntries(WEAPON_LIST.map(([id, name]) => [id, name])),
 };
 
 export const CONDITIONS: Record<Known, string> = { alive: "Còn sống", hurt: "Bị thương", dead: "Đã chết", missing: "Mất tích" };
@@ -150,7 +235,7 @@ Tính cách: (1–2 câu, tối đa 600 ký tự)
 Ngoại hình: (màu da hoặc màu thân, tóc, trang phục, phụ kiện, tối đa 600 ký tự, để vẽ hình)
 Cách xưng hô: (với từng người, tối đa 600 ký tự)
 Tình trạng hiện tại: (lúc đầu phim, tối đa 600 ký tự)
-Vũ khí: (chọn một: Tay không / Kiếm / Kiếm gãy / Gậy / Hai súng)
+Vũ khí: (chọn một: Tay không / Hai súng / ${WEAPON_LIST.filter(([id]) => id !== "broken").map(([, name]) => name).join(" / ")}. Hợp với vai trò, ví dụ pháp sư cầm Pháp trượng, cao thủ dùng kiếm cầm Thần kiếm)
 Kỹ năng: (mỗi kỹ năng một dòng, theo thứ tự: Hệ - Tên gọi - Cách tung chiêu - Kiểu hiệu ứng - Màu - Diễn giải. Không có thì ghi Không)
   Hệ: Lôi, Hỏa, Phong, Thủy, Thổ, Băng, Độc, Quang, Ám, hoặc hệ mới do bạn nghĩ ra (Hoa, Máu, Âm Thanh…).
   Tên gọi: tên chiêu nghe hay, hợp tính cách và cốt truyện, tối đa 40 ký tự.
@@ -174,7 +259,7 @@ Tính cách: Chính trực, lì lợm, thương sư phụ, trọng bạn bè.
 Ngoại hình: Thân xanh đen, băng trán trắng có hai dải bay phía sau, khăn quàng xám ngắn ở cổ.
 Cách xưng hô: Gọi Kiếm Tôn Vô Danh là sư phụ, xưng con. Với Tiểu Hỏa: xưng tôi, gọi cậu.
 Tình trạng hiện tại: Khỏe mạnh, đang luyện kiếm trên đảo cùng sư phụ, chưa thức tỉnh.
-Vũ khí: Kiếm
+Vũ khí: Trường kiếm
 Kỹ năng:
 Lôi - Lôi Long Trảm - Phóng tia - Tia chớp - #35e0ff - Dồn sét vào tay rồi bắn những tia sét giật liên hồi, đối thủ tê cứng.
 Hỏa - Liệt Dương Cầu - Ném cầu - Bốc cháy - #ff7a1e - Tụ cục lửa lớn trên đầu, ném tới đối thủ rồi nổ tung.
@@ -251,11 +336,14 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   enter: { label: "Bước vào", icon: "login" },
   leave: { label: "Rời đi", icon: "logout" },
   fight: { label: "Đánh nhau", icon: "swords" },
-  shoot: { label: "Bắn súng", icon: "target" },
+  shoot: { label: "Bắn / phóng", icon: "target" },
   special: { label: "Tung chưởng", icon: "bolt" },
   finish: { label: "Đòn quyết định", icon: "local_fire_department" },
   fall: { label: "Ngã xuống", icon: "arrow_downward" },
   get_up: { label: "Đứng dậy", icon: "arrow_upward" },
+  hurt: { label: "Bị thương", icon: "personal_injury" },
+  heal: { label: "Hồi phục", icon: "healing" },
+  train: { label: "Luyện tập với tảng đá", icon: "fitness_center" },
   kneel: { label: "Quỳ xuống", icon: "airline_seat_recline_normal" },
   break_weapon: { label: "Gãy kiếm", icon: "content_cut" },
   get_weapon: { label: "Nhận / cất vũ khí", icon: "back_hand" },
@@ -272,18 +360,19 @@ const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g,
 export function newBeat(type: BeatType, who: string | null, target: string | null): FilmBeat {
   return {
     id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, form: null, take: 0,
+    how: null, shield: null, area: false, place: null, sign: null, image: null, image_frame: null,
     who: NO_ACTOR.includes(type) ? null : who,
     target: NEEDS_TARGET.includes(type) ? target : null,
     weapon: type === "get_weapon" ? "sword" : "none",
-    result: type === "shoot" ? "miss" : type === "special" ? "hit" : null,
+    result: type === "shoot" ? "miss" : type === "special" || type === "train" ? "hit" : null,
   };
 }
 
 export function newScene(after?: FilmScene): FilmScene {
   return {
     id: newId("c"), title: "", context: "", background: after?.background ?? "sunset",
-    background_image: after?.background_image ?? null, rain: after?.rain ?? false, prop: "none", caption: "",
-    music: after?.music ?? "tense", beats: [], approved_hash: "",
+    background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", caption: "",
+    music: after?.music ?? "tense", music_file: after?.music_file ?? null, music_volume: after?.music_volume ?? 1, music_follow: after?.music_follow ?? true, beats: [], approved_hash: "",
   };
 }
 
@@ -310,14 +399,21 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
   switch (b.type) {
     case "say": return b.target ? `${a} nói với ${v}` : `${a} nói`;
     case "narrate": return "Người kể chuyện";
-    case "enter": return `${a} ${b.run ? "chạy" : "bước"} vào từ bên ${b.side === "left" ? "trái" : "phải"}`;
-    case "leave": return `${a} ${b.run ? "chạy" : "bước"} ra bên ${b.side === "left" ? "trái" : "phải"}`;
+    case "enter": if (b.how) return `${a}: ${ARRIVALS[b.how].come.toLowerCase()}`;
+      return `${a} ${b.run ? "chạy" : "bước"} vào từ bên ${b.side === "left" ? "trái" : "phải"}`;
+    case "leave": if (b.how) return `${a}: ${ARRIVALS[b.how].go.toLowerCase()}`;
+      return `${a} ${b.run ? "chạy" : "bước"} ra bên ${b.side === "left" ? "trái" : "phải"}`;
     case "fight": return `${a} đánh thắng ${v}${b.length === "long" ? " (trận dài)" : ""}`;
     case "shoot": return b.result === "hit" ? `${a} bắn trúng ${v}` : `${a} bắn ${v}, ${v} tránh được`;
-    case "special": return b.result === "block" ? `${a} tung${skill}, ${v} đỡ được` : `${a} tung${skill} đánh ngã ${v}`;
+    case "special": if (b.shield && b.result !== "block") return `${a} tung${skill} vào ${v}, ${name(b.shield)} lao ra đỡ thay`;
+      if (b.area && b.result !== "block") return `${a} tung${skill} đánh trúng ${v} và cả nhóm`;
+      return b.result === "block" ? `${a} tung${skill}, ${v} đỡ được` : `${a} tung${skill} trúng ${v}`;
     case "finish": return `${a} ra đòn quyết định hạ ${v}`;
     case "fall": return `${a} ngã xuống`;
     case "get_up": return `${a} đứng dậy`;
+    case "hurt": return `${a} bị thương, ho ra máu`;
+    case "heal": return `${a} hồi phục, vết thương lành lại`;
+    case "train": return `${a} luyện${b.form ? skill : ""} với tảng đá, ${b.result === "block" ? "đá trơ ra" : "đá vỡ"}`;
     case "kneel": return `${a} quỳ xuống`;
     case "break_weapon": return `Kiếm của ${a} bị gãy`;
     case "get_weapon": return b.weapon === "none" ? `${a} cất vũ khí` : `${a} cầm ${WEAPONS[b.weapon].toLowerCase()}`;

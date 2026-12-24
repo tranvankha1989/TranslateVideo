@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { filmApi } from "@/features/film/api";
-import { AspectPicker } from "@/features/film/components/FilmFrame";
+import { AspectPicker, GenrePicker } from "@/features/film/components/FilmFrame";
 import { Btn, Confirm, Field, Icon, inputClass, Modal } from "@/features/film/components/ui";
-import type { Aspect, FilmCard } from "@/features/film/types";
+import type { Aspect, FilmCard, Genre } from "@/features/film/types";
 
 export default function FilmProjects() {
   const navigate = useNavigate();
@@ -14,6 +14,7 @@ export default function FilmProjects() {
   const [name, setName] = useState("");
   const [story, setStory] = useState("");
   const [aspect, setAspect] = useState<Aspect>("landscape");
+  const [genre, setGenre] = useState<Genre>("wuxia");
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export default function FilmProjects() {
     }
     setBusy(sample ? "sample" : "new");
     try {
-      const film = await filmApi.create(sample ? { sample } : { name, story, aspect });
+      const film = await filmApi.create(sample ? { sample } : { name, story, aspect, genre });
       navigate(`/film/${film.id}`);
     } catch (e) {
       toast.error((e as Error).message);
@@ -108,6 +109,7 @@ export default function FilmProjects() {
               <span className="text-xs font-medium text-on-surface-variant">Khổ phim</span>
               <AspectPicker value={aspect} onChange={setAspect} />
             </div>
+            <GenrePicker value={genre} onChange={setGenre} />
             <Field label="Cốt truyện chung (có thể để sau)" hint="Vài câu là đủ. Biên kịch AI đọc phần này trước khi viết mỗi tập.">
               <textarea className={inputClass} rows={4} value={story} maxLength={3000} onChange={(e) => setStory(e.target.value)} />
             </Field>

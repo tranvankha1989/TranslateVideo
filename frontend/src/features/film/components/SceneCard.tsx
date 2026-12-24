@@ -1,16 +1,18 @@
-import { useRef, useState } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { filmApi } from "../api";
-import { BACKGROUNDS, BEATS, formatSeconds, formNameOf, MUSIC, newBeat, WEAPONS } from "../options";
-import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneState } from "../types";
+import { BEATS, formatSeconds, formNameOf, newBeat } from "../options";
+import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneMusic, SceneState } from "../types";
 import { ComicPanel } from "./ComicPanel";
-import { Btn, Check, Confirm, Field, Icon, inputClass, Progress, Select } from "./ui";
+import { MusicBox } from "./MusicBox";
+import { PlacePicker } from "./PlacePicker";
+import { Btn, Check, Confirm, Field, Icon, inputClass, Progress } from "./ui";
+import { WeaponTag } from "./WeaponPicker";
 
 interface SceneCardProps {
   number: number;
   count: number;
   project: FilmBase;
+  episodeId: string;
   scene: FilmScene;
   state?: SceneState;
   lastPanels: Record<string, PanelImage>;
@@ -23,7 +25,11 @@ interface SceneCardProps {
   onApprove: (approved: boolean) => void;
   onRewrite: (wish: string) => Promise<boolean>;
   onRender: () => void;
+  onMusicAll: (music: SceneMusic) => void;
+  onSongs: () => Promise<unknown>;
 }
+
+const WOUNDS = ["", "xây xát", "bị thương nặng", "nguy kịch"];
 
 const ADDABLE = Object.entries(BEATS) as [BeatType, { label: string; icon: string }][];
 
@@ -34,8 +40,6 @@ export function SceneCard(props: SceneCardProps) {
   const [settings, setSettings] = useState(!scene.beats.length);
   const [wish, setWish] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
 
   const locked = !!aiJob;
   const rewriting = aiJob?.scene_ids.includes(scene.id) ?? false;
@@ -44,6 +48,7 @@ export function SceneCard(props: SceneCardProps) {
   const approved = !!state?.approved;
   const video = state?.video_url;
   const armed = Object.entries(state?.weapons ?? {}).filter(([, w]) => w !== "none");
+  const wounded = Object.entries(state?.wounds ?? {});
   const awake = Object.entries(state?.awake ?? {});
   const nameOf = (id: string) => project.characters.find((c) => c.id === id)?.name ?? "?";
 
@@ -59,17 +64,6 @@ export function SceneCard(props: SceneCardProps) {
     const target = (talk && talk.who !== who ? talk.who : project.characters.find((c) => c.id !== who)?.id) ?? null;
     onChange({ beats: [...scene.beats, newBeat(type, who, target)] });
     setAdding(false);
-  };
-  const upload = async (f?: File) => {
-    if (!f) return;
-    setUploading(true);
-    try {
-      onChange({ background_image: (await filmApi.upload(project.id, "background", f)).file });
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setUploading(false);
-    }
   };
 
   return (
@@ -103,6 +97,11 @@ export function SceneCard(props: SceneCardProps) {
           {!video && (
             <Btn tone="primary" icon="movie" disabled={!approved || !!renderJob || locked} title={approved ? undefined : "Duyệt cảnh trước đã"} onClick={props.onRender}>
               {state?.has_old_video ? "Dựng lại" : "Dựng video"}
+            </Btn>
+          )}
+          {video && state?.old_look && (
+            <Btn icon="auto_awesome" disabled={!approved || !!renderJob || locked} title={approved ? "Video này dựng bằng bản cũ. Dựng lại để có dáng cầm vũ khí, vết thương và âm thanh mới" : "Duyệt cảnh trước đã"} onClick={props.onRender}>
+              Dựng lại bằng hình mới
             </Btn>
           )}
         </div>
@@ -158,25 +157,45 @@ export function SceneCard(props: SceneCardProps) {
           </div>
         )}
         {settings && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 rounded-xl border border-white/10 p-4">
-            <Field label="Nơi chốn">
-              <Select disabled={locked || !!scene.background_image} value={scene.background} options={BACKGROUNDS} onChange={(background) => onChange({ background })} />
-            </Field>
-            <Field label="Nhạc nền của cảnh" hint="Chỉ nghe thấy sau khi ghép cả tập.">
-              <Select disabled={locked} value={scene.music} options={MUSIC} onChange={(music) => onChange({ music })} />
-            </Field>
-            <Field label="Chữ hiện đầu cảnh">
-              <input className={inputClass} readOnly={locked} value={scene.caption} maxLength={60} placeholder="Ví dụ: Mười năm sau" onChange={(e) => onChange({ caption: e.target.value })} />
-            </Field>
-            <div className="flex flex-col">
-              <Check checked={scene.rain} onChange={(rain) => onChange({ rain })}>Trời mưa</Check>
-              <Check checked={scene.prop === "burning_temple"} onChange={(on) => onChange({ prop: on ? "burning_temple" : "none" })}>Có ngôi chùa cháy</Check>
+          <div className="flex flex-col gap-6 rounded-xl border border-white/10 p-4">
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-on-surface-variant">Nơi chốn</span>
+              <PlacePicker
+                projectId={project.id}
+                use="scene"
+                aspect={project.aspect}
+                disabled={locked}
+                value={scene.background}
+                image={scene.background_image}
+                frame={scene.background_frame}
+                onChange={({ place, image, frame }) => onChange({ ...(place && { background: place }), ...(image !== undefined && { background_image: image }), ...(frame !== undefined && { background_frame: frame }) })}
+              />
             </div>
-            <div className="sm:col-span-2 xl:col-span-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
-              <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
-              <Btn icon="add_photo_alternate" busy={uploading} disabled={locked} onClick={() => file.current?.click()}>{scene.background_image ? "Đổi ảnh nền" : "Dùng ảnh nền của bạn"}</Btn>
-              {scene.background_image && <Btn tone="ghost" disabled={locked} onClick={() => onChange({ background_image: null })}>Bỏ ảnh nền</Btn>}
-              <span className="ml-auto flex gap-1">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              <MusicBox
+                projectId={project.id}
+                episodeId={props.episodeId}
+                sceneId={scene.id}
+                songs={project.songs}
+                value={scene}
+                hasVideo={!!video}
+                disabled={locked}
+                onChange={onChange}
+                onAll={props.onMusicAll}
+                onSongs={props.onSongs}
+              />
+              <div className="flex flex-col gap-3">
+                <Field label="Chữ hiện đầu cảnh">
+                  <input className={inputClass} readOnly={locked} value={scene.caption} maxLength={60} placeholder="Ví dụ: Mười năm sau" onChange={(e) => onChange({ caption: e.target.value })} />
+                </Field>
+                <div className="flex flex-wrap gap-x-6">
+                  <Check checked={scene.rain} onChange={(rain) => onChange({ rain })}>Trời mưa</Check>
+                  <Check checked={scene.prop === "burning_temple"} onChange={(on) => onChange({ prop: on ? "burning_temple" : "none" })}>Có ngôi chùa cháy</Check>
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+              <span className="ml-auto flex flex-wrap gap-1">
                 <Btn tone="ghost" icon="arrow_upward" disabled={locked || number === 1} onClick={() => props.onMove(-1)}>Lên</Btn>
                 <Btn tone="ghost" icon="arrow_downward" disabled={locked || number === count} onClick={() => props.onMove(1)}>Xuống</Btn>
                 <Btn tone="danger" icon="delete" disabled={locked} onClick={() => setRemoving(true)}>Xoá cảnh</Btn>
@@ -186,7 +205,13 @@ export function SceneCard(props: SceneCardProps) {
         )}
         {!!armed.length && (
           <p className="text-xs text-on-surface-variant">
-            Vũ khí lúc vào cảnh: {armed.map(([id, w]) => `${nameOf(id)} cầm ${WEAPONS[w].toLowerCase()}`).join(", ")}
+            Vũ khí lúc vào cảnh:{" "}
+            {armed.map(([id, w], i) => <span key={id}>{i > 0 && ", "}{nameOf(id)} cầm <WeaponTag id={w} /></span>)}
+          </p>
+        )}
+        {!!wounded.length && (
+          <p className="text-xs text-on-surface-variant">
+            Mang vết thương lúc vào cảnh: {wounded.map(([id, n]) => `${nameOf(id)} ${WOUNDS[n] ?? ""}`).join(", ")}. Muốn ai khỏe lại thì thêm khung Hồi phục.
           </p>
         )}
         {!!awake.length && (

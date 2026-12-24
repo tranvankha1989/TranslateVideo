@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from app.schemas.film import MAX_FORMS, CharacterDraft, FilmCharacter, FilmForm, FilmLook, FilmProject
 
 from .casting import catalog, fill_missing
+from .engine import arms
 from .engine.elements import COLORS as ELEMENT_COLORS
 from .store import FilmError, change
 
@@ -61,8 +62,7 @@ def _choice(key: str, value: str) -> Optional[str]:
         return "child" if has("tre em", "tre con", "em be", "thieu nhi") else "adult" if has("nguoi lon", "truong thanh", "thanh nien", "nguoi gia") else None
     if has("gay kiem", "kiem gay"):
         return "broken"
-    return "sword" if has("kiem", "dao") else "guns" if has("sung") else "staff" if has("gay", "con", "truong") else \
-        "none" if has("tay khong") or v.strip() in NOTHING else None
+    return "none" if v.strip() in NOTHING else arms.find(value)
 
 
 def _forms(value: str) -> Optional[list[dict]]:
@@ -226,7 +226,7 @@ async def _ask(text: str, writer) -> list[dict]:
         f"<<<\n{text}\n>>>\n"
         'Trả về JSON: {"characters": [{"name", "role": "vai trò trong phim, vài chữ, như Nhân vật chính, Sư phụ, Trùm cuối", "gender": "male|female hoặc trống", '
         '"size": "adult|child hoặc trống", "personality": "tối đa 600 ký tự", "appearance": "ngoại hình, tóc, trang phục, phụ kiện, màu sắc, tối đa 600 ký tự", "address": "cách xưng hô với từng người, tối đa 600 ký tự", '
-        '"status": "tình trạng lúc đầu phim, tối đa 600 ký tự", "weapon": "none|sword|broken|staff|guns hoặc trống", '
+        '"status": "tình trạng lúc đầu phim, tối đa 600 ký tự", "weapon": "tên vũ khí đúng như trong hồ sơ, không có thì trống", '
         '"forms": [{"element": "lightning|fire|wind|water|earth|ice|poison|light|dark|custom", "name": "tên gọi của kỹ năng", "style": "kiểu hiệu ứng lightning|fire|wind|water|earth (tia chớp, bốc cháy, vòng xoáy, dòng chảy, mảnh bay) hoặc trống", "color": "#rrggbb hoặc trống", '
         '"move": "cách tung chiêu: beam luồng chưởng|bolt phóng tia|ball ném cầu|bind trói chân|sky giáng từ trời|rain mưa rơi|spikes gai đâm lên|tornado lốc cuốn|wave sóng tràn|slash chém bay", '
         '"describe": "diễn giải chiêu tung ra như thế nào, tối đa 300 ký tự"}]}]}\n'

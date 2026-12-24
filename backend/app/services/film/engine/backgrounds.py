@@ -17,6 +17,9 @@ BACKGROUNDS = {
     "bamboo": "Rừng trúc",
     "snow": "Đồng tuyết",
     "red": "Đêm trăng đỏ",
+    "abyss": "Ma vực",
+    "ruins": "Chiến trường tàn",
+    "storm": "Giông bão",
 }
 
 
@@ -312,6 +315,54 @@ def _bamboo(A):
     return T
 
 
+def _lava(layer):
+    c, a, o, p = layer
+    h, w = a.shape
+    n = noise(h, w, 120, 5, 77)
+    ridge = np.abs(n - 0.5)
+    Y = np.mgrid[0:h, 0:w][0].astype(np.float32)
+    deep = np.clip((Y - 215) / 30, 0, 1)  # chừa lối đi chỗ chân nhân vật
+    hot = np.clip(1 - ridge / 0.010, 0, 1) * deep
+    halo = np.clip(1 - ridge / 0.045, 0, 1) ** 2 * deep
+    f = c.astype(np.float32) + halo[..., None] * rgb(120, 26, 4)
+    f = f * (1 - hot[..., None]) + rgb(255, 176, 64) * hot[..., None]
+    return np.clip(f, 0, 255).astype(np.uint8), a, o, p
+
+
+def _wreck(layer):
+    c, a, o, p = layer
+    c, a = np.ascontiguousarray(c).copy(), a.copy()
+    r = np.random.default_rng(8)
+    steel, dark, wood = rgb(150, 150, 160).tolist(), rgb(58, 52, 60).tolist(), rgb(70, 48, 40).tolist()
+
+    def stroke(x0, y0, x1, y1, col, t):
+        for m, v in ((c, col), (a, 255)):
+            cv2.line(m, (int(x0), int(y0)), (int(x1), int(y1)), v, int(t), 16)
+
+    for i in range(74):
+        x, y, k = r.uniform(60, a.shape[1] - 60), r.choice([176, 290, 380]) + r.uniform(-8, 26), r.uniform(0.8, 1.25)
+        lean, kind = r.uniform(-0.45, 0.45), r.random()
+        k *= 0.72 if y < 220 else 1.1
+        up = lambda d: (x + lean * d * k, y - d * k)
+        if kind < 0.5:  # gươm cắm đất
+            stroke(x, y, *up(96), steel, 8 * k)
+            stroke(x + 2, y, *up(96), dark, 2)
+            g = up(96)
+            stroke(g[0] - 20 * k, g[1] - 4, g[0] + 20 * k, g[1] + 4, wood, 7 * k)
+            stroke(*g, *up(130), wood, 8 * k)
+        elif kind < 0.8:  # giáo gãy
+            stroke(x, y, *up(150), wood, 6 * k)
+        else:  # cờ rách
+            k *= 0.82  # cán cờ không vượt quá mép trên của lớp đất
+            stroke(x, y, *up(196), wood, 7 * k)
+            q0, q1 = up(192), up(112)
+            s = 1 if lean > 0 else -1
+            P = np.array([q0, (q0[0] + s * 88 * k, q0[1] + 14), (q0[0] + s * 60 * k, q0[1] + 34 * k), (q0[0] + s * 96 * k, q0[1] + 62 * k), (q0[0] + s * 44 * k, q0[1] + 66 * k), q1]).astype(np.int32)
+            cv2.fillPoly(c, [P], rgb(96, 34, 36).tolist(), 16)
+            cv2.fillPoly(a, [P], 255, 16)
+    return c, a, o, p
+
+
 NIGHT = {"mt1": ((0.30, 0.36, 0.50), 0.7), "sea": ((0.26, 0.33, 0.48), 0.8), "mt2": ((0.24, 0.29, 0.42), 0.7)}
 
 
@@ -377,6 +428,56 @@ def _paint(key):
             ((0.56, 0.36, 0.40), 0.55),
             (10, 0, 2),
         )
+    if key == "abyss":  # ma vực: trời đỏ sẫm, đất nứt lộ dung nham
+        s = sky(
+            [(0, (12, 4, 12)), (0.4, (44, 8, 20)), (0.64, (112, 22, 22)), (0.733, (226, 84, 34)), (1, (226, 84, 34))],
+            [(0.47, (24, 6, 16), (78, 18, 26)), (0.52, (44, 10, 20), (170, 46, 30))],
+            None,
+            90,
+        )
+        N = _retone(
+            A,
+            s,
+            {"mt1": ((0.36, 0.17, 0.20), 0.7), "mt2": ((0.20, 0.10, 0.14), 0.7), "sea": ((0.86, 0.26, 0.16), 0.6, (36, 4, 0))},
+            ((0.32, 0.22, 0.27), 0.8),
+            (6, 0, 0),
+        )
+        N["gnd"] = _lava(N["gnd"])
+        return N
+    if key == "ruins":  # chiến trường tàn: khói bụi, gươm gãy cắm đầy đất
+        s = sky(
+            [(0, (58, 52, 60)), (0.45, (104, 84, 78)), (0.66, (168, 124, 92)), (0.733, (214, 162, 108)), (1, (214, 162, 108))],
+            [(0.47, (62, 54, 60), (120, 96, 88)), (0.51, (92, 74, 72), (176, 134, 104))],
+            (1450, 900, 84, (255, 214, 150), (70, 34, 10)),
+            110,
+        )
+        N = _retone(
+            A,
+            s,
+            {
+                "mt1": ((0.72, 0.68, 0.62), 0.7, (24, 14, 4)),
+                "mt2": ((0.50, 0.46, 0.44), 0.75, (12, 6, 0)),
+                "sea": ((0.62, 0.52, 0.42), 0.8, (10, 4, 0)),
+            },
+            ((0.62, 0.54, 0.50), 0.7),
+            (8, 2, 0),
+        )
+        N["gnd"] = _wreck(N["gnd"])
+        return N
+    if key == "storm":  # giông bão: mây đen cuộn, chân trời hắt sáng lạnh
+        s = sky(
+            [(0, (16, 20, 34)), (0.45, (38, 46, 66)), (0.66, (74, 88, 108)), (0.733, (142, 158, 170)), (1, (142, 158, 170))],
+            [(0.43, (22, 26, 42), (62, 72, 96)), (0.47, (34, 40, 58), (96, 108, 130))],
+            None,
+            130,
+        )
+        return _retone(
+            A,
+            s,
+            {"mt1": ((0.42, 0.50, 0.62), 0.75), "mt2": ((0.28, 0.34, 0.45), 0.75), "sea": ((0.34, 0.44, 0.56), 0.8)},
+            ((0.46, 0.52, 0.60), 0.6),
+            (0, 4, 10),
+        )
     raise KeyError(key)
 
 
@@ -415,24 +516,42 @@ def _read(path: Path) -> dict:
         }
 
 
-def _from_image(image: Path) -> dict:
+def read_image(image: Path) -> np.ndarray:
     img = cv2.imdecode(np.fromfile(str(image), np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError("Không đọc được ảnh nền.")
-    w, h = 3000, 1700
-    k = max(w / img.shape[1], h / img.shape[0])
+    return img
+
+
+def cut_window(img: np.ndarray, w: int, h: int, frame: dict | None = None) -> np.ndarray:
+    """Phóng ảnh phủ kín khung w×h rồi lấy phần người dùng chọn (mặc định là chính giữa)."""
+    frame = frame or {}
+    k = max(w / img.shape[1], h / img.shape[0]) * frame.get("zoom", 1)
     img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
-    y, x = (img.shape[0] - h) // 2, (img.shape[1] - w) // 2
-    return {"image": (img[y : y + h, x : x + w], None, (w // 2, int(h * 0.84)), 0.45), "fg": None}
+    y, x = int((img.shape[0] - h) * frame.get("y", .5)), int((img.shape[1] - w) * frame.get("x", .5))
+    return img[y : y + h, x : x + w]
 
 
-def load_background(key: str, cache_dir: Path, image: Path | None = None) -> dict:
+def _from_image(image: Path, frame: dict | None = None) -> dict:
+    w, h = 3000, 1700
+    return {"image": (cut_window(read_image(image), w, h, frame), None, (w // 2, int(h * 0.84)), 0.45), "fg": None}
+
+
+def _cache_path(key: str, cache_dir: Path) -> Path:
+    return cache_dir / f"{CACHE_VERSION}_{key}.npz"
+
+
+def cached(key: str, cache_dir: Path) -> bool:
+    return _cache_path(key, cache_dir).exists()
+
+
+def load_background(key: str, cache_dir: Path, image: Path | None = None, frame: dict | None = None) -> dict:
     """Trả về các lớp nền; lần đầu vẽ mất vài chục giây, sau đó đọc từ đĩa."""
     if image is not None:
-        return _from_image(image)
+        return _from_image(image, frame)
     if key not in BACKGROUNDS:
         key = "sunset"
-    path = cache_dir / f"{CACHE_VERSION}_{key}.npz"
+    path = _cache_path(key, cache_dir)
     if path.exists():
         try:
             return _read(path)

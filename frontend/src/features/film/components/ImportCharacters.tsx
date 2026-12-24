@@ -104,7 +104,7 @@ function Review({ film, found, onClose, onDone }: {
       <div className="flex flex-col gap-3">
         {found.map((c) => {
           const on = picked.has(c.name);
-          const tags = [roleName(c.role), c.gender && (c.gender === "male" ? "Nam" : "Nữ"), c.size && (c.size === "child" ? "Trẻ em" : "Người lớn"), c.weapon && WEAPONS[c.weapon]].filter(Boolean);
+          const tags = [roleName(c.role), c.gender && (c.gender === "male" ? "Nam" : "Nữ"), c.size && (c.size === "child" ? "Trẻ em" : "Người lớn"), c.weapon && (WEAPONS[c.weapon] ?? c.weapon)].filter(Boolean);
           return (
             <label key={c.name} className={cn("flex gap-3 rounded-xl border p-4 cursor-pointer", on ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5")}>
               <input

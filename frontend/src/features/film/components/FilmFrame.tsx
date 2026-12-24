@@ -2,8 +2,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import type { Aspect, Corner, FilmBase, FilmLogo, FilmOverview } from "../types";
-import { Btn, Check, Confirm, Icon } from "./ui";
+import { GENRES } from "../options";
+import type { Aspect, Corner, FilmBase, FilmLogo, FilmOverview, Genre } from "../types";
+import { Btn, Check, Confirm, Field, Icon, Select } from "./ui";
 
 const CORNERS: Record<Corner, { label: string; place: string }> = {
   tl: { label: "Trên trái", place: "left-[3%] top-[3cqw]" },
@@ -38,12 +39,22 @@ export function AspectPicker({ value, onChange }: { value: Aspect; onChange: (v:
   );
 }
 
-/** Khổ phim và logo bản quyền, dùng chung cho mọi tập. */
-export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch: Partial<Pick<FilmBase, "aspect" | "logo">>) => Promise<void> }) {
+/** Thể loại phim: màu, nhịp máy quay, có máu hay không, cách AI viết. */
+export function GenrePicker({ value, onChange }: { value: Genre; onChange: (v: Genre) => void }) {
+  return (
+    <Field label="Thể loại" hint={GENRES[value].hint}>
+      <Select value={value} options={(Object.keys(GENRES) as Genre[]).map((k) => ({ value: k, label: GENRES[k].label }))} onChange={onChange} />
+    </Field>
+  );
+}
+
+/** Thể loại, khổ phim và logo bản quyền, dùng chung cho mọi tập. */
+export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch: Partial<Pick<FilmBase, "aspect" | "genre" | "logo">>) => Promise<void> }) {
   const [logo, setLogo] = useState<FilmLogo | null>(film.logo);
   const [clear, setClear] = useState(true);
   const [busy, setBusy] = useState("");
   const [turning, setTurning] = useState<Aspect | null>(null);
+  const [moving, setMoving] = useState<Genre | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const tall = film.aspect === "portrait";
   const changed = JSON.stringify(logo) !== JSON.stringify(film.logo);
@@ -78,7 +89,8 @@ export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch
     <section className="glass-card rounded-2xl border border-white/5 p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-on-surface">Khổ phim</h2>
+          <h2 className="text-lg font-semibold text-on-surface">Thể loại và khổ phim</h2>
+          <GenrePicker value={film.genre} onChange={(genre) => (film.episodes.some((e) => e.rendered) ? setMoving(genre) : void onSave({ genre }))} />
           <AspectPicker value={film.aspect} onChange={turn} />
         </div>
 
@@ -124,6 +136,15 @@ export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch
         </div>
       </div>
 
+      {moving && (
+        <Confirm
+          title={`Đổi sang ${GENRES[moving].label.toLowerCase()}?`}
+          text="Màu phim và nhịp máy quay đổi theo thể loại nên các cảnh đã dựng phải dựng lại. Kịch bản, giọng đọc và dấu duyệt giữ nguyên."
+          action="Đổi thể loại"
+          onYes={() => void onSave({ genre: moving })}
+          onClose={() => setMoving(null)}
+        />
+      )}
       {turning && (
         <Confirm
           title={turning === "portrait" ? "Đổi sang phim dọc?" : "Đổi sang phim ngang?"}

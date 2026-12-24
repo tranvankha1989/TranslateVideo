@@ -10,13 +10,16 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import OUTPUTS_DIR, logger
-from app.schemas.film import FilmEpisode, FilmProject, FilmScene
+from app.schemas.film import FilmEpisode, FilmProject, FilmScene, SceneMusic
 
-from .engine.director import AWAKE, next_weapons
+from . import timing
+from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, rested, settle
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
-ENGINE_VERSION = "1"  # tăng khi đổi cách vẽ để các cảnh được dựng lại
+ENGINE_VERSION = "2"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
+OLD_VERSION = "1"
+MUSIC_VERSION = "nhạc 2"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 
 
@@ -104,10 +107,17 @@ def scene_of(episode: FilmEpisode, scene_id: str) -> FilmScene:
 
 # ── Trạng thái suy ra từ nội dung ───────────────────────────────────────────
 def scene_content(scene: FilmScene) -> dict:
-    data = scene.model_dump(exclude={"approved_hash"})
+    data = scene.model_dump(exclude={"approved_hash", "music_file", "music_volume", "music_follow"})
     for b in data["beats"]:
-        if b["form"] is None:  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
-            b.pop("form")
+        for k in ("how", "form", "place", "sign", "image", "image_frame"):  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
+            if b[k] is None:
+                b.pop(k)
+    if data["background_frame"] is None:
+        data.pop("background_frame")
+    for b in data["beats"]:
+        for k in ("shield", "area"):
+            if not b[k]:
+                b.pop(k)
     return data
 
 
@@ -119,12 +129,21 @@ def approval_hash(scene: FilmScene) -> str:
     return digest(data)
 
 
+def keep_approval(old: FilmScene, new: FilmScene) -> None:
+    """Giữ dấu duyệt cũ; nếu chỉ đổi nhạc nền thì cảnh vẫn được coi là đã duyệt."""
+    new.approved_hash = old.approved_hash
+    if old.music != new.music and old.approved_hash == approval_hash(old) == approval_hash(new.model_copy(update={"music": old.music})):
+        new.approved_hash = approval_hash(new)
+
+
 def start_weapons(project: FilmProject, episode_id: str) -> dict[str, dict[str, str]]:
     """Vũ khí mỗi người đang cầm khi bắt đầu từng cảnh của tập (nối từ tập 1 tới đây)."""
-    now = {c.id: c.weapon for c in project.characters}
+    now = {c.id: c.weapon for c in project.characters} | {c.id + FOE: 1 for c in project.characters if is_foe(c.role)}
     out: dict[str, dict[str, str]] = {}
     for e in project.episodes:
+        now = rested(now)
         for s in e.scenes:
+            now = settle(now, s.model_dump())
             if e.id == episode_id:
                 out[s.id] = dict(now)
             now = next_weapons(now, s.model_dump())
@@ -133,12 +152,18 @@ def start_weapons(project: FilmProject, episode_id: str) -> dict[str, dict[str, 
     return out
 
 
-def cast_ids(scene: FilmScene) -> list[str]:
-    return sorted({w for b in scene.beats for w in (b.who, b.target) if w})
+def is_foe(role: str) -> bool:
+    """Vai trò viết tự do có phải phe phản diện không."""
+    return bool(re.search(r"villain|phản diện|phản phái|trùm|kẻ (?:thù|ác|địch|xấu)|ma (?:đầu|tôn|tướng|vương)|tà phái|boss", role.lower()))
 
 
-def _cast(project: FilmProject, scene: FilmScene, voices: bool) -> list:
-    ids = set(cast_ids(scene))
+def cast_ids(scene: FilmScene, weapons: Optional[dict] = None) -> list[str]:
+    """Người có mặt trong cảnh; đưa thêm sổ vũ khí thì tính cả người bị thương nằm lại từ cảnh trước."""
+    ids = {w for b in scene.beats for w in (b.who, b.target, b.shield) if w}
+    return sorted(ids | {k[:-1] for k in weapons or {} if k.endswith(POSE)})
+
+
+def _cast(project: FilmProject, ids: list[str], voices: bool) -> list:
     keep = {"id", "look"} | ({"voice"} if voices else set())
     out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
     for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
@@ -151,8 +176,8 @@ def _cast(project: FilmProject, scene: FilmScene, voices: bool) -> list:
     return out
 
 
-def _carried(weapons: dict, ids: list[str]) -> dict:
-    return {k: weapons.get(k) for k in ids} | {k + AWAKE: weapons[k + AWAKE] for k in ids if k + AWAKE in weapons}
+def _carried(weapons: dict, ids: list[str], marks=MARKS) -> dict:
+    return {k: weapons.get(k) for k in ids} | {k + m: weapons[k + m] for k in ids for m in marks if k + m in weapons}
 
 
 def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
@@ -161,22 +186,29 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
         data.pop(k)
     for b in data["beats"]:  # lời thoại nằm trong bong bóng, đổi chữ không phải vẽ lại
         b.update(text=bool(b["text"].strip()), take=0)
-    ids = cast_ids(scene)
-    return digest(ENGINE_VERSION, data, _cast(project, scene, False), _carried(weapons, ids), *shape(project))
+    ids = cast_ids(scene, weapons)
+    return digest(ENGINE_VERSION, data, _cast(project, ids, False), _carried(weapons, ids), *shape(project))
 
 
 def shape(project: FilmProject) -> list:
     """Khổ dọc thì cảnh phải dựng khác; khổ ngang bỏ trống để cảnh dựng từ bản cũ vẫn dùng được."""
-    return ["portrait"] if project.aspect == "portrait" else []
+    return ["portrait"] * (project.aspect == "portrait") + [project.genre] * (project.genre != "wuxia")
 
 
-def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> str:
+def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
     data = scene_content(scene)
     for k in ("title", "context", "music"):
         data.pop(k)
-    ids = cast_ids(scene)
+    old = version == OLD_VERSION  # bản trước chưa nhớ vết thương và phe
+    ids = cast_ids(scene, None if old else weapons)
     narrator = project.narrator.model_dump() if any(b.type == "narrate" for b in scene.beats) else None
-    return digest(ENGINE_VERSION, data, _cast(project, scene, True), _carried(weapons, ids), narrator, episode.subtitles, *shape(project))
+    return digest(version, data, _cast(project, ids, True), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, episode.subtitles, *shape(project))
+
+
+def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
+    """Thư mục video của cảnh. Chưa dựng bằng cách vẽ mới mà còn bản dựng từ cách vẽ trước thì dùng tạm bản đó."""
+    new, old = (scene_dir(project.id, scene.id) / f"phim-{video_hash(project, episode, scene, weapons, v)}" for v in (ENGINE_VERSION, OLD_VERSION))
+    return old if not (new / "scene.mp4").is_file() and (old / "scene.mp4").is_file() else new
 
 
 def scene_dir(project_id: str, scene_id: str) -> Path:
@@ -191,8 +223,8 @@ def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
     weapons = start_weapons(project, episode.id)
     out = []
     for s in episode.scenes:
-        base, ph, vh = scene_dir(project.id, s.id), panels_hash(project, s, weapons[s.id]), video_hash(project, episode, s, weapons[s.id])
-        panels, video, info = base / f"tranh-{ph}", base / f"phim-{vh}" / "scene.mp4", {}
+        base, folder = scene_dir(project.id, s.id), video_dir(project, episode, s, weapons[s.id])
+        panels, video, info = base / f"tranh-{panels_hash(project, s, weapons[s.id])}", folder / "scene.mp4", {}
         if (panels / "panels.json").is_file():
             heads = json.loads((panels / "panels.json").read_text(encoding="utf-8"))
             info = {b: {"url": url(panels / f"{b}.jpg"), "heads": h} for b, h in heads.items()}
@@ -200,20 +232,26 @@ def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
         if video.is_file():
             seconds = json.loads((video.parent / "info.json").read_text(encoding="utf-8"))["frames"] / 30
         out.append({
-            "id": s.id, "approved": bool(s.approved_hash) and s.approved_hash == approval_hash(s),
+            "id": s.id, "guess": round(timing.scene_seconds(project, s), 1), "approved": bool(s.approved_hash) and s.approved_hash == approval_hash(s),
             "panels_ready": bool(info) or not s.beats, "panels": info,
             "video_url": url(video) if video.is_file() else None, "seconds": round(seconds, 1),
+            "old_look": video.is_file() and folder.name != f"phim-{video_hash(project, episode, s, weapons[s.id])}",
             "has_old_video": not video.is_file() and any(base.glob("phim-*/scene.mp4")),
             "weapons": {k: v for k, v in weapons[s.id].items() if k in cast_ids(s)},
+            "wounds": {k: weapons[s.id][k + WOUND] for k in cast_ids(s) if weapons[s.id].get(k + WOUND)},
             "awake": {k: weapons[s.id][k + AWAKE] for k in cast_ids(s) if k + AWAKE in weapons[s.id]},
         })
     return out
 
 
+def music_of(scene: SceneMusic) -> dict:
+    return {k: getattr(scene, k) for k in SceneMusic.model_fields}
+
+
 def episode_hash(project: FilmProject, episode: FilmEpisode) -> str:
     weapons = start_weapons(project, episode.id)
     number = project.episodes.index(episode) + 1
-    return digest([[video_hash(project, episode, s, weapons[s.id]), s.music] for s in episode.scenes],
+    return digest(MUSIC_VERSION, [[video_dir(project, episode, s, weapons[s.id]).name, music_of(s)] for s in episode.scenes],
                   [project.name, episode.title, number] if episode.title_card else None,
                   *([project.logo.model_dump()] if project.logo else []))
 

@@ -13,7 +13,7 @@ import numpy as np
 
 
 def _load_scene(job, stills=False):
-    from .backgrounds import load_background
+    from .backgrounds import cached, load_background
     from .director import Director, card
     from .mixer import SR, read_mono
 
@@ -21,7 +21,10 @@ def _load_scene(job, stills=False):
         return card(job["card"]["title"], job["card"].get("subtitle", "")), {}, {}
     scene, files = job["scene"], Path(job["files_dir"])
     image = files / scene["background_image"] if scene.get("background_image") else None
-    art = load_background(scene.get("background") or "sunset", Path(job["cache_dir"]), image if image and image.is_file() else None)
+    art = load_background(scene.get("background") or "sunset", Path(job["cache_dir"]), image if image and image.is_file() else None, scene.get("background_frame"))
+    for b in scene.get("beats") or []:  # nền của các hình minh hoạ: vẽ sẵn vào đĩa một lần cho các tiến trình cùng dùng
+        if b.get("place") and not b.get("image") and not cached(b["place"], Path(job["cache_dir"])):
+            load_background(b["place"], Path(job["cache_dir"]))
     voices, files_by_beat = {}, {}
     for b in scene.get("beats") or []:
         if b.get("type") not in ("say", "narrate"):
@@ -35,7 +38,7 @@ def _load_scene(job, stills=False):
         hop = SR // 30
         rms = np.sqrt([(x[i:i + hop] ** 2).mean() for i in range(0, max(1, len(x)), hop)])
         voices[b["id"]] = (len(x) / SR, None if b["type"] == "narrate" else np.clip(rms / (np.percentile(rms, 92) + 1e-6), 0, 1))
-    d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True))
+    d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True), job["cache_dir"], job.get("genre"))
     return d.build(), files_by_beat, d.marks
 
 
@@ -85,7 +88,7 @@ def render_part(job, k):
 
 
 def render_audio(job):
-    from .mixer import preview_mix, scene_audio
+    from .mixer import cue_sheet, preview_mix, scene_audio
 
     S, voices, _ = _load_scene(job)
     out = Path(job["out_dir"])
@@ -93,6 +96,15 @@ def render_audio(job):
     scene_audio(S, voices, out / "scene.wav", out / "duck.npy")
     preview_mix(out / "scene.wav", out / "preview.wav")
     (out / "info.json").write_text(json.dumps({"frames": S.N}), encoding="utf-8")
+    (out / "cues.json").write_text(json.dumps(cue_sheet(S)), encoding="utf-8")
+
+
+def find_cues(job):
+    """Mốc nhạc cho cảnh dựng từ bản cũ, tính lại từ kịch bản nên không phải dựng lại hình."""
+    from .mixer import cue_sheet
+
+    S, _, _ = _load_scene(job)
+    Path(job["out"]).write_text(json.dumps(cue_sheet(S)), encoding="utf-8")
 
 
 def render_character(job):
@@ -157,7 +169,7 @@ def main():
     if kind == "part":
         render_part(job, int(sys.argv[2]))
     else:
-        {"stills": render_stills, "audio": render_audio, "character": render_character, "skill": render_skill, "join": join_audio}[kind](job)
+        {"stills": render_stills, "audio": render_audio, "character": render_character, "skill": render_skill, "cues": find_cues, "join": join_audio}[kind](job)
 
 
 if __name__ == "__main__":

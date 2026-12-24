@@ -93,7 +93,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
             </span>
           )}
         </div>
-        {open && !locked && <BeatForm beat={beat} characters={project.characters} onChange={onChange} />}
+        {open && !locked && <BeatForm beat={beat} project={project} onChange={onChange} />}
       </div>
     </article>
   );

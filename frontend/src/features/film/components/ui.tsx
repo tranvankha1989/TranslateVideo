@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 export const inputClass =
@@ -97,17 +98,25 @@ export function Modal({ title, onClose, children, footer, wide }: {
   title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean;
 }) {
   const pressed = useRef(false);
+  const me = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
   });
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close.current();
+    const key = (e: KeyboardEvent) => {
+      // Nhiều hộp chồng nhau thì phím Esc chỉ đóng hộp trên cùng
+      const all = document.querySelectorAll("[data-film-modal]");
+      if (e.key === "Escape" && all[all.length - 1] === me.current) close.current();
+    };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  return (
+  // Gắn thẳng vào trang: thẻ kính mờ làm lệch vị trí của hộp nằm bên trong nó
+  return createPortal(
     <div
+      ref={me}
+      data-film-modal
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
       onMouseDown={(e) => (pressed.current = e.target === e.currentTarget)}
       onClick={(e) => pressed.current && e.target === e.currentTarget && onClose()}
@@ -125,7 +134,8 @@ export function Modal({ title, onClose, children, footer, wide }: {
         <div className="p-6 overflow-y-auto">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-2 px-6 py-4 border-t border-white/10">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

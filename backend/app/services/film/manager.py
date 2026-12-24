@@ -13,16 +13,29 @@ from typing import Optional
 from uuid import uuid4
 
 from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
-from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject
+from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
 from . import store
+from .engine import arms
 from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
-from .voices import FFMPEG, read_line
+from .voices import FFMPEG, line_path, read_line
 from .writer import Writer
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 KEEP_JOBS = 40
+
+
+def give_magic(project: FilmProject) -> None:
+    """Hồ sơ tả là cầm gậy phép mà kho cũ chỉ có gậy thường thì đổi sang đúng pháp khí."""
+    for c in project.characters:
+        kind = arms.find(c.appearance)
+        if kind not in arms.MAGIC or c.weapon != "staff":
+            continue
+        c.weapon = kind
+        for b in (b for e in project.episodes for s in e.scenes for b in s.beats):
+            if b.type == "get_weapon" and b.who == c.id and b.weapon == "staff":
+                b.weapon = kind
 
 
 class Cancelled(Exception):
@@ -134,6 +147,18 @@ class FilmManager:
                 draft = project.model_copy(deep=True)
                 draft.episodes[project.episodes.index(episode)] = new
                 await writer.improve(draft, new, .65, writer.polish if polish else None)
+            elif req.action == "illustrate":
+                job.report("Đang chọn hình cho lời kể và cách xuất hiện", .3)
+                new = episode.model_copy(deep=True)
+                await writer.illustrate(project, new)
+            elif req.action == "extend":
+                new = episode.model_copy(deep=True)
+                new.minutes = req.minutes
+                draft = project.model_copy(deep=True)
+                draft.episodes[project.episodes.index(episode)] = new
+                await writer.lengthen(draft, new, req.minutes)
+                if new.scenes == episode.scenes:
+                    raise FilmError("AI chưa viết thêm được gì. Bấm lại lần nữa, hoặc viết thêm ý vào ô ý tưởng.")
             elif req.action == "review":
                 job.report("Người kiểm duyệt đang đọc", .3)
                 new = await writer.review(project, episode)
@@ -145,7 +170,11 @@ class FilmManager:
 
             def put(p: FilmProject):
                 e = store.episode_of(p, episode_id)
-                if req.action in ("write", "fix", "polish"):
+                if req.action in ("illustrate", "extend"):
+                    e.scenes, e.minutes = new.scenes, new.minutes
+                    if req.action == "illustrate":
+                        give_magic(p)
+                elif req.action in ("write", "fix", "polish"):
                     e.title, e.idea, e.summary, e.scenes, e.review = new.title, new.idea, new.summary, new.scenes, new.review
                     e.minutes = new.minutes
                 elif req.action == "review":
@@ -210,10 +239,10 @@ class FilmManager:
             raise RuntimeError(tail[-1] if tail else "tiến trình vẽ dừng đột ngột")
 
     def _spec(self, project: FilmProject, episode, scene, weapons: dict, **more) -> dict:
-        cast = set(store.cast_ids(scene))
+        cast = set(store.cast_ids(scene, weapons))
         return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
-                "ffmpeg": FFMPEG, "subtitles": episode.subtitles, "tall": project.aspect == "portrait", **more}
+                "ffmpeg": FFMPEG, "subtitles": episode.subtitles, "tall": project.aspect == "portrait", "genre": project.genre, **more}
 
     @staticmethod
     def _fresh(folder: Path) -> Path:
@@ -408,19 +437,21 @@ class FilmManager:
         async def work(job: Job):
             weapons = store.start_weapons(project, episode_id)
             number, final = project.episodes.index(episode) + 1, store.episode_hash(project, episode)
-            folders = [(scene_dir(project_id, s.id) / f"phim-{store.video_hash(project, episode, s, weapons[s.id])}", s.music)
-                       for s in episode.scenes]
+            scenes = [(s, store.video_dir(project, episode, s, weapons[s.id])) for s in episode.scenes]
+            folders = [(folder, s) for s, folder in scenes]
             if episode.title_card:
-                title = {"title": project.name, "subtitle": f"Tập {number}" + (f": {episode.title}" if episode.title else "")}
+                title = {"title": project.name, "subtitle": f"Tập {number}" + (f": {name}" if (name := re.sub(r"^\s*tập\s*\d+\s*[:.–-]*\s*", "", episode.title, flags=re.I)) else "")}
                 folder = scene_dir(project_id, f"the_{episode_id}") / f"phim-{digest(store.ENGINE_VERSION, title, *store.shape(project))}"
                 if not (folder / "scene.mp4").is_file():
                     await self._film(job, {"card": title, "ffmpeg": FFMPEG, "tall": project.aspect == "portrait"}, folder, "Thẻ tên tập", lambda a: .5 * a)
-                folders.insert(0, (folder, episode.scenes[0].music))
+                folders.insert(0, (folder, episode.scenes[0]))
+            for k, (s, folder) in enumerate(scenes):
+                job.report("Tìm cao trào để đặt nhạc", .5 + .05 * k / len(scenes))
+                await asyncio.to_thread(self._find_cues, job, project, episode, s, weapons[s.id], folder)
             job.report("Ghép nhạc nền", .55)
             work_dir = self._fresh(project_dir(project_id) / f"ghep-{episode_id}")
             try:
-                items = [{"wav": str(f / "scene.wav"), "duck": str(f / "duck.npy"), "music": m,
-                          "frames": json.loads((f / "info.json").read_text(encoding="utf-8"))["frames"]} for f, m in folders]
+                items = [self._audio_part(project_id, f, s) for f, s in folders]
                 await asyncio.to_thread(self._worker, job, {"kind": "join", "scenes": items, "out": str(work_dir / "mix.wav")}, work_dir)
                 job.report("Nối các cảnh", .85)
                 name = f"tap{number}_{final[:8]}.mp4"
@@ -445,6 +476,60 @@ class FilmManager:
             await asyncio.to_thread(export_file_to_custom_directory, project_dir(project_id) / name, "films", f"{label}.mp4")
 
         return self._start(Job("join", project_id, episode_id), "render", work)
+
+    def _find_cues(self, job, project, episode, scene, weapons, folder: Path):
+        """Cảnh dựng từ bản cũ chưa có mốc nhạc: tính bù. Không tính được thì nhạc chạy đều như trước."""
+        if (folder / "cues.json").is_file() or not scene.music_follow:
+            return
+        people, voices = {c.id: c.voice for c in project.characters}, {}
+        for b in scene.beats:
+            voice = project.narrator if b.type == "narrate" else people.get(b.who) if b.type == "say" else None
+            if voice and b.text.strip():
+                voices[b.id] = str(line_path(project.id, b.text, voice, b.emotion, b.take))
+        if not all(Path(v).is_file() for v in voices.values()):
+            return
+        tmp = self._fresh(folder.with_name(f"moc-{uuid4().hex[:8]}"))
+        try:
+            self._worker(job, self._spec(project, episode, scene, weapons, kind="cues", voices=voices, out=str(tmp / "cues.json")), tmp)
+            os.replace(tmp / "cues.json", folder / "cues.json")
+        except (RuntimeError, OSError) as exc:
+            logger.warning(f"🎬 [Phim] Không tính được mốc nhạc của cảnh {scene.id}: {exc}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @staticmethod
+    def _audio_part(project_id: str, folder: Path, music: SceneMusic) -> dict:
+        frames = json.loads((folder / "info.json").read_text(encoding="utf-8"))["frames"]
+        cues = json.loads((folder / "cues.json").read_text(encoding="utf-8")) if (folder / "cues.json").is_file() else None
+        if cues and cues["frames"] != frames:
+            cues = None
+        part = {"wav": str(folder / "scene.wav"), "duck": str(folder / "duck.npy"), "frames": frames, "cues": cues, **store.music_of(music)}
+        if music.music_file:
+            part["music_file"] = str(store.files_dir(project_id) / music.music_file)
+        return part
+
+    def scene_with_music(self, project_id: str, episode_id: str, scene_id: str, music: SceneMusic) -> str:
+        """Bản xem thử của một cảnh đã dựng, có nhạc nền như khi ghép cả tập (gọi trong luồng phụ)."""
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        scene, weapons = store.scene_of(episode, scene_id), store.start_weapons(project, episode_id)[scene_id]
+        folder = store.video_dir(project, episode, scene, weapons)
+        if not (folder / "scene.mp4").is_file():
+            raise FilmError("Cảnh này chưa dựng video. Dựng xong mới nghe cùng nhạc được.")
+        out = folder / f"nhac-{digest(store.MUSIC_VERSION, store.music_of(music))}.mp4"
+        if not out.is_file():
+            self._find_cues(None, project, episode, scene.model_copy(update={"music_follow": music.music_follow}), weapons, folder)
+            tmp = self._fresh(folder.with_name(f"nghe-{uuid4().hex[:8]}"))
+            try:
+                item = self._audio_part(project_id, folder, music)
+                self._worker(None, {"kind": "join", "scenes": [item], "out": str(tmp / "mix.wav")}, tmp)
+                self._mux_episode(tmp, [folder], [item["frames"]])
+                os.replace(tmp / "tap.mp4", out)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            for old in sorted(folder.glob("nhac-*.mp4"), key=lambda f: f.stat().st_mtime)[:-3]:
+                old.unlink(missing_ok=True)
+        return store.url(out)
 
     def _mux_episode(self, d: Path, folders: list[Path], frames: list[int]):
         # Ghi rõ độ dài từng cảnh: phần tiếng xem thử trong scene.mp4 có thể dài hơn hình vài mili giây

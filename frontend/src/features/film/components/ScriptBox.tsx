@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { EPISODE_LENGTHS } from "../options";
+import { EPISODE_LENGTHS, formatSeconds } from "../options";
 import type { EpisodeView, FilmJob } from "../types";
 import { Btn, Confirm, Field, inputClass, Progress, Select } from "./ui";
 
@@ -12,19 +12,28 @@ interface ScriptBoxProps {
   onReview: () => void;
   onFix: () => void;
   onPolish: () => void;
+  onIllustrate: () => void;
+  onExtend: (minutes: number) => void;
   onCancel: () => void;
   onAddScene: () => void;
 }
 
+const empty = (view: EpisodeView) => !view.episode.scenes.length;
+
 /** Bước 1: viết kịch bản và nghe người kiểm duyệt AI góp ý. */
-export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPolish, onCancel, onAddScene }: ScriptBoxProps) {
+export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene }: ScriptBoxProps) {
   const { episode, project } = view;
   const [idea, setIdea] = useState(episode.idea);
   const [minutes, setMinutes] = useState(String(episode.minutes));
   const [rewriting, setRewriting] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Thời lượng thật: cảnh dựng rồi lấy đúng số giây, cảnh chưa dựng thì ước tính theo kịch bản
+  const long = view.states.reduce((n, s) => n + (s.video_url ? s.seconds : s.guess), 0);
+  const goal = Number(minutes) * 60;
+  const short = !empty(view) && long < goal * 0.88;
   const hasSource = !!episode.source.trim();
-  const empty = !episode.scenes.length;
+  const none = empty(view);
+  const lengths = EPISODE_LENGTHS.some((o) => o.value === minutes) ? EPISODE_LENGTHS : [...EPISODE_LENGTHS, { value: minutes, label: `Khoảng ${minutes.replace(".", ",")} phút` }];
   const review = episode.review;
   const general = review?.notes.filter((n) => !n.scene_id) ?? [];
 
@@ -43,9 +52,9 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
 
   return (
     <section className="glass-card rounded-2xl border border-white/5 p-6 flex flex-col gap-4">
-      {empty || rewriting ? (
+      {none || rewriting ? (
         <>
-          <h2 className="text-lg font-semibold text-on-surface">{!empty ? "Viết lại cả tập" : hasSource ? "Viết phân cảnh từ kịch bản gốc" : "Tập này kể chuyện gì?"}</h2>
+          <h2 className="text-lg font-semibold text-on-surface">{!none ? "Viết lại cả tập" : hasSource ? "Viết phân cảnh từ kịch bản gốc" : "Tập này kể chuyện gì?"}</h2>
           {hasSource && (
             <details className="rounded-lg border border-white/10 p-4">
               <summary className="text-sm text-on-surface cursor-pointer">Kịch bản gốc ({episode.source.length.toLocaleString("vi-VN")} ký tự), bấm để xem và sửa</summary>
@@ -71,9 +80,9 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
             />
           </Field>
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Độ dài"><Select value={minutes} options={EPISODE_LENGTHS} onChange={setMinutes} /></Field>
-            <Btn tone="primary" icon="auto_awesome" disabled={!project.characters.length} onClick={() => (empty ? onWrite(idea, Number(minutes)) : setConfirming(true))}>Viết kịch bản</Btn>
-            {empty ? <Btn icon="edit" disabled={!project.characters.length} onClick={onAddScene}>Tự viết tay</Btn> : <Btn onClick={() => setRewriting(false)}>Thôi</Btn>}
+            <Field label="Độ dài"><Select value={minutes} options={lengths} onChange={setMinutes} /></Field>
+            <Btn tone="primary" icon="auto_awesome" disabled={!project.characters.length} onClick={() => (none ? onWrite(idea, Number(minutes)) : setConfirming(true))}>Viết kịch bản</Btn>
+            {none ? <Btn icon="edit" disabled={!project.characters.length} onClick={onAddScene}>Tự viết tay</Btn> : <Btn onClick={() => setRewriting(false)}>Thôi</Btn>}
           </div>
           {!project.characters.length && <p className="text-sm text-amber-200">Phim chưa có nhân vật. Quay lại trang phim để thêm nhân vật trước nhé.</p>}
         </>
@@ -89,11 +98,23 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
             <div className="flex flex-wrap gap-2 ml-auto">
               {!!review?.notes.length && <Btn tone="primary" icon="auto_fix_high" disabled={!!job} onClick={onFix}>Sửa theo góp ý</Btn>}
               <Btn icon="record_voice_over" disabled={!!job} onClick={onPolish}>Trau chuốt lời thoại</Btn>
+              <Btn icon="movie_edit" disabled={!!job} onClick={onIllustrate}>Dàn dựng hình ảnh</Btn>
               <Btn icon="rate_review" disabled={!!job} onClick={onReview}>{review ? "Kiểm duyệt lại" : "Nhờ AI kiểm duyệt"}</Btn>
               <Btn tone="ghost" icon="restart_alt" disabled={!!job} onClick={() => setRewriting(true)}>Viết lại cả tập</Btn>
             </div>
           </div>
-          <p className="text-xs text-on-surface-variant max-w-prose">Trau chuốt lời thoại: AI viết lại câu nói cho đúng tính cách, bớt sáo, giữ nguyên diễn biến. Cảnh nào đổi lời thì duyệt lại cảnh đó.</p>
+          <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3", short ? "border-amber-400/30 bg-amber-400/10" : "border-white/10 bg-white/5")}>
+            <p className={cn("text-sm flex-1 min-w-56", short ? "text-amber-100" : "text-on-surface")}>
+              Phim dài khoảng {formatSeconds(long)}, bạn chọn {formatSeconds(goal)}.{short && " Kịch bản đang ngắn hơn, bấm Viết thêm để AI thêm cảnh và diễn biến, phần đã có giữ nguyên."}
+            </p>
+            <Select label="Độ dài mong muốn" className="w-auto" value={minutes} options={lengths} onChange={setMinutes} />
+            {short && <Btn tone="primary" icon="playlist_add" disabled={!!job} onClick={() => onExtend(Number(minutes))}>Viết thêm cho đủ</Btn>}
+          </div>
+          <ul className="flex flex-col gap-1 text-xs text-on-surface-variant max-w-prose">
+            <li><b className="font-medium text-on-surface">Trau chuốt lời thoại:</b> AI viết lại câu nói cho đúng tính cách, bớt sáo, giữ nguyên diễn biến.</li>
+            <li><b className="font-medium text-on-surface">Dàn dựng hình ảnh:</b> AI chọn hình cho lời kể, cách từng người xuất hiện, ai đỡ đòn, chiêu trúng mấy người. Lời thoại giữ nguyên.</li>
+            <li>Cảnh nào bị đổi thì duyệt lại cảnh đó.</li>
+          </ul>
           {review ? (
             <>
               <p className="text-sm text-on-surface leading-relaxed max-w-prose">{review.verdict}</p>
