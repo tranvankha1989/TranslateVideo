@@ -10,7 +10,7 @@ export function CarefulToggle({ disabled }: { disabled?: boolean }) {
       <div>
         <p className="text-sm font-semibold text-on-surface">Viết kỹ</p>
         <p className="text-[11px] text-on-surface-variant mt-0.5">
-          AI viết 2 bản lời, giám khảo AI chấm và sửa bản tốt hơn. Chờ lâu hơn và tốn nhiều lượt Gemini hơn.
+          AI viết 2 bản lời, giám khảo AI chấm như người nghe lần đầu và sửa bản tốt hơn. Chờ lâu hơn và tốn nhiều lượt Gemini hơn.
         </p>
       </div>
       <button
@@ -41,11 +41,20 @@ export function LyricsCheckPanel() {
   const check = useMusicStore((s) => s.lyricsCheck);
   const lyrics = useMusicStore((s) => s.lyrics);
   if (!check || check.lyrics !== lyrics) return null;
-  const { review, warnings, careful } = check;
-  if (!review && !warnings.length && !careful) return null;
+  const { review, warnings, careful, story } = check;
+  if (!review && !warnings.length && !careful && !story) return null;
 
   return (
     <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 flex flex-col gap-3 text-xs">
+      {story && (
+        <div className="leading-relaxed">
+          <p className="text-sm font-semibold text-on-surface">Câu chuyện của bài</p>
+          <p className="mt-1 text-on-surface">{story}</p>
+          <p className="mt-1 text-on-surface-variant">
+            Chưa đúng ý bạn? Kể rõ hơn ở phần ý tưởng (ai, chuyện gì, muốn nói gì) rồi cho AI viết lại.
+          </p>
+        </div>
+      )}
       {review ? (
         <>
           <div className="flex items-baseline justify-between gap-3">

@@ -3,8 +3,8 @@ app/services/music/lyrics_writer.py
 ───────────────────────────────────
 Gemini đóng vai nhạc sĩ: viết lời "để hát" (không phải để đọc) theo cấu trúc YuE2 hiểu được.
 
-Giọng hát AI nghe đều đều phần lớn bắt đầu từ lời khó hát. Quy trình 2 bước như nhạc sĩ + biên tập viên:
-  1. Gemini viết bản nháp theo quy tắc (câu dài ngắn xen kẽ, đan thanh bằng trắc, đủ Pre-Chorus/Bridge...).
+Bài hát có hồn khi người nghe hiểu được câu chuyện và tâm sự trong đó. Quy trình như nhạc sĩ + biên tập viên:
+  1. Gemini dựng câu chuyện (ai, chuyện gì, tâm sự gì) rồi mới viết lời theo câu chuyện đó.
   2. Code soát lỗi đo được (lyrics_linter), rồi Gemini biên tập lại theo danh sách lỗi + tự soát nghĩa,
      hình ảnh, chữ đệm ép vần. Lặp tối đa MAX_REVISIONS lần, chỉ nhận bản sửa không tệ hơn bản trước
      (ưu tiên hết nhịp thơ trước, rồi mới tới các lỗi khác).
@@ -54,26 +54,6 @@ STRUCTURES: dict[str, str] = {
             "lại lần cuối) → [Outro] (để trống). BẮT BUỘC có [Pre-Chorus] và [Bridge]. Tổng khoảng 4 phút.",
 }
 
-# Khuôn nhịp (số chữ từng câu) theo nhóm dòng nhạc. Chỉ dặn "đừng viết đều như thơ" thì Gemini vẫn quen tay
-# viết 6 hoặc 8 chữ mỗi câu; đưa số cụ thể thì lời mới có câu ngắn để nhấn và câu dài để kể.
-_RHYTHMS = {
-    "slow": {"Verse": "7-4-9-6", "Pre-Chorus": "5-9", "Chorus": "4-9-5-8", "Bridge": "5-10-4-8"},
-    "groove": {"Verse": "8-5-9-4", "Pre-Chorus": "4-8", "Chorus": "3-8-3-9", "Bridge": "4-9-5-10"},
-    "rap": {"Verse": "11-7-10-6", "Pre-Chorus": "5-9", "Chorus": "4-8-4-9", "Bridge": "6-11-5-9"},
-}
-_GROOVE_GENRES = {"vpop", "rnb", "indie", "rock", "vinahouse", "edm", "tet", "kids"}
-
-
-def rhythm_guide(genre: Optional[str], length: SongLength) -> str:
-    kind = "rap" if genre == "hiphop" else "groove" if genre in _GROOVE_GENRES else "slow"
-    rhythm = dict(_RHYTHMS[kind])
-    if length == "short":
-        rhythm = {k: rhythm[k] for k in ("Verse", "Chorus")}
-    elif length == "medium":
-        rhythm["Bridge"] = "-".join(rhythm["Bridge"].split("-")[:2])
-    return "; ".join(f"[{name}] {counts}" for name, counts in rhythm.items())
-
-
 ALLOWED_TAGS = {
     "intro": "Intro", "verse": "Verse", "pre-chorus": "Pre-Chorus", "prechorus": "Pre-Chorus",
     "chorus": "Chorus", "bridge": "Bridge", "interlude": "Interlude", "outro": "Outro",
@@ -81,35 +61,37 @@ ALLOWED_TAGS = {
 }
 EMPTY_SECTIONS = {"Intro", "Interlude", "Outro"}
 
-RULES = """QUY TẮC QUAN TRỌNG NHẤT: ĐÂY LÀ LỜI BÀI HÁT, KHÔNG PHẢI BÀI THƠ.
-- CẤM thơ 5 chữ, 6 chữ, 7 chữ, 8 chữ và lục bát (6-8). Trong mỗi đoạn, câu dài nhất phải hơn câu ngắn nhất ít nhất 3 chữ.
-- Khuôn nhịp gợi ý (số chữ từng câu, được lệch 1 chữ, đếm từng chữ trước khi trả lời): {rhythm}
-- Chorus phải khác nhịp Verse: mở bằng câu móc NGẮN, dễ nhớ, rồi tới câu dài. Được lặp lại nguyên câu móc trong Chorus.
-- Viết như người thật đang nói với một người cụ thể: câu hỏi, lời gọi, lời thú nhận, câu bỏ lửng ("Em còn nhớ không", "Ừ thì anh sai", "Đừng đi, nghe anh nói đã"). Trộn các kiểu câu để ca sĩ có ngữ điệu lên xuống, không kể đều một giọng.
-- Câu dài nên có chỗ lấy hơi bằng dấu phẩy. Một ý có thể vắt từ câu ngắn sang câu dài.
-- TRÁNH văn thơ cổ và tả cảnh thay cảm xúc: "đêm thâu", "bẽ bàng", "ngút ngàn", "não nề", "chơi vơi", "hao gầy", "lá thu rơi", "mưa rơi lạnh lùng".
+# Ít luật mà rõ: bản trước ép số chữ từng câu nên lời bị gò, khó hiểu. Giai điệu sẽ đi theo lời.
+RULES = """QUY TẮC, XẾP THEO THỨ TỰ ƯU TIÊN (khi hai điều mâu thuẫn, điều đứng trước thắng):
+1. NGHE LÀ HIỂU. Người nghe chỉ nghe một lần, không được đọc lời và không biết câu chuyện trong đầu bạn. Mỗi câu phải hiểu được ngay từ chính nó và câu đứng trước. Hành động phải đủ ý: ai, làm gì, với ai.
+2. ĐÚNG CÁCH NGƯỜI VIỆT NÓI. Đọc thành tiếng, câu nào ngoài đời không ai nói vậy thì viết lại cả câu. Không ghép chữ lủng củng, không đảo chữ hay thêm chữ đệm để ép vần, ép số chữ.
+3. HÁT LÊN PHẢI THẤY LÒNG NGƯỜI. Lời nói ra điều nhân vật đang thương, tiếc, giận, mong. Chi tiết đời thường chỉ dùng khi nó làm cảm xúc mạnh hơn, tối đa một hai chi tiết trong cả bài; không liệt kê đồ vật, không kể việc vặt trong nhà.
+4. CÓ CHUYỆN ĐI TỚI. Verse 1 mở ra hoàn cảnh; Chorus là câu tâm sự lớn nhất; Verse 2 kể thêm điều mới, không lặp ý Verse 1; Bridge (nếu có) đổi góc nhìn. Các câu trong một đoạn nối ý với nhau.
+5. TRAU CHUỐT. Từ ngữ đẹp mà vẫn giản dị, đúng với dòng nhạc. Tránh câu rỗng ai viết cũng được ("giữ mãi lời hứa", "người đi mất", "bao kỷ niệm xưa") và từ thơ cổ ("đêm thâu", "bẽ bàng", "não nề").
+6. CÓ VẦN. Trong mỗi đoạn, ít nhất hai câu vần với nhau, vần gần giống là đủ. Mỗi loại đoạn dùng vần riêng.
+7. DỄ HÁT. Mỗi câu một hơi, thường 5 đến 11 chữ, câu dài có dấu phẩy để lấy hơi. Độ dài tự nhiên theo ý, không viết lục bát. Verse 2 nên gần bằng số chữ với Verse 1. Chữ cuối Chorus nên là thanh bằng, dễ ngân.
+8. CÂU MÓC. Chorus có một câu ngắn gọn, dễ nhớ, chứa tên bài. Chorus lặp lại NGUYÊN VĂN ở mỗi lần xuất hiện.
 
-Ví dụ SAI (thơ 6 chữ, AI hát đều đều như đọc):
-Bước chân qua phố đêm buồn / Hạt mưa rơi mái hiên xưa / Tiếng mưa lạnh buốt sau thềm / Nhớ em dưới ánh đèn vàng
-Ví dụ ĐÚNG về nhịp (6-3-9-5, chỉ học cách viết, KHÔNG chép lại):
-Anh lại đi ngang quán cũ / Chẳng dám vào / Sợ người ta hỏi sao hôm nay một mình / Rồi biết trả lời sao
+VÍ DỤ LỜI HỎNG (học lỗi để tránh, KHÔNG chép lại):
+- "Giá như hôm đó anh chịu nhìn lên": nhìn lên khỏi cái gì? Người viết biết, người nghe không biết.
+- "Pha xong mới nhớ em đã không còn về": "đã không còn về" lủng củng, không ai nói vậy.
+- "Ghế em hay ngồi, anh vẫn để nguyên đó": kể đồ đạc trong nhà, không ra cảm xúc để hát.
+- "Bàn tay anh giữ mãi một lời hứa": hứa gì, với ai? Nghe kêu mà rỗng.
 
-QUY TẮC VIẾT LỜI DỄ HÁT, CÓ CẢM XÚC:
-1. Viết bằng ngôn ngữ của ý tưởng (mặc định tiếng Việt có dấu đầy đủ). Không dùng tiếng lóng khó phát âm, không viết tắt, không ký hiệu, không emoji, không số (viết thành chữ).
-2. Độ dài câu từ 3 đến 11 chữ, theo khuôn nhịp ở trên. Mỗi câu là một hơi hát. Để giai điệu lặp lại được, Verse 2 nên theo nhịp số chữ của Verse 1, các lần Chorus giống hệt nhau.
-3. Thanh điệu cuối câu (tiếng Việt): ĐAN XEN thanh bằng (không dấu, huyền) với thanh trắc (sắc, hỏi, ngã, nặng); không để quá 2 câu liền nhau cùng kết bằng thanh bằng. Câu cuối của Chorus nên kết bằng chữ thanh bằng có nguyên âm mở (a, ơi, ao, ay, anh, em...) để ngân dài.
-4. Vần: gieo vần chân giữa câu 2 và câu 4 của mỗi đoạn, vần gần giống là đủ, không ép; nhưng MỖI ĐOẠN MỘT VẦN RIÊNG (Verse, Pre-Chorus, Chorus, Bridge dùng vần khác nhau). KHÔNG gieo cùng một vần cho cả bài.
-5. Verse kể MỘT câu chuyện cụ thể có nhân vật và khoảnh khắc (chi tiết nhìn thấy, nghe thấy), không liệt kê hình ảnh sáo rỗng; Pre-Chorus dồn nén cảm xúc; Chorus là câu cảm xúc mạnh nhất, có CÂU MÓC chứa tên bài, LẶP LẠI NGUYÊN VĂN ở mỗi lần xuất hiện; Bridge đổi góc nhìn hoặc cảm xúc trước điệp khúc cuối.
-6. Có thể thêm tiếng đệm ngắn trong ngoặc tròn ở cuối câu điệp khúc, ví dụ (oh), (la la), tối đa 2 lần cả bài.
-7. Mỗi đoạn mở đầu bằng thẻ trên một dòng riêng: [Intro], [Verse], [Pre-Chorus], [Chorus], [Bridge], [Outro]. Không đánh số thẻ. [Intro] và [Outro] để trống (đoạn nhạc không lời). Cách nhau một dòng trống giữa các đoạn.
-8. Mỗi câu phải đúng nghĩa và đúng logic. KHÔNG dùng chữ đệm chỉ để ép vần (vd "trọn đời thay", "quanh ta đây"). KHÔNG dùng từ ngược cảm xúc của bài (vd "hiên vắng" trong bài sum vầy vui tươi). Không lặp một chữ trong cùng câu, không lặp chữ gieo vần trong cùng đoạn (trừ câu móc lặp nguyên văn)."""
+TRÌNH BÀY: viết bằng ngôn ngữ của ý tưởng (mặc định tiếng Việt đủ dấu); không viết tắt, không ký hiệu, không emoji, số viết thành chữ. Mỗi đoạn mở đầu bằng thẻ trên một dòng riêng: [Intro], [Verse], [Pre-Chorus], [Chorus], [Bridge], [Outro], không đánh số. [Intro] và [Outro] để trống. Cách nhau một dòng trống. Có thể thêm tiếng đệm trong ngoặc tròn như (oh), tối đa 2 lần cả bài."""
 
-PROMPT = """Bạn là nhạc sĩ chuyên viết lời cho ca sĩ. Hãy viết lời bài hát để HÁT (không phải để đọc) cho mô hình AI hát.
+PROMPT = """Bạn là một nhạc sĩ chuyên nghiệp người Việt, hơn hai mươi năm sáng tác ca khúc cho ca sĩ thu âm và biểu diễn. Bạn nổi tiếng vì lời giản dị, chân thật, người nghe thấy chuyện của chính mình trong đó. Bạn không bao giờ đưa ca sĩ một câu mà chính bạn hát lên thấy gượng.
+Hãy viết lời bài hát để HÁT (không phải để đọc).
 
 Ý tưởng bài hát: {idea}
 Phong cách đã chọn: {style}
 Độ dài và cấu trúc BẮT BUỘC: {structure}
 {draft_block}
+CÁCH LÀM
+Bước 1, dựng câu chuyện trước khi viết: ai đang hát và hát cho ai, chuyện gì đã xảy ra giữa họ, vì sao, lúc này nhân vật cảm thấy gì, điều muốn nói nhất mà chưa nói được, kết lại ra sao. Nếu ý tưởng còn ngắn, tự nghĩ thêm cho đủ và hợp lý, không trái với ý tưởng.
+Bước 2, viết lời kể câu chuyện đó. Điều gì quan trọng trong câu chuyện thì phải nghe thấy được trong lời.
+Bước 3, đọc lại từng câu như người nghe lần đầu, chưa biết câu chuyện. Câu nào phải đoán, nghe gượng hoặc vô cảm thì viết lại, rồi mới trả lời.
+
 {rules}
 
 CHỌN PHONG CÁCH HÁT CHO BÀI (để giọng hát có hồn, hợp với lời):
@@ -120,35 +102,39 @@ chất giọng "breathy" hoặc "soft" thì arc nên là "build" hoặc "slow_bu
 {catalog}
 
 Trả về JSON đúng định dạng:
-{{"title": "tên bài hát ngắn gọn",
+{{"story": "câu chuyện của bài, 2 đến 4 câu tiếng Việt dễ hiểu",
+  "title": "tên bài hát ngắn gọn",
   "lyrics": "toàn bộ lời có thẻ đoạn, xuống dòng bằng \\n",
   "style": {{"genre": "id", "vocal": "id", "timbres": ["id"], "techniques": ["id"], "emotions": ["id"], "arc": "id", "tempo": "id"}}}}"""
 
 # Hai hướng viết cho chế độ "Viết kỹ" (giám khảo không được biết bản nào theo hướng nào)
 ANGLES = (
-    "HƯỚNG VIẾT: kể một câu chuyện có diễn biến, đi từ một khoảnh khắc nhỏ rất cụ thể tới cảm xúc lớn ở điệp khúc.",
-    "HƯỚNG VIẾT: như đang nói thẳng với một người ngay trước mặt, nhiều câu hỏi, lời gọi, câu bỏ lửng.",
+    "HƯỚNG VIẾT: kể một câu chuyện có diễn biến, đi từ hoàn cảnh tới cảm xúc lớn ở điệp khúc.",
+    "HƯỚNG VIẾT: như đang nói thẳng lòng mình với một người ngay trước mặt, có câu hỏi, lời gọi, lời thú nhận.",
 )
 JUDGE_NOTE = "Giám khảo chê câu"
 
-REVISE_PROMPT = """Bạn là nhạc sĩ kiêm biên tập lời ca chuyên nghiệp. Hãy biên tập bản nháp lời bài hát dưới đây thành
+REVISE_PROMPT = """Bạn là biên tập viên lời ca kỳ cựu của một hãng thu âm, người cuối cùng duyệt từng chữ trước khi ca sĩ vào phòng thu. Hãy biên tập bản nháp lời bài hát dưới đây thành
 bản hoàn chỉnh để thu âm (mô hình AI sẽ hát đúng từng chữ).
 
 Ý tưởng bài hát: {idea}
 Phong cách: {style}
 Độ dài và cấu trúc BẮT BUỘC: {structure}
 
+Câu chuyện của bài (người nghe KHÔNG được đọc phần này, chỉ nghe lời): {story}
+
 BẢN NHÁP
 Tên bài: {title}
 {lyrics}
 
-LỖI MÁY ĐÃ ĐO ĐƯỢC (phải sửa hết):
+LỖI ĐÃ BÁO (sửa hết, nhưng không được làm câu khó hiểu hay gượng hơn chỉ để hết lỗi):
 {issues}
 
 TỰ SOÁT THÊM TỪNG CÂU (đọc to trong đầu như đang hát) và sửa:
-- Đoạn nào đọc lên nghe như thơ (đều chữ, đều nhịp, tả cảnh chung chung): VIẾT LẠI cả đoạn theo khuôn nhịp, đừng chỉ thêm bớt một chữ.
-- Câu sai nghĩa, sai logic, ghép chữ gượng (vd "bếp hồng gói bánh").
-- Chữ đệm chỉ để ép vần; từ ngữ ngược cảm xúc của bài; hình ảnh sáo rỗng liệt kê thay vì kể chuyện.
+- Người nghe lần đầu có hiểu ngay câu này không? Thiếu ngữ cảnh thì viết lại cho rõ bằng chính lời hát.
+- Ngoài đời có ai nói vậy không? Câu lủng củng, sai nghĩa, ghép chữ gượng thì viết lại CẢ CÂU, đừng vá một chữ.
+- Câu này có cảm xúc để hát không, hay chỉ kể việc vặt, liệt kê đồ vật, nói lời rỗng?
+- Nghe xong cả bài có kể lại được câu chuyện không?
 - Lặp từ, lặp ý giữa các đoạn (trừ Chorus lặp nguyên văn).
 - Chữ cuối câu là chỗ ngân dài: nhất là cuối Chorus, ưu tiên thanh bằng có nguyên âm mở.
 
@@ -203,7 +189,7 @@ async def write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection
         style=describe_selection(style) or "tự chọn cho phù hợp với ý tưởng",
         structure=STRUCTURES[length],
         draft_block=draft_block,
-        rules=RULES.format(rhythm=rhythm_guide(style.genre, length)),
+        rules=RULES,
         catalog=catalog_for_prompt(),
     )
     headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
@@ -225,6 +211,7 @@ async def write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection
                 str(data.get("title") or "").strip()[:200] or "Bài hát mới",
                 normalize_lyrics(str(data.get("lyrics", ""))), model,
                 merge_selection(style, sanitize_ai_selection(data.get("style"))), length,
+                story=str(data.get("story") or "").strip()[:800],
             ))
         if not drafts:
             raise results[0]
@@ -252,6 +239,7 @@ async def write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection
         model=best.model,
         review=best.review,
         warnings=best.poem,
+        story=best.story,
     )
 
 
@@ -288,7 +276,7 @@ async def _revise(client: httpx.AsyncClient, headers: dict[str, str], idea: str,
         revise_prompt = REVISE_PROMPT.format(
             idea=idea.strip(), style=describe_selection(best.style) or "tự chọn cho phù hợp với ý tưởng",
             structure=STRUCTURES[length], title=best.title, lyrics=best.lyrics,
-            rules=RULES.format(rhythm=rhythm_guide(best.style.genre, length)),
+            rules=RULES, story=best.story or "(chưa có, tự suy ra từ ý tưởng)",
             issues="\n".join(f"- {i}" for i in issues) or "- (không có lỗi đo được; vẫn soát kỹ nghĩa từng câu)",
         )
         try:
@@ -297,7 +285,8 @@ async def _revise(client: httpx.AsyncClient, headers: dict[str, str], idea: str,
             logger.warning(f"🎼 [Lyrics] Bỏ qua bước biên tập lần {round_no}: {exc}")
             break
         new = Candidate.build(str(data.get("title") or "").strip()[:200] or best.title,
-                              normalize_lyrics(str(data.get("lyrics", ""))), model, best.style, length)
+                              normalize_lyrics(str(data.get("lyrics", ""))), model, best.style, length,
+                              story=best.story)
         # Có giám khảo thì để giám khảo so sau; ở đây chỉ chặn bản sửa làm nhịp thơ nặng hơn
         worse = (len(new.poem) > len(best.poem) if judged
                  else (len(new.poem), len(new.issues)) > (len(best.poem), len(best.issues)))

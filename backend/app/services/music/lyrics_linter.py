@@ -10,9 +10,8 @@ import re
 import unicodedata
 
 MIN_SYLLABLES = 3
-MAX_SYLLABLES = 11
-MIN_SPREAD = 3  # trong một đoạn, câu dài nhất phải hơn câu ngắn nhất ít nhất từng này chữ
-MAX_FLAT_RUN = 2  # không quá 2 câu liền nhau kết bằng thanh bằng
+MAX_SYLLABLES = 12
+MAX_FLAT_RUN = 3  # không quá 3 câu liền nhau kết bằng thanh bằng
 
 # Dấu thanh tiếng Việt sau khi tách Unicode (NFD); mũ/móc/trăng của nguyên âm không phải dấu thanh
 _TRAC_MARKS = {"\u0301", "\u0309", "\u0303", "\u0323"}  # sắc, hỏi, ngã, nặng
@@ -65,27 +64,18 @@ def _key(text: str) -> str:
 
 
 def poem_issues(lyrics: str) -> list[str]:
-    """Các đoạn có nhịp đều như thơ (thơ 5/6/7/8 chữ, lục bát). Giọng hát AI đọc đều theo nhịp này."""
-    issues: list[str] = []
-    seen: set[tuple[str, tuple[int, ...]]] = set()
-    patterns: dict[str, tuple[int, ...]] = {}
+    """Nhịp thơ rõ rệt: lục bát, hoặc CẢ BÀI cùng một số chữ. Một đoạn đều chữ thì vẫn hát hay (đã nghe thử),
+    ép dài ngắn từng đoạn chỉ làm lời bị gò."""
+    patterns: list[tuple[str, tuple[int, ...]]] = []
     for name, lines in parse_sections(lyrics):
         counts = tuple(n for n in (len(syllables(line)) for line in lines) if n)
-        if len(counts) < 2 or (name, counts) in seen:
-            continue
-        seen.add((name, counts))
-        patterns.setdefault(name, counts)
-        shown = "-".join(map(str, counts))
-        spread = max(counts) - min(counts)
-        if spread == 0:
-            issues.append(f"[{name}] mọi câu đều {counts[0]} chữ: đều như thơ, cần xen câu ngắn câu dài.")
-        elif len(counts) >= 4 and counts == (6, 8) * (len(counts) // 2):
-            issues.append(f"[{name}] nhịp {shown} là thơ lục bát: phá nhịp, xen câu ngắn 3–5 chữ với câu dài 8–11 chữ.")
-        elif len(counts) >= 3 and spread < MIN_SPREAD:
-            issues.append(f"[{name}] nhịp {shown} vẫn gần đều như thơ: câu dài nhất phải hơn câu ngắn nhất "
-                          f"ít nhất {MIN_SPREAD} chữ.")
-    if "Verse" in patterns and patterns["Verse"] == patterns.get("Chorus"):
-        issues.append("[Chorus] có nhịp số chữ giống hệt [Verse]: điệp khúc phải đổi nhịp để nghe bật lên.")
+        if len(counts) >= 2 and (name, counts) not in patterns:
+            patterns.append((name, counts))
+    issues = [f"[{name}] nhịp {'-'.join(map(str, counts))} là thơ lục bát: viết lại thành câu nói tự nhiên."
+              for name, counts in patterns if len(counts) >= 4 and counts == (6, 8) * (len(counts) // 2)]
+    every = {n for _, counts in patterns for n in counts}
+    if len(patterns) >= 2 and len(every) == 1:
+        issues.append(f"Cả bài câu nào cũng {every.pop()} chữ, đều như thơ: để điệp khúc có nhịp khác phiên khúc.")
     return issues
 
 

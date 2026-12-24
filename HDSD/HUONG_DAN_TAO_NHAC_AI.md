@@ -158,7 +158,7 @@ Trang có hai tab, dùng theo trường hợp:
 | Đã có sẵn lời bài hát | **Soạn nhạc** |
 
 ### Tab "Ý tưởng": AI soạn bài từ ý tưởng
-1. Kể ý tưởng bằng lời thường (không cần viết lời bài hát), càng cụ thể càng tốt: hình ảnh, kỷ niệm, cảm xúc.
+1. Kể ý tưởng bằng lời thường (không cần viết lời bài hát), càng cụ thể càng tốt: **ai hát cho ai, chuyện gì đã xảy ra, vì sao, điều muốn nói nhất**. AI dựng câu chuyện từ phần này rồi mới viết lời, và hiện lại câu chuyện để bạn đối chiếu.
 2. Chọn **độ dài**.
 3. **Định hướng phong cách** (không bắt buộc): chọn trước dòng nhạc, giọng hát, cảm xúc nếu muốn. Phần để trống thì AI tự chọn.
 4. Bấm **Phân tích ý tưởng**. AI soạn lời, đặt tên bài, chọn giọng hát, chất giọng, kỹ thuật, cảm xúc, nhịp độ phù hợp, rồi tự chuyển sang tab **Soạn nhạc**.

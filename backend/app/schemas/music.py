@@ -153,6 +153,8 @@ class WriteLyricsResponse(BaseModel):
     review: Optional[LyricsReview] = None
     # Các đoạn vẫn còn nhịp đều như thơ
     warnings: list[str] = Field(default_factory=list)
+    # Câu chuyện AI dựng trước khi viết lời, để người dùng đối chiếu
+    story: str = ""
 
 
 class GenerateMusicRequest(BaseModel):

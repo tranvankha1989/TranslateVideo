@@ -124,6 +124,8 @@ export interface WriteLyricsResult {
   review: LyricsReview | null;
   /** Các đoạn vẫn còn nhịp đều như thơ. */
   warnings: string[];
+  /** Câu chuyện AI dựng trước khi viết lời. */
+  story: string;
 }
 
 export interface GenerateMusicPayload {

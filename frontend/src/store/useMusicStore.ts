@@ -74,7 +74,13 @@ interface MusicState extends PersistedMusic {
   /** Lời và phong cách ở tab Soạn nhạc vừa được AI soạn từ ý tưởng. */
   aiDrafted: boolean;
   /** Kết quả chấm của lần AI viết lời gần nhất; `lyrics` là đúng bản đã chấm (sửa lời thì không còn hiện). */
-  lyricsCheck: { lyrics: string; careful: boolean; review: LyricsReview | null; warnings: string[] } | null;
+  lyricsCheck: {
+    lyrics: string;
+    careful: boolean;
+    review: LyricsReview | null;
+    warnings: string[];
+    story: string;
+  } | null;
   singers: SingerVoice[];
 
   setDraft: (patch: Partial<MusicDraft>) => void;
@@ -189,7 +195,13 @@ export const useMusicStore = create<MusicState>()(
           set({
             lyrics: result.lyrics,
             title: result.title,
-            lyricsCheck: { lyrics: result.lyrics, careful, review: result.review, warnings: result.warnings },
+            lyricsCheck: {
+              lyrics: result.lyrics,
+              careful,
+              review: result.review,
+              warnings: result.warnings,
+              story: result.story,
+            },
           });
           return result;
         } finally {
