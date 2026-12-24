@@ -8,6 +8,15 @@ export function hostLabel(health: MusicWorkerHealth | null): string {
   return health?.gpu_name ? `${name} (${health.gpu_name})` : name;
 }
 
+export type WorkerHost = "modal" | "kaggle" | "huggingface";
+
+/** Đoán nơi đặt máy chủ theo địa chỉ (giống worker_client.py); chưa có địa chỉ thì gợi ý Modal. */
+export function hostFromUrl(url: string): WorkerHost {
+  const u = url.toLowerCase();
+  if (!u.trim() || u.includes(".modal.run")) return "modal";
+  return u.includes(".hf.space") ? "huggingface" : "kaggle";
+}
+
 /** Số bản hát tạo được cùng lúc: notebook Kaggle có 2 GPU, Modal và Hugging Face có 1. */
 export function parallelGpus(health: MusicWorkerHealth | null): number {
   return health?.ready_gpus || (health?.host === "kaggle" ? 2 : 1);

@@ -231,3 +231,24 @@ class GenerateMusicResponse(BaseModel):
 class UpdateMusicTrackRequest(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
     favorite: Optional[bool] = None
+
+
+class ModalSetupRequest(BaseModel):
+    """Tạo máy chủ nhạc trên tài khoản Modal của người dùng."""
+    # Tên nằm trong địa chỉ https://<tài khoản>--<tên>-serve...modal.run nên chỉ nhận chữ thường, số, gạch ngang
+    name: str = Field("yue2-music-worker", pattern=r"^[a-z][a-z0-9-]{1,28}[a-z0-9]$")
+    password: str = Field(..., pattern=r"^[A-Za-z0-9_-]{12,64}$")
+    gpu: Literal["T4", "L4"] = "T4"
+
+
+class ModalSetupStatus(BaseModel):
+    state: Literal["idle", "running", "done", "error", "cancelled"] = "idle"
+    step: int = 0
+    steps: list[str] = []
+    detail: str = ""
+    elapsed_seconds: int = 0
+    login_url: Optional[str] = None
+    login_code: Optional[str] = None
+    account: Optional[str] = None
+    worker_url: Optional[str] = None
+    error: Optional[str] = None

@@ -5,7 +5,8 @@ Chạy đúng music_worker.py của bản Kaggle trên 1 card GPU của Modal (m
 Modal chỉ bật máy khi app gọi tới và tự tắt sau SCALEDOWN_SECONDS không có request -> chỉ trả tiền lúc dùng.
 App trên máy hỏi tiến độ mỗi 3 giây khi có bài đang tạo, nên máy không tắt giữa chừng; tắt app thì máy tắt theo.
 
-Cài 1 lần (PowerShell, ở thư mục gốc repo):
+Cách dễ nhất: trong app, Tạo nhạc → Máy chủ → Modal → Tạo GPU (app tự chạy các lệnh dưới đây).
+Cài bằng tay 1 lần (PowerShell, ở thư mục gốc repo):
   pip install modal
   python -m modal setup
   modal secret create yue2-music-worker MUSIC_WORKER_KEY=<mật khẩu tự đặt>
@@ -27,7 +28,8 @@ import modal
 HERE = Path(__file__).resolve().parent
 WORKER_SRC = HERE.parent / "kaggle_music_worker" / "music_worker.py"
 
-APP_NAME = "yue2-music-worker"
+# Tên app và tên Secret chứa mật khẩu trên Modal (hai tên giống nhau)
+APP_NAME = os.getenv("MUSIC_MODAL_APP", "yue2-music-worker")
 GPU = os.getenv("MUSIC_MODAL_GPU", "T4")
 # Không có request trong chừng này giây thì Modal tắt máy (thôi tính tiền). App hỏi tiến độ mỗi 3 giây khi đang tạo bài.
 SCALEDOWN_SECONDS = int(os.getenv("MUSIC_MODAL_SCALEDOWN", "300"))
@@ -47,7 +49,7 @@ image = (
     .pip_install("torch==2.10.0", "torchvision==0.25.0", "torchaudio==2.10.0",
                  index_url="https://download.pytorch.org/whl/cu128")
     .pip_install(YUE2_WHEEL, "fastapi", "uvicorn[standard]", "soundfile", "huggingface_hub")
-    .env({"PYTHONUNBUFFERED": "1", "MODELS_DIR": MODELS_DIR})
+    .env({"PYTHONUNBUFFERED": "1", "MODELS_DIR": MODELS_DIR, "MUSIC_MODAL_APP": APP_NAME})
     .add_local_file(WORKER_SRC, "/root/music_worker.py")
     .add_local_file(HERE / "serve.py", "/root/serve.py")
 )
@@ -71,7 +73,7 @@ def download_models() -> None:
 @app.function(
     gpu=GPU,
     volumes={MODELS_DIR: models},
-    secrets=[modal.Secret.from_name("yue2-music-worker")],
+    secrets=[modal.Secret.from_name(APP_NAME)],
     max_containers=1,              # 1 máy duy nhất: việc + file bài hát nằm trong bộ nhớ của máy đó
     scaledown_window=SCALEDOWN_SECONDS,
     timeout=600,                   # mỗi request (tải file bài hát lớn nhất cũng dưới 1 phút)

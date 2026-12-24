@@ -5,7 +5,20 @@ import { useMusicStore } from "@/store/useMusicStore";
 import { useVideoTranslateStore } from "@/store/useVideoTranslateStore";
 import { musicApi } from "../api";
 import type { MusicSettings, MusicWorkerHealth } from "../types";
-import { gpuStateLabel, normalizeKaggleLink, openKaggle, withScheme } from "../utils";
+import { gpuStateLabel, hostFromUrl, normalizeKaggleLink, openKaggle, withScheme, type WorkerHost } from "../utils";
+import { ModalGpuSetup } from "./ModalGpuSetup";
+
+const HOSTS: { id: WorkerHost; label: string }[] = [
+  { id: "modal", label: "Modal" },
+  { id: "kaggle", label: "Kaggle" },
+  { id: "huggingface", label: "Hugging Face" },
+];
+
+const URL_PLACEHOLDER: Record<WorkerHost, string> = {
+  modal: "ten-ban--yue2-music-worker-serve.modal.run",
+  kaggle: "ten-cua-ban.ngrok-free.dev",
+  huggingface: "ten-ban-yue2-music.hf.space",
+};
 
 interface MusicWorkerSettingsProps {
   /** Gọi sau khi lưu thành công (vd: đóng hộp thoại). */
@@ -18,6 +31,7 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
   const geminiApiKey = useVideoTranslateStore((s) => s.geminiApiKey);
   const setGeminiApiKey = useVideoTranslateStore((s) => s.setGeminiApiKey);
   const [settings, setSettings] = useState<MusicSettings | null>(null);
+  const [host, setHost] = useState<WorkerHost>("modal");
   const [url, setUrl] = useState("");
   const [notebookUrl, setNotebookUrl] = useState("");
   const [key, setKey] = useState("");
@@ -33,6 +47,7 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
       .then((s) => {
         setSettings(s);
         setUrl(s.worker_url ?? "");
+        setHost(hostFromUrl(s.worker_url ?? ""));
         setNotebookUrl(s.notebook_url ?? "");
       })
       .catch(() =>
@@ -40,13 +55,23 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
       );
   }, []);
 
+  // Tạo xong máy chủ Modal: backend đã lưu địa chỉ + mật khẩu, chỉ cần đọc lại
+  const onModalReady = async () => {
+    const saved = await musicApi.settings();
+    setSettings(saved);
+    setUrl(saved.worker_url ?? "");
+    setKey("");
+    setResult(null);
+    await refreshHealth();
+  };
+
   // Ô mật khẩu để trống = giữ mật khẩu đã lưu
   const keyToSend = key.trim() ? key.trim() : null;
 
   const test = async () => {
     const workerUrl = withScheme(url);
     if (!workerUrl) {
-      toast.error("Hãy dán địa chỉ worker in ra ở cuối notebook Kaggle.");
+      toast.error("Hãy dán địa chỉ worker trước khi thử kết nối.");
       return;
     }
     setUrl(workerUrl);
@@ -116,14 +141,33 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
         <div>
           <h3 className="font-semibold text-on-surface">Máy chủ tạo nhạc AI</h3>
           <p className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-            Dán địa chỉ và mật khẩu của máy chủ vào đây: notebook <b>YuE2 Music Worker</b> trên Kaggle (in ở cuối
-            notebook), Modal hoặc Hugging Face Space. Máy này không cần card đồ họa mạnh.
+            Bài hát được tạo trên GPU thuê qua mạng, máy này không cần card đồ họa mạnh. Chọn nơi bạn dùng:
           </p>
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-semibold text-on-surface-variant">Link notebook Kaggle (chỉ khi dùng Kaggle)</span>
+      <div role="tablist" aria-label="Nơi đặt máy chủ" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface-dim border border-white/10">
+        {HOSTS.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            role="tab"
+            aria-selected={host === h.id}
+            onClick={() => setHost(h.id)}
+            className={cn(
+              "py-2 rounded-lg text-sm font-semibold cursor-pointer transition-colors",
+              host === h.id ? "bg-primary text-black" : "text-on-surface-variant hover:text-on-surface",
+            )}
+          >
+            {h.label}
+          </button>
+        ))}
+      </div>
+
+      {host === "modal" && <ModalGpuSetup onReady={onModalReady} />}
+
+      {host === "kaggle" && <div className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-on-surface-variant">Link notebook Kaggle</span>
         <div className="flex gap-2">
           <input
             ref={notebookInputRef}
@@ -156,7 +200,7 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
         <span className="text-[11px] text-on-surface-variant">
           Lưu một lần, lần sau bấm <b>Mở Kaggle</b> trên trang Tạo nhạc là vào thẳng notebook để bấm Run All.
         </span>
-      </div>
+      </div>}
 
       <label className="flex flex-col gap-1.5">
         <span className="text-xs font-semibold text-on-surface-variant">Địa chỉ worker</span>
@@ -167,11 +211,13 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onBlur={() => setUrl(withScheme(url))}
-          placeholder="ten-cua-ban.ngrok-free.dev"
+          placeholder={URL_PLACEHOLDER[host]}
           className="bg-surface-dim border border-white/10 rounded-lg px-3 py-2.5 text-sm text-on-surface font-mono focus:outline-none focus:border-primary"
         />
         <span className="text-[11px] text-on-surface-variant">
-          Dán tên miền là đủ, app tự thêm https://.
+          {host === "modal"
+            ? "Tự điền khi tạo GPU ở trên. Đã có máy chủ sẵn thì dán địa chỉ và mật khẩu của nó vào đây."
+            : "Dán tên miền là đủ, app tự thêm https://."}
         </span>
       </label>
 

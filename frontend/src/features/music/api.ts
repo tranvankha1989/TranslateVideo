@@ -1,6 +1,8 @@
 import { API_BASE_URL } from "@/constants/api";
 import type {
   LyricsProgress,
+  ModalGpu,
+  ModalSetupStatus,
   SingerVoice,
   GenerateMusicPayload,
   MusicOptions,
@@ -54,6 +56,14 @@ export const musicApi = {
       body: JSON.stringify({ worker_url, worker_key }),
     }),
   health: (force = false) => request<MusicWorkerHealth>(`/worker/health${force ? "?force=true" : ""}`),
+  modalSetup: () => request<ModalSetupStatus>("/modal/setup"),
+  startModalSetup: (name: string, password: string, gpu: ModalGpu) =>
+    request<ModalSetupStatus>("/modal/setup", {
+      method: "POST",
+      body: JSON.stringify({ name, password, gpu }),
+    }),
+  cancelModalSetup: () => request<ModalSetupStatus>("/modal/setup/cancel", { method: "POST" }),
+  modalLogout: () => request<ModalSetupStatus>("/modal/logout", { method: "POST" }),
   writeLyrics: (
     idea: string,
     length: SongLength,

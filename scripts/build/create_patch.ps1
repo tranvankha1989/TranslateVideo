@@ -107,6 +107,13 @@ Get-ChildItem -Path (Join-Path $Root "backend") -File -Filter "*.py" | ForEach-O
 New-Item -ItemType Directory -Path (Join-Path $stagingDir "backend\app") -Force | Out-Null
 Copy-Item -Path (Join-Path $Root "backend\app\*") -Destination (Join-Path $stagingDir "backend\app") -Recurse -Force -Exclude @('__pycache__', '*.pyc', '*.tmp')
 
+# Chep file may chu nhac (nut "Tao GPU" tren Modal gui cac file nay len)
+foreach ($workerFile in @("modal_music_worker\app.py", "modal_music_worker\serve.py", "modal_music_worker\modal_cli.py", "kaggle_music_worker\music_worker.py")) {
+    $workerDest = Join-Path $stagingDir $workerFile
+    New-Item -ItemType Directory -Path (Split-Path $workerDest) -Force | Out-Null
+    Copy-Item -Path (Join-Path $Root $workerFile) -Destination $workerDest -Force
+}
+
 # Chep requirements.txt va .env.example neu co
 if (Test-Path (Join-Path $Root "backend\requirements.txt")) {
     Copy-Item -Path (Join-Path $Root "backend\requirements.txt") -Destination (Join-Path $stagingDir "backend\requirements.txt") -Force

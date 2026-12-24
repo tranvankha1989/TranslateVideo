@@ -65,6 +65,24 @@ export interface MusicSettings {
   notebook_url: string;
 }
 
+export type ModalGpu = "T4" | "L4";
+
+/** Tiến độ tạo máy chủ nhạc trên Modal (backend chạy nền, đóng hộp thoại vẫn chạy tiếp). */
+export interface ModalSetupStatus {
+  state: "idle" | "running" | "done" | "error" | "cancelled";
+  /** Bước đang chạy, đếm từ 0. */
+  step: number;
+  steps: string[];
+  detail: string;
+  elapsed_seconds: number;
+  login_url: string | null;
+  login_code: string | null;
+  /** Tài khoản Modal đã đăng nhập trong app. */
+  account: string | null;
+  worker_url: string | null;
+  error: string | null;
+}
+
 export interface MusicWorkerGpu {
   index: number;
   state: string;

@@ -15,6 +15,8 @@ from app.schemas.music import (
     GenerateMusicRequest,
     GenerateMusicResponse,
     LyricsProgress,
+    ModalSetupRequest,
+    ModalSetupStatus,
     MusicOptionsResponse,
     MusicSettingsResponse,
     MusicTrack,
@@ -29,6 +31,7 @@ from app.schemas.music import (
     WriteLyricsResponse,
 )
 from app.services.music.lyrics_writer import PROGRESS, LyricsError, write_lyrics
+from app.services.music.modal_setup import ModalSetupError, modal_setup
 from app.services.music.music_manager import MUSIC_DIR, music_manager
 from app.services.music.singer_service import (
     create_singer_from_track,
@@ -172,6 +175,37 @@ async def music_worker_health(force: bool = False):
         return MusicWorkerHealth(ok=True, configured=True, on_demand=True, host=client.host,
                                  gpu_name=_last_gpu.get(client.base_url))
     return await _health(client)
+
+
+# ── Tạo máy chủ trên Modal ──────────────────────────────────────────────────
+@router.get("/modal/setup", response_model=ModalSetupStatus)
+async def modal_setup_status():
+    return modal_setup.status()
+
+
+@router.post("/modal/setup", response_model=ModalSetupStatus)
+async def modal_setup_start(body: ModalSetupRequest):
+    # Cài lại sẽ thay máy đang chạy -> bài đang tạo dở sẽ mất
+    if music_manager.has_active():
+        raise HTTPException(status_code=409, detail="Đang có bài hát tạo dở. Chờ bài xong rồi hãy tạo máy chủ mới.")
+    try:
+        return modal_setup.start(body.name, body.password, body.gpu, save=update_env_file)
+    except ModalSetupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/modal/setup/cancel", response_model=ModalSetupStatus)
+async def modal_setup_cancel():
+    return modal_setup.cancel()
+
+
+@router.post("/modal/logout", response_model=ModalSetupStatus)
+async def modal_logout():
+    """Quên tài khoản Modal đã đăng nhập trong app (máy chủ trên Modal vẫn giữ nguyên)."""
+    try:
+        return modal_setup.logout()
+    except ModalSetupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 # ── Viết lời ────────────────────────────────────────────────────────────────

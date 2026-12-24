@@ -132,7 +132,18 @@ Modal (modal.com) chỉ bật máy T4 khi app gửi việc tới, và tự tắt
 - **Đo thật (24/12/2026):** máy bật sau 8 giây, nạp model 43 giây, bài 49 giây tạo xong trong 193 giây.
 - **Giới hạn:** 1 card T4, mỗi lần 1 bài. Nếu tắt app khi bài đang tạo, khoảng 5 phút sau máy tắt và **bài đó bị mất**.
 
-**Thiết lập một lần** (PowerShell, ở thư mục gốc repo):
+**Thiết lập một lần, ngay trong app (nên dùng):**
+1. Đăng ký tài khoản ở modal.com và tự thêm thẻ thanh toán trên web đó. App không hỏi và không lưu thông tin thẻ.
+2. Trong app: **Tạo nhạc → Máy chủ → Modal → Tạo GPU trên Modal**.
+3. Giữ nguyên tên GPU và loại **T4**. Bấm **Tạo giúp tôi** để có mật khẩu, rồi **Sao chép** và cất vào nơi riêng tư.
+4. Bấm **Tạo GPU**. Trình duyệt mở trang Modal: đăng nhập rồi bấm đồng ý. App tự làm các bước còn lại và tự điền địa chỉ, mật khẩu.
+5. Bấm **Thử kết nối**.
+
+**Máy khác dùng chung GPU này:** không cần tạo lại, chỉ dán cùng địa chỉ và mật khẩu.
+
+**Quên mật khẩu:** Modal không cho xem lại. Làm lại bước 2 đến 4 với đúng tên GPU cũ và mật khẩu mới, rồi nhập mật khẩu mới trên các máy khác.
+
+**Cách làm bằng tay** (PowerShell, ở thư mục gốc repo):
 ```
 pip install modal
 python -m modal setup

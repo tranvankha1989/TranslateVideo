@@ -88,8 +88,8 @@ class MusicWorkerClient:
     @property
     def _off_hint(self) -> str:
         if self.is_modal:
-            return ("Máy Modal chưa bật được: kiểm tra đã chạy 'modal deploy modal_music_worker/app.py' "
-                    "và tài khoản Modal còn credit.")
+            return ("Máy Modal chưa bật được: kiểm tra tài khoản Modal còn credit, "
+                    "hoặc vào Máy chủ → Modal → Tạo GPU để cài lại.")
         if ".hf.space" in self.base_url.lower():
             return "Space Hugging Face đang tắt (Paused) hoặc đang khởi động: mở trang Space → Restart rồi chờ vài phút."
         return "Hãy chạy notebook YuE2 Music Worker trên Kaggle."
