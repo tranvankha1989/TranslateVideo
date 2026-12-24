@@ -79,6 +79,13 @@ class MusicWorkerClient:
         return ".modal.run" in self.base_url.lower()
 
     @property
+    def host(self) -> str:
+        """Nơi worker đang chạy, để giao diện gọi đúng tên (ngrok/Cloudflare = notebook Kaggle)."""
+        if self.is_modal:
+            return "modal"
+        return "huggingface" if ".hf.space" in self.base_url.lower() else "kaggle"
+
+    @property
     def _off_hint(self) -> str:
         if self.is_modal:
             return ("Máy Modal chưa bật được: kiểm tra đã chạy 'modal deploy modal_music_worker/app.py' "

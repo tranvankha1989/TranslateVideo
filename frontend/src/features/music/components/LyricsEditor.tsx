@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { SECTION_TAGS } from "../types";
 import { useMusicStore } from "@/store/useMusicStore";
-import { estimateSongSeconds, formatDuration, genSeconds } from "../utils";
+import { estimateSongSeconds, formatDuration, genSeconds, hostLabel } from "../utils";
 
 interface LyricsEditorProps {
   value: string;
@@ -11,6 +11,7 @@ interface LyricsEditorProps {
 
 export function LyricsEditor({ value, onChange, disabled }: LyricsEditorProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const health = useMusicStore((s) => s.health);
   const withSinger = useMusicStore((s) => Boolean(s.singerId));
 
   const insertTag = (tag: string) => {
@@ -70,7 +71,7 @@ export function LyricsEditor({ value, onChange, disabled }: LyricsEditorProps) {
             <b className="text-on-surface">
               {Math.ceil(genSeconds(songSeconds, withSinger) / 60)} phút
             </b>{" "}
-            trên Kaggle T4
+            trên {hostLabel(health)}, tính theo card T4
           </span>
         ) : (
           <span>Độ dài bài phụ thuộc vào lời: càng nhiều câu hát, bài càng dài.</span>

@@ -69,7 +69,21 @@ def _settings() -> MusicSettingsResponse:
     )
 
 
+_last_gpu: dict[str, str] = {}  # địa chỉ worker -> tên card đã thấy gần nhất
+
+
 async def _health(client: MusicWorkerClient) -> MusicWorkerHealth:
+    result = await _read_health(client)
+    if client.configured:
+        name = next((g.name for g in result.gpus if g.name), None)
+        if name:
+            _last_gpu[client.base_url] = name
+        result.host = client.host
+        result.gpu_name = name or _last_gpu.get(client.base_url)
+    return result
+
+
+async def _read_health(client: MusicWorkerClient) -> MusicWorkerHealth:
     if not client.configured:
         return MusicWorkerHealth(ok=False, configured=False,
                                  error="Chưa nhập địa chỉ worker tạo nhạc.")
@@ -82,7 +96,7 @@ async def _health(client: MusicWorkerClient) -> MusicWorkerHealth:
     ready = int(data.get("ready_gpus") or 0)
     error: Optional[str] = None
     if not auth_ok:
-        error = "Sai mật khẩu worker. Kiểm tra lại MUSIC_WORKER_KEY (Secret trên Kaggle hoặc Space Hugging Face)."
+        error = "Sai mật khẩu worker. Kiểm tra lại MUSIC_WORKER_KEY (Secret trên Kaggle, Modal hoặc Space Hugging Face)."
     elif ready == 0:
         error = "Worker đang nạp model, chờ thêm vài phút."
     return MusicWorkerHealth(
@@ -155,7 +169,8 @@ async def music_worker_health(force: bool = False):
     # Mọi request tới Modal đều bật máy GPU và dời giờ tự tắt (tốn tiền). Trang Tạo nhạc hỏi trạng thái định kỳ,
     # nên khi không có bài đang tạo thì trả lời ngay tại đây; chỉ gọi thật khi người dùng chủ động kiểm tra (force).
     if client.is_modal and not force and not music_manager.has_active():
-        return MusicWorkerHealth(ok=True, configured=True, on_demand=True)
+        return MusicWorkerHealth(ok=True, configured=True, on_demand=True, host=client.host,
+                                 gpu_name=_last_gpu.get(client.base_url))
     return await _health(client)
 
 

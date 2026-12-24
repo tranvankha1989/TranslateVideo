@@ -114,16 +114,16 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
           <span className="material-symbols-outlined">queue_music</span>
         </div>
         <div>
-          <h3 className="font-semibold text-on-surface">Máy chủ tạo nhạc AI (Kaggle GPU)</h3>
+          <h3 className="font-semibold text-on-surface">Máy chủ tạo nhạc AI</h3>
           <p className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-            Chạy notebook <b>YuE2 Music Worker</b> trên Kaggle, rồi dán địa chỉ và mật khẩu in ở
-            cuối notebook vào đây. Máy này không cần card đồ họa mạnh.
+            Dán địa chỉ và mật khẩu của máy chủ vào đây: notebook <b>YuE2 Music Worker</b> trên Kaggle (in ở cuối
+            notebook), Modal hoặc Hugging Face Space. Máy này không cần card đồ họa mạnh.
           </p>
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-semibold text-on-surface-variant">Link notebook Kaggle</span>
+        <span className="text-xs font-semibold text-on-surface-variant">Link notebook Kaggle (chỉ khi dùng Kaggle)</span>
         <div className="flex gap-2">
           <input
             ref={notebookInputRef}
@@ -190,7 +190,7 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
             value={key}
             onChange={(e) => setKey(e.target.value)}
             autoComplete="off"
-            placeholder={settings?.worker_key_set ? "••••••••" : "MUSIC_WORKER_KEY trong Kaggle Secrets"}
+            placeholder={settings?.worker_key_set ? "••••••••" : "MUSIC_WORKER_KEY đã đặt trên máy chủ"}
             className="flex-1 bg-surface-dim border border-white/10 rounded-lg px-3 py-2.5 text-sm text-on-surface font-mono focus:outline-none focus:border-primary"
           />
           <button

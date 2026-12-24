@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import { CustomTab, IdeaTab } from "@/features/music/components/ComposeTabs";
 import { MusicWorkerSettings } from "@/features/music/components/MusicWorkerSettings";
-import { openKaggle } from "@/features/music/utils";
+import { hostLabel, openKaggle } from "@/features/music/utils";
 import { musicApi } from "@/features/music/api";
 import { TrackCard } from "@/features/music/components/TrackCard";
 import { isActive } from "@/features/music/types";
@@ -76,6 +76,9 @@ export default function MusicStudio() {
     return () => clearInterval(id);
   }, [hasActive]);
 
+  // Chưa cấu hình thì vẫn gợi ý Kaggle như trước
+  const onKaggle = !health?.host || health.host === "kaggle";
+
   const visible = useMemo(
     () => (filter === "favorite" ? tracks.filter((t) => t.favorite) : tracks),
     [tracks, filter],
@@ -90,14 +93,16 @@ export default function MusicStudio() {
           <div>
             <h1 className="text-2xl 2k:text-3xl font-bold tracking-tight text-on-surface">Tạo nhạc AI</h1>
             <p className="text-xs text-on-surface-variant">
-              AI viết lời, YuE2 hát tiếng Việt kèm nhạc nền · chạy trên GPU Kaggle miễn phí
+              AI viết lời, YuE2 hát tiếng Việt kèm nhạc nền{health?.configured && ` · chạy trên ${hostLabel(health)}`}
+              {health?.host === "kaggle" && ", miễn phí"}
+              {health?.host === "modal" && ", tính tiền theo thời gian máy chạy"}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <SessionClock notebookUrl={notebookUrl} />
           <WorkerBadge />
-          {notebookUrl && !health?.ok && (
+          {notebookUrl && !health?.ok && onKaggle && (
             <button
               type="button"
               onClick={() => openKaggle(notebookUrl)}
@@ -141,17 +146,19 @@ export default function MusicStudio() {
           <span className="material-symbols-outlined text-amber-400">power_off</span>
           <p className="text-sm text-on-surface flex-1">
             Worker tạo nhạc đang tắt.{" "}
-            {notebookUrl
+            {!onKaggle
+              ? health.error || `Kiểm tra lại máy chủ trên ${hostLabel(health)}.`
+              : notebookUrl
               ? "Bấm Mở Kaggle, chọn Run All, đợi notebook in địa chỉ worker (vài phút) rồi quay lại đây."
               : "Lưu link notebook Kaggle trong mục Máy chủ để lần sau bật nhanh bằng một nút."}
           </p>
           <button
             type="button"
-            onClick={() => (notebookUrl ? openKaggle(notebookUrl) : setShowSettings(true))}
+            onClick={() => (onKaggle && notebookUrl ? openKaggle(notebookUrl) : setShowSettings(true))}
             className="px-4 py-2 rounded-lg bg-primary text-black text-sm font-semibold cursor-pointer flex items-center gap-1.5"
           >
-            <span className="material-symbols-outlined text-[18px]">{notebookUrl ? "open_in_new" : "link"}</span>
-            {notebookUrl ? "Mở Kaggle" : "Thêm link notebook"}
+            <span className="material-symbols-outlined text-[18px]">{!onKaggle ? "settings" : notebookUrl ? "open_in_new" : "link"}</span>
+            {!onKaggle ? "Mở Máy chủ" : notebookUrl ? "Mở Kaggle" : "Thêm link notebook"}
           </button>
         </div>
       )}
@@ -273,7 +280,7 @@ function formatSpan(seconds: number): string {
 }
 
 /**
- * Thời gian GPU của phiên Kaggle này + thời điểm worker tự tắt.
+ * Thời gian GPU của phiên này + thời điểm worker tự tắt.
  * Kaggle không cho đọc quota tuần từ bên ngoài: bấm vào để mở notebook xem quota còn lại.
  */
 function SessionClock({ notebookUrl }: { notebookUrl: string }) {
@@ -292,11 +299,13 @@ function SessionClock({ notebookUrl }: { notebookUrl: string }) {
   );
   const cls =
     "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 border border-white/10 text-on-surface-variant";
-  const title =
-    "Kaggle tính quota GPU cho cả thời gian phiên đang bật (kể cả lúc không tạo nhạc). " +
+  const onKaggle = !health.host || health.host === "kaggle";
+  const title = !onKaggle
+    ? `Máy ${hostLabel(health)} đã bật bao lâu. Hết việc thì máy tự tắt.`
+    : "Kaggle tính quota GPU cho cả thời gian phiên đang bật (kể cả lúc không tạo nhạc). " +
     "Quota tuần còn lại chỉ xem được trên Kaggle" +
     (notebookUrl ? ": bấm để mở notebook, xem ở khung Session bên phải." : ".");
-  if (!notebookUrl) {
+  if (!notebookUrl || !onKaggle) {
     return (
       <span className={cls} title={title}>
         {text}
@@ -350,7 +359,7 @@ function WorkerBadge() {
       className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300"
     >
       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-      Worker sẵn sàng · {health.ready_gpus} GPU
+      {hostLabel(health)} sẵn sàng · {health.ready_gpus} GPU
       {health.running + health.queued > 0 && ` · ${health.running + health.queued} bài đang tạo`}
     </span>
   );

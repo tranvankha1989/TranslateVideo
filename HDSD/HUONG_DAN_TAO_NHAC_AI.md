@@ -211,5 +211,5 @@ Bài được lưu dạng MP3 320 kbps trong `backend/outputs/music/`. Trên m�
 | "Chưa có Gemini API Key" | Bấm **Máy chủ** ở trang Tạo nhạc rồi nhập key, hoặc tự nhập lời ở tab Soạn nhạc. |
 | Notebook báo "Bộ cài không khớp môi trường Kaggle" | Kaggle vừa nâng cấp môi trường. Chạy lại notebook **YuE2 Music Prepare** (Save Version). |
 | Lỗi đỏ "ERROR: pip's dependency resolver..." khi cài | Đây chỉ là cảnh báo, không ảnh hưởng. |
-| Báo "GPU Kaggle hết bộ nhớ" khi tạo bài dài | Notebook Worker trên Kaggle là bản cũ. Tải lại file `notebooks/YuE2_Music_Worker_Kaggle.ipynb` mới nhất, trên Kaggle chọn **File → Import Notebook** để thay, rồi chạy lại. Nếu vẫn lỗi, bớt vài đoạn lời. |
+| Báo "GPU hết bộ nhớ" khi tạo bài dài | Notebook Worker trên Kaggle là bản cũ. Tải lại file `notebooks/YuE2_Music_Worker_Kaggle.ipynb` mới nhất, trên Kaggle chọn **File → Import Notebook** để thay, rồi chạy lại. Nếu vẫn lỗi, bớt vài đoạn lời. |
 | Hết quota GPU tuần | Kaggle cấp lại quota mỗi tuần. Xem quota còn lại ở **Settings → Accelerator quota**. |

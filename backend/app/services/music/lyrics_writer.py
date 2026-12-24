@@ -72,12 +72,16 @@ RULES = """QUY TẮC, XẾP THEO THỨ TỰ ƯU TIÊN (khi hai điều mâu thu�
 6. CÓ VẦN. Trong mỗi đoạn, ít nhất hai câu vần với nhau, vần gần giống là đủ. Mỗi loại đoạn dùng vần riêng.
 7. DỄ HÁT. Mỗi câu một hơi, thường 5 đến 11 chữ, câu dài có dấu phẩy để lấy hơi. Độ dài tự nhiên theo ý, không viết lục bát. Verse 2 nên gần bằng số chữ với Verse 1. Chữ cuối Chorus nên là thanh bằng, dễ ngân.
 8. CÂU MÓC. Chorus có một câu ngắn gọn, dễ nhớ, chứa tên bài. Chorus lặp lại NGUYÊN VĂN ở mỗi lần xuất hiện.
+9. TÊN BÀI như tên một ca khúc đã phát hành: 2 đến 4 chữ, là một hình ảnh hoặc một tâm trạng, đọc lên gợi tò mò. Không cắt một câu nói ra làm tên, không kể lể, không than vãn. Tên hay kiểu "Noel Vắng Em"; tên dở kiểu "Chỉ Là Noel Lạnh Quá". Nghĩ tên cùng lúc với câu móc để tên nằm tự nhiên trong Chorus.
 
 VÍ DỤ LỜI HỎNG (học lỗi để tránh, KHÔNG chép lại):
 - "Giá như hôm đó anh chịu nhìn lên": nhìn lên khỏi cái gì? Người viết biết, người nghe không biết.
 - "Pha xong mới nhớ em đã không còn về": "đã không còn về" lủng củng, không ai nói vậy.
 - "Ghế em hay ngồi, anh vẫn để nguyên đó": kể đồ đạc trong nhà, không ra cảm xúc để hát.
 - "Bàn tay anh giữ mãi một lời hứa": hứa gì, với ai? Nghe kêu mà rỗng.
+- "Anh chẳng trách em đâu giữa muôn ánh đèn": nửa đầu là lời nói, nửa sau là cảnh, ghép vào không dính nhau. Mỗi câu một ý trọn vẹn.
+- "Vết thương trong lòng chưa thể lặng nguôi", "kỷ niệm xưa vỡ tan", "lời hứa nồng nàn": chữ sáo ghép cho đủ câu, ngoài đời không ai nói.
+- Verse 1, Pre-Chorus rồi Verse 2 đều kể em cười vui bên người mới: một ý nhắc ba lần, câu chuyện đứng yên.
 
 TRÌNH BÀY: viết bằng ngôn ngữ của ý tưởng (mặc định tiếng Việt đủ dấu); không viết tắt, không ký hiệu, không emoji, số viết thành chữ. Mỗi đoạn mở đầu bằng thẻ trên một dòng riêng: [Intro], [Verse], [Pre-Chorus], [Chorus], [Bridge], [Outro], không đánh số. [Intro] và [Outro] để trống. Cách nhau một dòng trống. Có thể thêm tiếng đệm trong ngoặc tròn như (oh), tối đa 2 lần cả bài."""
 
@@ -104,7 +108,7 @@ chất giọng "breathy" hoặc "soft" thì arc nên là "build" hoặc "slow_bu
 
 Trả về JSON đúng định dạng:
 {{"story": "câu chuyện của bài, 2 đến 4 câu tiếng Việt dễ hiểu",
-  "title": "tên bài hát ngắn gọn",
+  "title": "tên bài hát theo điều 9",
   "lyrics": "toàn bộ lời có thẻ đoạn, xuống dòng bằng \\n",
   "style": {{"genre": "id", "vocal": "id", "timbres": ["id"], "techniques": ["id"], "emotions": ["id"], "arc": "id", "tempo": "id"}}}}"""
 
@@ -141,7 +145,7 @@ TỰ SOÁT THÊM TỪNG CÂU (đọc to trong đầu như đang hát) và sửa:
 
 {rules}
 
-Giữ ý tưởng, dòng nhạc và những câu đã hay. Sửa tên bài nếu cần để khớp câu móc của Chorus.
+Giữ ý tưởng, dòng nhạc và những câu đã hay. Sửa tên bài theo điều 9 nếu tên còn gượng, và để tên khớp câu móc của Chorus.
 Trả về JSON đúng định dạng:
 {{"title": "tên bài", "lyrics": "toàn bộ lời có thẻ đoạn, xuống dòng bằng \\n", "changes": "tóm tắt ngắn đã sửa gì"}}"""
 

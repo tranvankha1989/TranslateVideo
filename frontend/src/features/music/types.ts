@@ -80,6 +80,9 @@ export interface MusicWorkerHealth {
   auth_ok: boolean;
   /** Máy Modal đang nghỉ, tự bật khi tạo nhạc (app không hỏi để khỏi tốn tiền). */
   on_demand?: boolean;
+  /** Nơi worker đang chạy; null = chưa cấu hình. */
+  host?: "modal" | "huggingface" | "kaggle" | null;
+  gpu_name?: string | null;
   latency_ms: number | null;
   ready_gpus: number;
   gpus: MusicWorkerGpu[];

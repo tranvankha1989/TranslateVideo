@@ -1,5 +1,18 @@
 import { toast } from "sonner";
-import type { MusicOptions, MusicStyleSelection, MusicTrack, StyleGroupKey } from "./types";
+import type { MusicOptions, MusicStyleSelection, MusicTrack, MusicWorkerHealth, StyleGroupKey } from "./types";
+
+/** Tên nơi đang chạy worker kèm card nếu biết, ví dụ "Modal (Tesla T4)". */
+export function hostLabel(health: MusicWorkerHealth | null): string {
+  const name = health?.host && { modal: "Modal", huggingface: "Hugging Face", kaggle: "Kaggle" }[health.host];
+  if (!name) return "máy chủ tạo nhạc";
+  return health?.gpu_name ? `${name} (${health.gpu_name})` : name;
+}
+
+/** Số bản hát tạo được cùng lúc: notebook Kaggle có 2 GPU, Modal và Hugging Face có 1. */
+export function parallelGpus(health: MusicWorkerHealth | null): number {
+  return health?.ready_gpus || (health?.host === "kaggle" ? 2 : 1);
+}
+
 /** Đo trên Kaggle T4 (torch-eager): 454 giây tính toán cho 87 giây nhạc. */
 export const GEN_SECONDS_PER_SONG_SECOND = 5.2;
 /** Đổi sang giọng clone (tách giọng + Seed-VC + ghép) trên T4: bài 163 giây có đổi giọng mất 1868 giây. */

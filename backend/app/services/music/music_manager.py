@@ -337,8 +337,8 @@ def friendly_error(message: Optional[str]) -> Optional[str]:
         return message
     low = message.lower()
     if "outofmemoryerror" in low or "cuda out of memory" in low:
-        return ("GPU Kaggle hết bộ nhớ khi tạo bài này (bài dài so với card T4). "
-                "Hãy import lại notebook YuE2 Music Worker mới nhất (bản 1.2.0 trở lên hỗ trợ bài dài) rồi tạo lại, "
+        return ("GPU hết bộ nhớ khi tạo bài này (bài dài so với card T4). "
+                "Hãy cập nhật YuE2 Music Worker lên bản mới nhất (bản 1.2.0 trở lên hỗ trợ bài dài) rồi tạo lại, "
                 "hoặc rút bớt lời bài hát.")
     return message
 

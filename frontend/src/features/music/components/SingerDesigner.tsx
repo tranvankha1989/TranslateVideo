@@ -148,13 +148,13 @@ export function SingerDesigner({ onClose }: { onClose: () => void }) {
         type="button"
         onClick={audition}
         disabled={sending || !health?.ok}
-        title={health?.ok ? undefined : "Cần bật worker Kaggle trước"}
+        title={health?.ok ? undefined : "Cần bật máy chủ tạo nhạc trước"}
         className="h-10 rounded-xl bg-primary text-black text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <span className={cn("material-symbols-outlined text-[18px]", sending && "animate-spin")}>
           {sending ? "progress_activity" : "graphic_eq"}
         </span>
-        {sending ? "Đang gửi..." : health?.ok ? "Hát thử 2 giọng" : "Cần bật worker Kaggle trước"}
+        {sending ? "Đang gửi..." : health?.ok ? "Hát thử 2 giọng" : "Cần bật máy chủ tạo nhạc trước"}
       </button>
     </div>
   );

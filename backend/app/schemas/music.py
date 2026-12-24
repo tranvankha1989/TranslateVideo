@@ -105,6 +105,10 @@ class MusicWorkerHealth(BaseModel):
     auth_ok: bool = True
     # Máy tính tiền theo thời gian bật (Modal): đang nghỉ, tự bật khi tạo nhạc; app không gọi tới để khỏi giữ máy chạy
     on_demand: bool = False
+    # Nơi worker chạy: modal | huggingface | kaggle (None = chưa cấu hình)
+    host: Optional[str] = None
+    # Tên card của lần kết nối thật gần nhất (máy Modal đang nghỉ thì không hỏi được)
+    gpu_name: Optional[str] = None
     latency_ms: Optional[int] = None
     ready_gpus: int = 0
     gpus: list[MusicWorkerGpu] = Field(default_factory=list)

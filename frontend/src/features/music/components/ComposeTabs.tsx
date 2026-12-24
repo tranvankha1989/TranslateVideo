@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import type { CotMode } from "../types";
-import { estimateSongSeconds, genSeconds } from "../utils";
+import { estimateSongSeconds, genSeconds, hostLabel, parallelGpus } from "../utils";
 import { CarefulToggle, LyricsCheckPanel, LyricsProgressBar } from "./LyricsCheck";
 import { LyricsEditor } from "./LyricsEditor";
 import { StylePanel } from "./StylePanel";
@@ -18,13 +18,17 @@ const COT_MODES: { id: CotMode; label: string; hint: string }[] = [
 
 /** Gửi lời hiện tại sang worker; dùng chung cho cả 2 tab. */
 async function submitSong() {
-  const { generate, lyrics, variants, singerId } = useMusicStore.getState();
+  const { generate, lyrics, singerId, health } = useMusicStore.getState();
   try {
     const tracks = await generate();
     const minutes = Math.ceil(genSeconds(estimateSongSeconds(lyrics), Boolean(singerId)) / 60);
     toast.success(
-      `Đã gửi ${tracks.length} bản sang Kaggle. Mỗi bản mất khoảng ${minutes} phút` +
-        (variants > 1 ? " (2 GPU chạy song song)" : "") +
+      `Đã gửi ${tracks.length} bản sang ${hostLabel(health)}. Mỗi bản mất khoảng ${minutes} phút` +
+        (tracks.length > 1
+          ? parallelGpus(health) > 1
+            ? ` (${parallelGpus(health)} GPU chạy song song)`
+            : ", tạo lần lượt từng bản"
+          : "") +
         ". Theo dõi ở danh sách bên phải; bạn có thể soạn bài tiếp theo hoặc chuyển trang.",
       { duration: 7000 },
     );
@@ -229,6 +233,8 @@ export function CustomTab() {
   const cot = useMusicStore((s) => s.cot);
   const seed = useMusicStore((s) => s.seed);
   const setDraft = useMusicStore((s) => s.setDraft);
+  const health = useMusicStore((s) => s.health);
+  const gpus = parallelGpus(health);
   const writeLyrics = useMusicStore((s) => s.writeLyrics);
   const isWriting = useMusicStore((s) => s.isWritingLyrics);
   const isGenerating = useMusicStore((s) => s.isGenerating);
@@ -344,9 +350,10 @@ export function CustomTab() {
                 </button>
               ))}
             </div>
-            {variants > 2 && (
+            {variants > gpus && (
               <p className="text-[11px] text-amber-400">
-                Kaggle có 2 GPU: bản thứ 3 trở đi phải chờ, tổng thời gian gấp đôi.
+                {hostLabel(health)} chạy {gpus} bản cùng lúc: các bản còn lại phải chờ, tổng thời gian gấp{" "}
+                {Math.ceil(variants / gpus)} lần.
               </p>
             )}
           </div>
