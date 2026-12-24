@@ -2,7 +2,7 @@ export type Weapon = "none" | "sword" | "broken" | "staff" | "guns";
 export type Emotion = "normal" | "calm" | "angry" | "sad" | "scared" | "surprised";
 export type BeatType =
   | "say" | "narrate" | "enter" | "leave" | "fight" | "shoot" | "special" | "finish"
-  | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "wait";
+  | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait";
 export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "snow" | "red";
 export type MusicCue = "none" | "sad" | "tense" | "battle" | "memory" | "epic" | "hope";
 export type Point = [number, number];
@@ -11,6 +11,19 @@ export interface FilmVoice {
   voice_id: string;
   pitch: number;
   speed: number;
+}
+
+export type Element = "lightning" | "fire" | "wind" | "water" | "earth";
+export type Role = "" | "main" | "ally" | "villain" | "side";
+
+/** Một hình thái sau khi thức tỉnh. */
+export interface FilmForm {
+  id: string;
+  name: string;
+  element: Element;
+  color: string;
+  /** Hình riêng; null thì app lấy hình có dấu ấn rồi đổi màu. */
+  image: string | null;
 }
 
 export interface FilmLook {
@@ -24,6 +37,11 @@ export interface FilmLook {
   scarf: string | null;
   head_image: string | null;
   body_image: string | null;
+  /** Màu áo choàng app tự vẽ; null là không có. */
+  cape: string | null;
+  /** Hình có dấu ấn, dùng chung cho các hình thái. */
+  awake_image: string | null;
+  forms: FilmForm[];
   joints: Record<string, Point>;
 }
 
@@ -33,6 +51,7 @@ export interface FilmCharacter {
   personality: string;
   address: string;
   status: string;
+  role: Role;
   weapon: Weapon;
   look: FilmLook;
   voice: FilmVoice;
@@ -52,6 +71,8 @@ export interface FilmBeat {
   shots: number;
   length: "short" | "long";
   seconds: number;
+  /** Hình thái khi thức tỉnh. */
+  form: string | null;
   take: number;
 }
 
@@ -81,6 +102,9 @@ export interface FilmEpisode {
   title: string;
   idea: string;
   summary: string;
+  /** Nguyên văn kịch bản nhập từ file. */
+  source: string;
+  minutes: number;
   title_card: boolean;
   subtitles: boolean;
   scenes: FilmScene[];
@@ -116,6 +140,7 @@ export interface EpisodeCard {
   scenes: number;
   approved: number;
   rendered: number;
+  has_source: boolean;
   output_url: string | null;
 }
 
@@ -138,6 +163,8 @@ export interface SceneState {
   seconds: number;
   has_old_video: boolean;
   weapons: Record<string, Weapon>;
+  /** Những người vào cảnh khi đang thức tỉnh, kèm id hình thái. */
+  awake: Record<string, string>;
 }
 
 export interface EpisodeView {
@@ -156,9 +183,18 @@ export interface WrapUp {
   threads: string[];
 }
 
+/** Cách AI chia file kịch bản, chờ người dùng xem lại. */
+export interface ImportPlan {
+  minutes: number;
+  by_headings: boolean;
+  episodes: { title: string; summary: string; length: number }[];
+  characters: { name: string; personality: string }[];
+  left_out: string[];
+}
+
 export interface FilmJob {
   id: string;
-  kind: "ai" | "panels" | "render" | "join";
+  kind: "ai" | "import" | "panels" | "render" | "join";
   project_id: string;
   episode_id: string;
   scene_ids: string[];

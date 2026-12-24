@@ -16,6 +16,7 @@ from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject
 
 from . import store
+from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
 from .voices import FFMPEG, read_line
 from .writer import Writer
@@ -147,6 +148,7 @@ class FilmManager:
                 e = store.episode_of(p, episode_id)
                 if req.action in ("write", "fix"):
                     e.title, e.idea, e.summary, e.scenes, e.review = new.title, new.idea, new.summary, new.scenes, new.review
+                    e.minutes = new.minutes
                 elif req.action == "review":
                     e.review = new
                 else:
@@ -155,6 +157,28 @@ class FilmManager:
             store.change(project_id, put)
 
         return self._start(job, f"ai-{episode_id}", work)
+
+    def start_import(self, project_id: str, text: str, minutes: float, mode: str, use_headings: bool, api_key: Optional[str]) -> Job:
+        """Đọc kịch bản dài và chia thành từng tập; kết quả chờ người dùng xem lại."""
+        project = store.load(project_id)
+        if any(j.active and j.kind == "import" and j.project_id == project_id for j in self.jobs.values()):
+            raise FilmError("Đang đọc một file kịch bản cho phim này rồi. Đợi xong đã nhé.")
+        text = text.strip()
+        if len(text) < 200:
+            raise FilmError("Kịch bản quá ngắn để chia tập. Hãy tạo một tập rồi gõ thẳng vào ô ý tưởng.")
+        if len(text) > MAX_TEXT:
+            size, most = (f"{n:,}".replace(",", ".") for n in (len(text), MAX_TEXT))
+            raise FilmError(f"Kịch bản dài {size} ký tự, app nhận tối đa {most} mỗi lần. Hãy tách file rồi nhập từng phần.")
+        job = Job("import", project_id, "")
+        writer = Writer(api_key, job.report)
+
+        async def work(job: Job):
+            plan = await Importer(writer._ask, job.report, job.cancel.is_set).plan(project, text, minutes, mode, use_headings)
+            if job.cancel.is_set():
+                raise Cancelled
+            save_plan(project_id, plan)
+
+        return self._start(job, f"import-{project_id}", work)
 
     # ── Tiến trình vẽ ───────────────────────────────────────────────────────
     def _worker(self, job: Optional[Job], spec: dict, work_dir: Path, part: Optional[int] = None, on_line=None) -> None:
@@ -209,16 +233,16 @@ class FilmManager:
             if old != folder:
                 shutil.rmtree(old, ignore_errors=True)
 
-    def character_preview(self, project_id: str, character: FilmCharacter) -> str:
+    def character_preview(self, project_id: str, character: FilmCharacter, form: str = "") -> str:
         files = store.files_dir(project_id)
-        key = digest(store.ENGINE_VERSION, character.look.model_dump(), character.weapon)
+        key = digest(store.ENGINE_VERSION, character.look.model_dump(), character.weapon, form)
         out = files / f"xem_{key}.jpg"
         if not out.is_file():
             store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
             tmp = files / f"tam_{uuid4().hex[:8]}"  # hai yêu cầu cùng lúc không giẫm lên nhau
             tmp.mkdir(exist_ok=True)
             try:
-                self._worker(None, {"kind": "character", "character": character.model_dump(), "files_dir": str(files),
+                self._worker(None, {"kind": "character", "character": character.model_dump(), "form": form, "files_dir": str(files),
                                     "cache_dir": str(store.CACHE_DIR), "out": str(tmp / "xem.jpg")}, tmp)
                 os.replace(tmp / "xem.jpg", out)
             finally:

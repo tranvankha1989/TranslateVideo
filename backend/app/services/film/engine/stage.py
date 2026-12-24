@@ -4,15 +4,12 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from .draw import RR, W, Ht, bgr, circ, limb, line, poly
+from . import elements
+from .draw import RR, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, HEAD, HIP, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, ss
 from .puppet import draw_head, draw_puppet
 
 FPS = 30
-
-
-def U(d):
-    return np.asarray(d, float) / (np.linalg.norm(d) + 1e-6)
 
 
 def last(L, t, d=None):
@@ -41,7 +38,9 @@ class NV(Actor):
         s.off = None
         s.flame = [(0, 1.0)]
         s.fists = [(0, 0)]
+        s.awake = [(0, None)]  # hình thái đang mang (xem elements.py), None là dạng thường
         s.P = None
+        s.cape = None
 
     def aim(s, t0, t1, h, tgt):
         s.aims.append([t0, t1, h, tgt, []])
@@ -300,6 +299,67 @@ def scarf(c, CLK):
     return o
 
 
+def cape(c, CLK):
+    """Áo choàng: chuỗi mắt xích treo ở vai, có trọng lượng, bay ngược hướng di chuyển."""
+    n, seg = 9, 16.5 * c.k
+    o, P, side = [], None, None
+    for i, q in enumerate(CLK):
+        p = c.at(q)
+        r = p[NECK] + (p[HIP] - p[NECK]) * 0.04
+        f = c.f(q)
+        side = f if side is None else side + (f - side) * 0.12
+        if P is None or np.linalg.norm(P[0] - r) > 260:
+            P = np.array([r + [-side * 3.5 * k, -seg * k] for k in range(n)], float)
+            Q = P.copy()
+        up = 1.0 if last(c.awake, q) else 0.0
+        for _ in range(3):
+            w = np.array([-side * (0.62 + 0.30 * np.sin(i / 9.0) + 0.55 * up), 0.16 * np.sin(i / 4.6) + 0.42 * up * (1 + np.sin(i / 3.1)) / 2])
+            vel = (P - Q) * 0.88
+            Q = P.copy()
+            P = P + vel + w * np.linspace(0.2, 1, n)[:, None] * 0.5 + [0, -0.62]
+            for _ in range(8):
+                P[0] = r
+                d = P[1:] - P[:-1]
+                l = np.linalg.norm(d, axis=1)[:, None] + 1e-6
+                e = d * (1 - seg / l) * 0.5
+                P[1:] -= e
+                P[:-1] += e
+            P[0] = r
+            P[:, 1] = np.maximum(P[:, 1], 5)
+        o.append(P.copy())
+    return o
+
+
+def draw_cape(im, v, c, i, mono=None):
+    P = c.cape[i]
+    n = len(P)
+    z = v.z * c.k
+    pt = np.array([v.p(*a) for a in P])
+    d = np.gradient(pt, axis=0)
+    d /= np.linalg.norm(d, axis=1)[:, None] + 1e-6
+    nn = np.stack([-d[:, 1], d[:, 0]], 1)
+    wd = (11 + 37 * (np.arange(n) / (n - 1)) ** 0.75)[:, None] * z
+    L, R = pt + nn * wd, pt - nn * wd
+    teeth = []
+    for k in range(9):  # gấu áo rách: mỏm dài ngắn xen kẽ
+        a = L[-1] + (R[-1] - L[-1]) * k / 8
+        teeth.append(a + d[-1] * z * ((8 + 26 * RR[40 + k][0]) if k % 2 == 0 else -22 * RR[60 + k][1] - 4))
+    edge = np.array([*L, *teeth, *R[::-1]])
+    if mono:
+        poly(im, edge, mono)
+        return
+    col = c.look["cape"]
+    if c.rim:
+        cv2.polylines(im, [np.round(edge * 16).astype(np.int32)], True, c.rim, max(1, int(6 * z)), cv2.LINE_AA, 4)
+    poly(im, edge, col)
+    dark = tuple(k * 0.72 for k in col)
+    for s, w in ((-0.55, 5), (0.05, 7), (0.6, 4)):  # nếp gấp
+        q = pt + nn * wd * s
+        for a, b in zip(q[1:-1], q[2:]):
+            line(im, a, b, dark, w * z)
+    cv2.polylines(im, [np.round(edge * 16).astype(np.int32)], True, tuple(k * 0.45 for k in col), max(1, int(2.4 * z)), cv2.LINE_AA, 4)
+
+
 def body(im, v, c, p, q, w, col, col2, k, ghost=False, extra=0):
     z = v.z * k
     far, near = ((LE, LH), (LK, LF, LT)), ((RE, RH), (RK, RF, RT))
@@ -320,8 +380,11 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     q = [v.p(*a) for a in p]
     fx = c.f(q0)
     H = last(c.hats, q0)
+    if c.cape is not None:
+        draw_cape(im, v, c, i, mono)
+    form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
-        draw_puppet(im, v, p, k, fx, c.look["body_image"], c.look.get("joints"), mono)
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"))
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -352,6 +415,9 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         leg(near[1], C)
         line(im, q[NECK], h, C, w + ex)
         circ(im, h, r + ex / 2, C)
+        if c.cape is not None and not mono and not ps:  # cổ áo choàng
+            nk = np.array(q[NECK]) + u * 3 * z
+            line(im, nk - t * 15 * z - u * 5 * z, nk + t * 15 * z - u * 7 * z, c.look["cape"], 17 * z)
         if H and ps:
             hat(im, v, b, u, t, z, mono=(c.rim, ex / 2))
         limb(im, q[NECK], q[near[0][0]], q[near[0][1]], C, w * 0.95 + ex)
@@ -374,7 +440,7 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         if ln == "top":
             circ(im, h + u * r * 1.5, r * 0.42, c.look["hair_color"])
     if c.look.get("head_image"):
-        draw_head(im, c.look["head_image"], h, r, u, fx)
+        draw_head(im, form or c.look["head_image"], h, r, u, fx)
         if H:
             hat(im, v, b, u, t, z)
         limb(im, q[NECK], q[near[0][0]], q[near[0][1]], c.c, w * 0.95)
@@ -415,6 +481,7 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
 
 
 def weapon(im, fx, v, c, p, q0, E):
+    form = last(c.awake, q0)
     kd = last(c.wpn, q0)
     z = v.z * c.k
     if kd == "guns":
@@ -449,8 +516,11 @@ def weapon(im, fx, v, c, p, q0, E):
                 [a + d * 12 * z - n * 5.5 * z, b - d * 22 * z - n * 4.5 * z, b, b - d * 22 * z + n * 4.5 * z, a + d * 12 * z + n * 5.5 * z],
                 bgr(214, 244, 255),
             )
-            poly(im, [a + d * 12 * z, b - d * 22 * z, b, b - d * 22 * z + n * 4.5 * z, a + d * 12 * z + n * 5.5 * z], bgr(130, 204, 244))
-        if E > 0:
+            edge = form["col"] if form else bgr(130, 204, 244)
+            poly(im, [a + d * 12 * z, b - d * 22 * z, b, b - d * 22 * z + n * 4.5 * z, a + d * 12 * z + n * 5.5 * z], edge)
+        if form:
+            elements.blade(im, fx, v, c, a, b, z, q0, form)
+        elif E > 0:
             line(fx, a / 2 + d * 6 * z, b / 2, (E, E * 0.55, E * 0.12), (8 + 9 * E) * z / 2)
 
 
@@ -581,6 +651,9 @@ def frame(S, i):
             trail(f, fx, v, c, q, 0.7)
         man(f, v, c, p, i, q, mouth=amp if who == c.id else 0)
         weapon(f, fx, v, c, p, q, 0.22 if kd == "sword" else 0)
+        form = last(c.awake, q)
+        if form:
+            elements.around(f, fx, v, c, p, i, q, form)
         if last(c.fists, q):
             for j, sd in ((LH, 4), (RH, 5)):
                 D.flame(f, fx, v, q, lambda t, j=j, c=c: c.at(t)[j], 1.6, 25, sd, 7, glow=0.22)

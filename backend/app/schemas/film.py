@@ -11,11 +11,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 Color = str
 Weapon = Literal["none", "sword", "broken", "staff", "guns"]
 BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "special", "finish", "fall", "get_up",
-                   "kneel", "break_weapon", "get_weapon", "wait"]
+                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait"]
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
 Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red"]
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
 HEX = r"^#[0-9a-fA-F]{6}$"
+MAX_SOURCE = 60_000  # ký tự nguyên văn tối đa của một tập
 FILE_NAME = r"^[a-z0-9_]+\.(png|jpg)$"
 
 
@@ -33,6 +34,15 @@ class FilmVoice(_Model):
     speed: float = Field(default=1.0, ge=.7, le=1.4)
 
 
+class FilmForm(_Model):
+    """Một hình thái sau khi thức tỉnh, mỗi cái một hệ sức mạnh."""
+    id: str = Field(default_factory=lambda: new_id("ht"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
+    name: str = Field(default="", max_length=40)
+    element: Literal["lightning", "fire", "wind", "water", "earth"] = "lightning"
+    color: str = Field(default="#35e0ff", pattern=HEX)
+    image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình riêng; không có thì lấy awake_image đổi màu dấu ấn
+
+
 class FilmLook(_Model):
     mode: Literal["design", "head", "body"] = "design"
     size: Literal["adult", "child"] = "adult"
@@ -44,6 +54,9 @@ class FilmLook(_Model):
     scarf: Optional[str] = Field(default=None, pattern=HEX)
     head_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     body_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
+    cape: Optional[str] = Field(default=None, pattern=HEX)            # màu áo choàng app tự vẽ
+    awake_image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình có dấu ấn, dùng chung cho các hình thái, cùng dáng với hình thường
+    forms: list[FilmForm] = Field(default_factory=list, max_length=8)
     joints: dict[str, tuple[float, float]] = Field(default_factory=dict)
 
 
@@ -53,6 +66,7 @@ class FilmCharacter(_Model):
     personality: str = Field(default="", max_length=400)
     address: str = Field(default="", max_length=200)  # cách xưng hô
     status: str = Field(default="", max_length=400)   # tình trạng tới tập gần nhất
+    role: Literal["", "main", "ally", "villain", "side"] = ""
     weapon: Weapon = "none"                            # vũ khí lúc bắt đầu phim
     look: FilmLook = Field(default_factory=FilmLook)
     voice: FilmVoice = Field(default_factory=FilmVoice)
@@ -72,6 +86,7 @@ class FilmBeat(_Model):
     shots: int = Field(default=5, ge=1, le=10)
     length: Literal["short", "long"] = "short"
     seconds: float = Field(default=1.2, ge=.3, le=6)
+    form: Optional[str] = Field(default=None, max_length=40)  # hình thái khi "awaken"
     take: int = Field(default=0, ge=0, le=999)  # số lần "đọc lại"
 
 
@@ -115,6 +130,8 @@ class FilmEpisode(_Model):
     title: str = Field(default="", max_length=120)
     idea: str = Field(default="", max_length=3000)
     summary: str = Field(default="", max_length=1500)
+    source: str = Field(default="", max_length=MAX_SOURCE)  # nguyên văn kịch bản nhập từ file
+    minutes: float = Field(default=2, ge=.5, le=8)
     title_card: bool = True
     subtitles: bool = True
     scenes: list[FilmScene] = Field(default_factory=list, max_length=30)
@@ -152,6 +169,7 @@ class UpdateEpisodeRequest(_Model):
     title: Optional[str] = Field(default=None, max_length=120)
     idea: Optional[str] = Field(default=None, max_length=3000)
     summary: Optional[str] = Field(default=None, max_length=1500)
+    source: Optional[str] = Field(default=None, max_length=MAX_SOURCE)
     title_card: Optional[bool] = None
     subtitles: Optional[bool] = None
     scenes: Optional[list[FilmScene]] = Field(default=None, max_length=30)
@@ -160,6 +178,44 @@ class UpdateEpisodeRequest(_Model):
 class CreateEpisodeRequest(_Model):
     title: str = Field(default="", max_length=120)
     idea: str = Field(default="", max_length=3000)
+
+
+class ImportEpisode(_Model):
+    title: str = Field(default="", max_length=120)
+    summary: str = Field(default="", max_length=1500)
+    source: str = Field(default="", max_length=MAX_SOURCE)
+
+
+class ImportCharacter(_Model):
+    name: str = Field(min_length=1, max_length=60)
+    gender: Literal["male", "female"] = "male"
+    size: Literal["adult", "child"] = "adult"
+    personality: str = Field(default="", max_length=400)
+    address: str = Field(default="", max_length=200)
+    weapon: Weapon = "none"
+    hair: Literal["none", "white", "spiky", "top", "fire"] = "none"
+    hat: bool = False
+    beard: bool = False
+
+
+class ImportPlan(_Model):
+    """Cách AI chia file kịch bản, chờ người dùng xem lại."""
+    minutes: float = Field(default=2, ge=.5, le=8)
+    by_headings: bool = False
+    story: str = Field(default="", max_length=3000)
+    episodes: list[ImportEpisode]
+    characters: list[ImportCharacter] = Field(default_factory=list)
+    left_out: list[str] = Field(default_factory=list)  # nhân vật phụ vượt quá số tối đa
+
+
+class ImportApplyEpisode(_Model):
+    title: str = Field(default="", max_length=120)
+    parts: list[int] = Field(min_length=1)  # các phần liền nhau trong bản chia, gộp thành một tập
+
+
+class ImportApplyRequest(_Model):
+    episodes: list[ImportApplyEpisode] = Field(min_length=1)
+    characters: list[int] = Field(default_factory=list)
 
 
 class ApproveRequest(_Model):
@@ -181,6 +237,7 @@ class AiRequest(_Model):
 
 class CharacterPreviewRequest(_Model):
     character: FilmCharacter
+    form: str = Field(default="", max_length=40)
 
     @field_validator("character", mode="before")
     @classmethod

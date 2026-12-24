@@ -1,4 +1,4 @@
-import { BEATS, EMOTIONS, NEEDS_TARGET, NO_ACTOR, newBeat, WEAPONS } from "../options";
+import { BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, WEAPONS } from "../options";
 import type { BeatType, FilmBeat, FilmCharacter } from "../types";
 import { Check, Field, Select } from "./ui";
 
@@ -15,6 +15,8 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
   const pick = (v: string | null) => (v ? people : [{ value: "", label: "Chọn…" }, ...people]);
   const t = beat.type;
 
+  const forms = characters.find((c) => c.id === beat.who)?.look.forms ?? [];
+
   const setType = (type: BeatType) => {
     const other = characters.find((c) => c.id !== beat.who)?.id ?? null;
     const fresh = newBeat(type, beat.who ?? characters[0]?.id ?? null, beat.target ?? other);
@@ -28,7 +30,7 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
       </Field>
       {!NO_ACTOR.includes(t) && (
         <Field label={t === "fight" ? "Người thắng" : t === "say" ? "Người nói" : "Nhân vật"}>
-          <Select value={beat.who ?? ""} options={pick(beat.who)} onChange={(who) => onChange({ who: who || null, ...(who === beat.target ? { target: beat.who } : {}) })} />
+          <Select value={beat.who ?? ""} options={pick(beat.who)} onChange={(who) => onChange({ who: who || null, form: null, ...(who === beat.target ? { target: beat.who } : {}) })} />
         </Field>
       )}
       {NEEDS_TARGET.includes(t) && (
@@ -72,6 +74,15 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
           </Field>
           <Check checked={beat.run} onChange={(run) => onChange({ run })}>Chạy</Check>
         </>
+      )}
+      {t === "awaken" && !!forms.length && (
+        <Field label="Hình thái">
+          <Select
+            value={forms.find((f) => f.id === beat.form)?.id ?? forms[0].id}
+            options={forms.map((f) => ({ value: f.id, label: formName(f) }))}
+            onChange={(form) => onChange({ form })}
+          />
+        </Field>
       )}
       {t === "get_weapon" && (
         <Field label="Cầm">

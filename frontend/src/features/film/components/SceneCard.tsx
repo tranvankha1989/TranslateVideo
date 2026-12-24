@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { BACKGROUNDS, BEATS, formatSeconds, MUSIC, newBeat, WEAPONS } from "../options";
+import { BACKGROUNDS, BEATS, formatSeconds, formNameOf, MUSIC, newBeat, WEAPONS } from "../options";
 import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneState } from "../types";
 import { ComicPanel } from "./ComicPanel";
 import { Btn, Check, Confirm, Field, Icon, inputClass, Progress, Select } from "./ui";
@@ -44,6 +44,8 @@ export function SceneCard(props: SceneCardProps) {
   const approved = !!state?.approved;
   const video = state?.video_url;
   const armed = Object.entries(state?.weapons ?? {}).filter(([, w]) => w !== "none");
+  const awake = Object.entries(state?.awake ?? {});
+  const nameOf = (id: string) => project.characters.find((c) => c.id === id)?.name ?? "?";
 
   const setBeat = (id: string, patch: Partial<FilmBeat>) => onChange({ beats: scene.beats.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
   const move = (i: number, by: number) => {
@@ -184,7 +186,12 @@ export function SceneCard(props: SceneCardProps) {
         )}
         {!!armed.length && (
           <p className="text-xs text-on-surface-variant">
-            Vũ khí lúc vào cảnh: {armed.map(([id, w]) => `${project.characters.find((c) => c.id === id)?.name ?? "?"} cầm ${WEAPONS[w].toLowerCase()}`).join(", ")}
+            Vũ khí lúc vào cảnh: {armed.map(([id, w]) => `${nameOf(id)} cầm ${WEAPONS[w].toLowerCase()}`).join(", ")}
+          </p>
+        )}
+        {!!awake.length && (
+          <p className="text-xs text-on-surface-variant">
+            Đang thức tỉnh lúc vào cảnh: {awake.map(([id, form]) => [nameOf(id), formNameOf(project.characters.find((c) => c.id === id), form)].filter(Boolean).join(" – ")).join(", ")}
           </p>
         )}
       </div>

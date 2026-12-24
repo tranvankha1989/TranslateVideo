@@ -15,6 +15,7 @@ export const isJobActive = (j: FilmJob) => j.status === "queued" || j.status ===
 
 const DONE_TEXT: Record<FilmJob["kind"], string> = {
   ai: "Biên kịch AI đã làm xong.",
+  import: "Đã chia xong kịch bản thành từng tập, mời bạn xem lại.",
   panels: "",
   render: "Đã dựng xong các cảnh.",
   join: "Đã ghép xong tập phim!",

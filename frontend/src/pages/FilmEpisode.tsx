@@ -132,6 +132,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
       <ScriptBox
         view={view}
         job={aiJob}
+        onSource={(source) => api.setMeta({ source })}
         onWrite={(instruction, minutes) => start(() => filmApi.ai(projectId, episodeId, "write", { instruction, minutes }))}
         onReview={() => start(() => filmApi.ai(projectId, episodeId, "review"))}
         onFix={() => start(() => filmApi.ai(projectId, episodeId, "fix"))}

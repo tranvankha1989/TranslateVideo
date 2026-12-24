@@ -1,18 +1,13 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { EPISODE_LENGTHS } from "../options";
 import type { EpisodeView, FilmJob } from "../types";
 import { Btn, Confirm, Field, inputClass, Progress, Select } from "./ui";
-
-const LENGTHS = [
-  { value: "1", label: "Khoảng 1 phút" },
-  { value: "2", label: "Khoảng 2 phút" },
-  { value: "3", label: "Khoảng 3 phút" },
-  { value: "5", label: "Khoảng 5 phút" },
-];
 
 interface ScriptBoxProps {
   view: EpisodeView;
   job: FilmJob | null;
+  onSource: (source: string) => Promise<void>;
   onWrite: (idea: string, minutes: number) => void;
   onReview: () => void;
   onFix: () => void;
@@ -21,12 +16,13 @@ interface ScriptBoxProps {
 }
 
 /** Bước 1: viết kịch bản và nghe người kiểm duyệt AI góp ý. */
-export function ScriptBox({ view, job, onWrite, onReview, onFix, onCancel, onAddScene }: ScriptBoxProps) {
+export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onCancel, onAddScene }: ScriptBoxProps) {
   const { episode, project } = view;
   const [idea, setIdea] = useState(episode.idea);
-  const [minutes, setMinutes] = useState("2");
+  const [minutes, setMinutes] = useState(String(episode.minutes));
   const [rewriting, setRewriting] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const hasSource = !!episode.source.trim();
   const empty = !episode.scenes.length;
   const review = episode.review;
   const general = review?.notes.filter((n) => !n.scene_id) ?? [];
@@ -48,19 +44,33 @@ export function ScriptBox({ view, job, onWrite, onReview, onFix, onCancel, onAdd
     <section className="glass-card rounded-2xl border border-white/5 p-6 flex flex-col gap-4">
       {empty || rewriting ? (
         <>
-          <h2 className="text-lg font-semibold text-on-surface">{empty ? "Tập này kể chuyện gì?" : "Viết lại cả tập"}</h2>
-          <Field label="Ý tưởng" hint="Vài câu là đủ. AI đọc các tập trước, tính cách nhân vật và chuyện còn dang dở rồi viết tiếp.">
+          <h2 className="text-lg font-semibold text-on-surface">{!empty ? "Viết lại cả tập" : hasSource ? "Viết phân cảnh từ kịch bản gốc" : "Tập này kể chuyện gì?"}</h2>
+          {hasSource && (
+            <details className="rounded-lg border border-white/10 p-4">
+              <summary className="text-sm text-on-surface cursor-pointer">Kịch bản gốc ({episode.source.length.toLocaleString("vi-VN")} ký tự), bấm để xem và sửa</summary>
+              <textarea
+                key={episode.source}
+                defaultValue={episode.source}
+                rows={14}
+                maxLength={60000}
+                aria-label="Kịch bản gốc"
+                className={cn(inputClass, "mt-4 leading-relaxed")}
+                onBlur={(e) => { if (e.target.value !== episode.source) void onSource(e.target.value); }}
+              />
+            </details>
+          )}
+          <Field label={hasSource ? "Dặn thêm biên kịch (không bắt buộc)" : "Ý tưởng"} hint={hasSource ? "AI bám sát kịch bản gốc ở trên. Chỉ ghi khi bạn muốn đổi gì đó." : "Vài câu là đủ. AI đọc các tập trước, tính cách nhân vật và chuyện còn dang dở rồi viết tiếp."}>
             <textarea
-              rows={4}
+              rows={hasSource ? 2 : 4}
               maxLength={3000}
               className={inputClass}
               value={idea}
-              placeholder="Ví dụ: Kiếm khách lên núi tuyết tìm thợ rèn làm lại thanh kiếm, nhưng ông thợ rèn không chịu"
+              placeholder={hasSource ? "Ví dụ: thêm một trận đánh ở cuối tập" : "Ví dụ: Kiếm khách lên núi tuyết tìm thợ rèn làm lại thanh kiếm, nhưng ông thợ rèn không chịu"}
               onChange={(e) => setIdea(e.target.value)}
             />
           </Field>
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Độ dài"><Select value={minutes} options={LENGTHS} onChange={setMinutes} /></Field>
+            <Field label="Độ dài"><Select value={minutes} options={EPISODE_LENGTHS} onChange={setMinutes} /></Field>
             <Btn tone="primary" icon="auto_awesome" disabled={!project.characters.length} onClick={() => (empty ? onWrite(idea, Number(minutes)) : setConfirming(true))}>Viết kịch bản</Btn>
             {empty ? <Btn icon="edit" disabled={!project.characters.length} onClick={onAddScene}>Tự viết tay</Btn> : <Btn onClick={() => setRewriting(false)}>Thôi</Btn>}
           </div>

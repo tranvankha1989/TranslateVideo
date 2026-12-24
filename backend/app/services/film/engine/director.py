@@ -6,18 +6,21 @@ import colorsys
 import random
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from . import draw as D
+from . import elements
 from .draw import RR, bgr, circ, line, poly
 from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, pose, ss
-from .stage import NV, Canh, scarf
+from .stage import NV, Canh, cape, scarf
 
 SLASH = [("02_09", 50, 66, 82), ("02_09", 122, 132, 142), ("02_09", 184, 195, 206)]
 PUNCH = [("144_20", 262, 276, 288, HIP), ("113_13", 46, 55, 64, NECK)]
 KICK = [("135_07", 17, 30.5, 44, HEAD), ("135_11", 72, 84.5, 100, CHEST)]
 BLADES = ("sword", "broken", "staff")
 EYES = {"angry": "angry", "scared": "wide", "surprised": "wide", "sad": "normal", "calm": "normal", "normal": "normal"}
+AWAKE = "*"  # hậu tố trong sổ vũ khí: người này đang mang hình thái nào
 WALK, RUN = 10.0, 13.5  # quãng đường mỗi khung
 
 
@@ -46,6 +49,7 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
         "hat": bool(L.get("hat")), "hair": None if L.get("hair") in (None, "none") else L["hair"],
         "hair_color": bgr(*_rgb(L.get("hair_color"), (222, 222, 230))), "beard": bool(L.get("beard")),
         "scarf": bgr(*_rgb(L.get("scarf"))) if L.get("scarf") else None,
+        "cape": bgr(*_rgb(L.get("cape"))) if L.get("cape") else None,
         "eyes": "fire" if L.get("hair") == "fire" else "normal",
     }
     if dark:
@@ -56,11 +60,29 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
         look["hair"] = "fire" if look["hair"] == "fire" else None
     if mode == "body" and L.get("body_image") and (files_dir / L["body_image"]).is_file():
         look.update(body_image=str(files_dir / L["body_image"]), joints=L.get("joints") or {}, scarf=None, hat=False)
+    normal = look.get("body_image") or look.get("head_image")
+    shared = _file(files_dir, L.get("awake_image")) if normal else None
+    look["forms"] = {}
+    for m in L.get("forms") or []:
+        el = m.get("element") if m.get("element") in elements.COLORS else "lightning"
+        col = bgr(*_rgb(m.get("color"), elements.COLORS[el]))
+        own = _file(files_dir, m.get("image")) if normal else None
+        look["forms"][m["id"]] = {"el": el, "col": col, "image": own or ((shared, normal, col) if shared else None)}
     return look
 
 
+def _file(folder: Path, name):
+    return str(folder / name) if name and (folder / name).is_file() else None
+
+
+def form_of(look: dict, form_id) -> dict:
+    """Hình thái theo id; không rõ thì lấy cái đầu tiên của nhân vật, chưa đặt cái nào thì là lôi."""
+    forms = look["forms"]
+    return forms.get(form_id) or next(iter(forms.values()), elements.DEFAULT)
+
+
 def next_weapons(weapons: dict, scene: dict) -> dict:
-    """Vũ khí của từng người sau khi hết cảnh (kiếm gãy thì các cảnh sau vẫn gãy)."""
+    """Vũ khí và dạng thức tỉnh của từng người sau khi hết cảnh (kiếm gãy thì các cảnh sau vẫn gãy)."""
     out = dict(weapons)
     for b in scene.get("beats") or []:
         who = b.get("who")
@@ -68,6 +90,10 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
             out[who] = "broken"
         elif b.get("type") == "get_weapon" and who:
             out[who] = b.get("weapon") or "none"
+        elif b.get("type") == "awaken" and who:
+            out[who + AWAKE] = b.get("form") or "awake"
+        elif b.get("type") == "calm_down" and who:
+            out.pop(who + AWAKE, None)
     return out
 
 
@@ -130,6 +156,8 @@ class Director:
         for a in S.nv:
             if a.look.get("scarf"):
                 a.P = scarf(a, S.CLK)
+            if a.look.get("cape"):
+                a.cape = cape(a, S.CLK)
         return S
 
     def _mark(self, b, start, hits, cams):
@@ -145,10 +173,13 @@ class Director:
             q = self.S.shots[-1][0] + .6
         elif kind == "break_weapon":
             q = start + 19
+        elif kind == "awaken":
+            q = self.peak
         self.marks[b["id"]] = q
 
     def _spawn(self, who, x, face, t):
         a = NV(who, x, face, self.looks[who], self._weapon_key(self.weapons.get(who)))
+        a.awake = [(0, form_of(a.look, self.weapons[who + AWAKE]) if who + AWAKE in self.weapons else None)]
         if t > 0:
             a.vis = [(0, 0), (t, 1)]
         self.S.add(a)
@@ -540,7 +571,9 @@ class Director:
             v.move(t, t + 16, max(self.limit[0], min(self.limit[1], v.x(t) + a.f(t) * back)), "out")
             v.play(t, "02_09", 160, 182, .75, bl=8)
         fire = self.looks[a.id]["hair"] == "fire"
-        cols = (bgr(226, 60, 30), bgr(255, 170, 40), bgr(255, 250, 214)) if fire else (bgr(40, 130, 240), bgr(120, 220, 255), bgr(255, 255, 255))
+        form = form_of(a.look, self.weapons[a.id + AWAKE]) if a.id + AWAKE in self.weapons else None
+        cols = elements.tones(form["col"]) if form else (bgr(226, 60, 30), bgr(255, 170, 40), bgr(255, 250, 214)) if fire else (bgr(40, 130, 240), bgr(120, 220, 255), bgr(255, 255, 255))
+        light = cols[2][::-1]
         a.eye.append((t, "angry"))
         v.eye.append((t, "wide"))
         c0 = t + 4
@@ -559,10 +592,12 @@ class Director:
         S.dim.append((c0, c2, .45))
         S.shk += [(c1, 18)] + [(c1 + k * 6, 8) for k in range(1, 9)]
         S.sfx += [(c0, "charge", .9, 0), (c1, "beam", 1., 0), (c2 - 2, "boom", .8, 0)]
-        S.post.append(_beam(a, v, c0, c1, c2, cols, blocked and blade, fire))
+        if form:
+            S.sfx += [(c1, elements.SOUND[form["el"]], .8, 0), (c1 + 24, elements.SOUND[form["el"]], .5, 0)]
+        S.post.append(_beam(a, v, c0, c1, c2, cols, blocked and blade, fire, form))
         self._cam_close(t, a, 1.45, -5)
         self._cam_wide(c1 - 7, True, .05)
-        S.flash.append((c2 - 2, 8, (255, 240, 214) if fire else (220, 240, 255)))
+        S.flash.append((c2 - 2, 8, light if form else (255, 240, 214) if fire else (220, 240, 255)))
         if not blocked:
             S.shk.append((c2, 40))
             self._knock_down(v, c2, -a.f(t), 340)
@@ -693,6 +728,53 @@ class Director:
         self._idle(a.id, t + 46, 10)
         self.t = t + 54
 
+    def do_awaken(self, b):
+        """Gồng tụ lực -> bung sức mạnh theo hệ -> hiện hình thái. Đang thức tỉnh sẵn thì chỉ đổi hình thái, nhanh hơn."""
+        a = self._need(b.get("who"))
+        if a is None:
+            return
+        S, t = self.S, self.t
+        quick = a.id + AWAKE in self.weapons
+        form = form_of(a.look, b.get("form"))
+        light = elements.tones(form["col"])[2][::-1]
+        c0, c1 = t + 4, t + (24 if quick else 50)
+        self.peak = c1 + 12
+        self._bars(0)
+        self._cam_close(t, a, 1.55, -30)
+        a.play(c0, "90_12", 77, 94, .65, bl=7)
+        a.eye += [(t, "closed"), (c1, "angry"), (c1 + 60, "normal")]
+        S.dim.append((c0, c1 + 34, .5))
+        S.sfx += [(c0, "charge", .9, 0), (c1 - 2, elements.SOUND[form["el"]], 1., 0), (c1, "boom", .5 if quick else .8, 0)]
+        S.shk += [(c0 + k * 8, 4) for k in range(2 if quick else 5)] + [(c1, 16 if quick else 34)]
+        S.post.append(_burst(a, c0, c1, form))
+        S.flash.append((c1, 6 if quick else 9, light))
+        S.dust.append((c1 + 1, a.x(c1), 20, 300, 80, 0))
+        a.awake.append((c1, form))
+        self.weapons[a.id + AWAKE] = b.get("form") or "awake"
+        self._cam_wide(c1 + 1, True, .3)
+        for who, o in self.on.items():
+            if o is not a:
+                o.eye += [(c0, "wide"), (c1 + 50, "normal")]
+                if self.state[who] == "stand" and abs(o.x(c1) - a.x(c1)) < 420:
+                    x = o.x(c1) + (60 if o.x(c1) >= a.x(c1) else -60)
+                    o.move(c1, c1 + 14, max(self.limit[0], min(self.limit[1], x)), "out")
+        self._idle(a.id, c1 + 26, 12)
+        self.last_speaker = None
+        self.t = c1 + (40 if quick else 56)
+
+    def do_calm_down(self, b):
+        a = self._need(b.get("who"))
+        if a is None or a.id + AWAKE not in self.weapons:
+            return
+        t = self.t
+        self._cam_close(t, a, 1.6, -20)
+        a.eye += [(t, "closed"), (t + 34, "normal")]
+        self.S.flash.append((t + 18, 6, (225, 248, 255)))
+        self.S.sfx.append((t + 18, "cloth", .6, 0))
+        a.awake.append((t + 18, None))
+        self.weapons.pop(a.id + AWAKE)
+        self.t = t + 42
+
     def do_get_weapon(self, b):
         a = self._need(b.get("who"))
         if a is None:
@@ -719,6 +801,31 @@ def _spark(t0, x, y, col, n=20):
             D.star(f, fx, v, x, y, 96 * (1 - a / 7), bgr(*col), .4)
         D.sparks(f, fx, v, q, x, y, t0, n, bgr(*col), 17, int(t0) % 90, 17)
         return f
+    return fx_
+
+
+def _burst(a, c0, c1, form):
+    """Sức mạnh tụ vào người, rồi bung ra cùng vòng xung kích."""
+    col = form["col"]
+
+    def fx_(f, fx, v, q, i):
+        if not c0 < q < c1 + 20:
+            return f
+        o = a.at(q)[CHEST]
+        z = v.z
+        if q < c1:
+            elements.gather(f, fx, v, o, (q - c0) / (c1 - c0), i, q, form)
+            return f
+        s = q - c1
+        g = 1 - s / 20
+        elements.erupt(f, fx, v, o, s, i, q, c1, form)
+        ring = f.copy()
+        c = [int(k) for k in v.p(o[0], 6)]
+        rad = int((60 + 46 * s) * z)
+        for w, cl in ((16, col), (6, (255, 255, 255))):
+            cv2.ellipse(ring, c, (rad, max(1, int(rad * .2))), 0, 0, 360, cl, max(1, int(w * g * z)), cv2.LINE_AA)
+        D.sparks(f, fx, v, q, o[0], o[1], c1, 40, col, 26, int(c1) % 90, 18)
+        return cv2.addWeighted(ring, g, f, 1 - g, 0)
     return fx_
 
 
@@ -754,8 +861,8 @@ def _blade_tip(t0, p0, face):
     return fx_
 
 
-def _beam(a, v, c0, c1, c2, cols, split, fire):
-    outer = (.1, .5, 1.3) if fire else (1.2, .6, .15)
+def _beam(a, v, c0, c1, c2, cols, split, fire, form=None):
+    outer = tuple(1.1 * k / 255 for k in form["col"]) if form else (.1, .5, 1.3) if fire else (1.2, .6, .15)
 
     def fx_(f, fx, w, q, i):
         pa = a.at(q)
@@ -779,6 +886,8 @@ def _beam(a, v, c0, c1, c2, cols, split, fire):
             goal = np.array([v.x(q) - d * 122, 172.]) if split else np.array([v.x(c1) + d * (30 if not split else 0), 165.])
             tip = b0 + (goal - b0) * e
             D.beam(f, fx, w, b0, tip, 56, cols, q, 2)
+            if form:
+                elements.along(f, fx, w, b0, tip, i, q, form)
             if e >= 1:
                 if split:
                     for sg in (1, -1):

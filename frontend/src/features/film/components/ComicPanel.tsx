@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { playLine } from "../api";
-import { BEATS, describeBeat } from "../options";
+import { BEATS, describeBeat, formNameOf } from "../options";
 import type { FilmBase, FilmBeat, PanelImage } from "../types";
 import { BeatForm } from "./BeatForm";
 import { Btn, Icon } from "./ui";
@@ -25,6 +25,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "…";
+  const told = describeBeat(beat, name, formNameOf(project.characters.find((c) => c.id === beat.who), beat.form));
   const spoken = beat.type === "say" || beat.type === "narrate";
   const voice = beat.type === "narrate" ? project.narrator : project.characters.find((c) => c.id === beat.who)?.voice;
   const head = beat.who ? image?.heads[beat.who] : undefined;
@@ -49,7 +50,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
     <article className={cn("flex flex-col rounded-xl border-2 bg-[#0b101c]", open ? "border-primary/60" : "border-black")}>
       <div className="relative aspect-video overflow-hidden rounded-t-[10px] bg-surface-dim">
         {image ? (
-          <img src={image.url} alt={describeBeat(beat, name)} className={cn("size-full object-cover transition-opacity", !fresh && "opacity-40")} />
+          <img src={image.url} alt={told} className={cn("size-full object-cover transition-opacity", !fresh && "opacity-40")} />
         ) : (
           <div className="size-full flex items-center justify-center"><Icon name={BEATS[beat.type].icon} className="text-5xl text-white/15" /></div>
         )}
@@ -73,7 +74,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
       <div className="flex flex-col gap-2 p-3">
         <div className="flex items-start gap-2">
           <Icon name={BEATS[beat.type].icon} className="text-primary mt-1 text-lg" />
-          <p className="text-sm text-on-surface flex-1 min-w-0 leading-relaxed">{describeBeat(beat, name)}</p>
+          <p className="text-sm text-on-surface flex-1 min-w-0 leading-relaxed">{told}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1 -mx-1">
           {spoken && (

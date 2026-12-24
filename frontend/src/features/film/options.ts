@@ -1,4 +1,4 @@
-import type { Background, BeatType, Emotion, FilmBeat, FilmCharacter, FilmScene, MusicCue, Weapon } from "./types";
+import type { Background, BeatType, Element, Emotion, FilmBeat, FilmCharacter, FilmForm, FilmScene, MusicCue, Role, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -9,6 +9,14 @@ export const BACKGROUNDS: Record<Background, string> = {
   snow: "Núi tuyết",
   red: "Trời đỏ máu",
 };
+
+/** Độ dài một tập phim, tính bằng phút. */
+export const EPISODE_LENGTHS = [
+  { value: "1", label: "Khoảng 1 phút" },
+  { value: "2", label: "Khoảng 2 phút" },
+  { value: "3", label: "Khoảng 3 phút" },
+  { value: "5", label: "Khoảng 5 phút" },
+];
 
 export const MUSIC: Record<MusicCue, string> = {
   none: "Không nhạc",
@@ -27,6 +35,37 @@ export const WEAPONS: Record<Weapon, string> = {
   staff: "Gậy",
   guns: "Hai súng",
 };
+
+export const ROLES: Record<Role, string> = {
+  "": "Chưa chọn",
+  main: "Nhân vật chính",
+  ally: "Đồng đội",
+  villain: "Phản diện",
+  side: "Nhân vật phụ",
+};
+
+export const ELEMENTS: Record<Element, { label: string; color: string }> = {
+  lightning: { label: "Lôi (sấm sét)", color: "#35e0ff" },
+  fire: { label: "Hỏa (lửa)", color: "#ff7a1e" },
+  wind: { label: "Phong (gió)", color: "#8cf0b4" },
+  water: { label: "Thủy (nước)", color: "#3c8cff" },
+  earth: { label: "Thổ (đất đá)", color: "#d0964a" },
+};
+export const MAX_FORMS = 8;
+
+const shortElement = (e: Element) => ELEMENTS[e].label.split(" (")[0];
+export const formName = (f: FilmForm) => f.name.trim() || `Hệ ${shortElement(f.element)}`;
+
+/** Tên hình thái của một người; không rõ id thì là hình thái đầu tiên, giống lúc dựng phim. */
+export function formNameOf(c: FilmCharacter | undefined, id: string | null | undefined): string {
+  const form = c?.look.forms.find((f) => f.id === id) ?? c?.look.forms[0];
+  return form ? formName(form) : "";
+}
+
+export function newForm(have: FilmForm[]): FilmForm {
+  const element = (Object.keys(ELEMENTS) as Element[]).find((e) => !have.some((f) => f.element === e)) ?? "lightning";
+  return { id: newId("ht"), name: "", element, color: ELEMENTS[element].color, image: null };
+}
 
 export const EMOTIONS: Record<Emotion, string> = {
   normal: "Bình thường",
@@ -51,6 +90,8 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   kneel: { label: "Quỳ xuống", icon: "airline_seat_recline_normal" },
   break_weapon: { label: "Gãy kiếm", icon: "content_cut" },
   get_weapon: { label: "Nhận / cất vũ khí", icon: "back_hand" },
+  awaken: { label: "Thức tỉnh / đổi hình thái", icon: "flare" },
+  calm_down: { label: "Hết thức tỉnh", icon: "nightlight" },
   wait: { label: "Khoảng lặng", icon: "hourglass_empty" },
 };
 
@@ -61,7 +102,7 @@ const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g,
 
 export function newBeat(type: BeatType, who: string | null, target: string | null): FilmBeat {
   return {
-    id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, take: 0,
+    id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, form: null, take: 0,
     who: NO_ACTOR.includes(type) ? null : who,
     target: NEEDS_TARGET.includes(type) ? target : null,
     weapon: type === "get_weapon" ? "sword" : "none",
@@ -80,17 +121,18 @@ export function newScene(after?: FilmScene): FilmScene {
 export function newCharacter(voiceId: string, index: number): FilmCharacter {
   const colors = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"];
   return {
-    id: newId("nv"), name: "", personality: "", address: "", status: "", weapon: "none",
+    id: newId("nv"), name: "", personality: "", address: "", status: "", role: "", weapon: "none",
     look: {
       mode: "design", size: "adult", color: colors[index % colors.length], hat: false, hair: "none", hair_color: "#dedee6",
-      beard: false, scarf: null, head_image: null, body_image: null, joints: {},
+      beard: false, scarf: null, head_image: null, body_image: null,
+      cape: null, awake_image: null, forms: [], joints: {},
     },
     voice: { voice_id: voiceId, pitch: 0, speed: 1 },
   };
 }
 
 /** Câu tả ngắn hành động của một bước, đặt dưới khung tranh. */
-export function describeBeat(b: FilmBeat, name: (id: string | null) => string): string {
+export function describeBeat(b: FilmBeat, name: (id: string | null) => string, form = ""): string {
   const a = name(b.who);
   const v = name(b.target);
   switch (b.type) {
@@ -107,6 +149,8 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string): 
     case "kneel": return `${a} quỳ xuống`;
     case "break_weapon": return `Kiếm của ${a} bị gãy`;
     case "get_weapon": return b.weapon === "none" ? `${a} cất vũ khí` : `${a} cầm ${WEAPONS[b.weapon].toLowerCase()}`;
+    case "awaken": return form ? `${a} thức tỉnh: ${form}` : `${a} thức tỉnh`;
+    case "calm_down": return `${a} trở lại bình thường`;
     case "wait": return `Khoảng lặng ${b.seconds} giây`;
   }
 }

@@ -6,7 +6,7 @@ Lần đầu, bấm **Mở phim mẫu** để có sẵn phim "Chiếc nón của
 
 ## 1. Tạo nhân vật
 
-Trong trang phim, bấm **Thêm nhân vật**. Có 3 cách làm ngoại hình:
+Trong trang phim, bấm **Thêm nhân vật**. Lưu xong một người thì bấm lại để thêm người tiếp theo, mỗi phim tối đa 20 người, mỗi cảnh nên có không quá 4 người. Chọn **Vai trò** (chính, đồng đội, phản diện, phụ) để biên kịch AI viết đúng vai. Có 3 cách làm ngoại hình:
 
 | Cách | Dùng khi |
 | :--- | :--- |
@@ -16,7 +16,18 @@ Trong trang phim, bấm **Thêm nhân vật**. Có 3 cách làm ngoại hình:
 
 Với hình vẽ toàn thân: hình một người đứng thẳng, tay chân dang nhẹ, nền trắng hoặc trong suốt. App tự bỏ nền, sau đó bạn kéo các chấm xanh tới đúng khớp (vai, khuỷu, gối…). Hình xem thử bên trên đổi theo.
 
-Phần **Lồng tiếng**: nên chọn cho mỗi người một giọng khác nhau, rồi chỉnh trầm bổng và tốc độ. Bấm **Nghe thử** trước khi lưu. Muốn thêm giọng thì vào trang Tạo giọng mới.
+**Áo choàng bay:** đánh dấu mục này để app tự vẽ áo choàng bay theo gió. Áo choàng có sẵn trong hình của bạn sẽ được bỏ đi, vì áo vẽ liền vào người thì không cử động được.
+
+**Thức tỉnh và các hình thái:** dành cho nhân vật có nhiều kỹ năng, mỗi kỹ năng một vẻ khác nhau.
+
+1. Tải hình thường (chưa có dấu ấn) ở phần Ngoại hình.
+2. Bấm **Thêm hình thái** cho từng kỹ năng: chọn hệ (Lôi, Hỏa, Phong, Thủy, Thổ), màu và tên. Mỗi người tối đa 8 hình thái.
+3. Bấm **Tải hình có dấu ấn**. Chỉ cần một hình, cùng dáng, cùng khổ với hình thường, chỉ khác dấu ấn: app tự đổi màu dấu ấn theo từng hình thái. Hình thái nào muốn khác hẳn thì bấm **Tải hình riêng**.
+4. Trong truyện tranh, thêm khung **Thức tỉnh / đổi hình thái** vào đúng lúc bạn muốn. Lần đầu là cảnh thức tỉnh lớn; đang thức tỉnh mà đổi sang hệ khác thì chuyển nhanh.
+
+Sau đó vũ khí và khung **Tung chưởng** tự mang hiệu ứng của hệ đang dùng. Nhân vật giữ hình thái qua các cảnh và tập sau, tới khi có khung **Hết thức tỉnh**.
+
+Phần **Lồng tiếng**: khung **Lời thoại** do chính nhân vật nói bằng giọng này, khung **Người kể chuyện** dùng giọng người kể. Nên chọn cho mỗi người một giọng khác nhau, rồi chỉnh trầm bổng và tốc độ. Bấm **Nghe thử** trước khi lưu. Muốn thêm giọng thì vào trang Tạo giọng mới.
 
 ## 2. Viết và kiểm duyệt kịch bản
 
@@ -25,6 +36,15 @@ Phần **Lồng tiếng**: nên chọn cho mỗi người một giọng khác nh
 3. Bấm **Sửa theo góp ý** nếu đồng ý, hoặc bỏ qua. Bạn là người duyệt cuối.
 
 Không muốn dùng AI thì bấm **Tự viết tay** rồi thêm từng khung.
+
+### Có sẵn kịch bản dài (file .txt)
+
+1. Trong trang phim bấm **Nhập kịch bản**, chọn file .txt hoặc dán chữ vào. Tối đa 600.000 ký tự mỗi lần. File Word thì lưu thành Văn bản thuần (.txt) trước.
+2. Chọn độ dài mỗi tập và cách chia: theo mục Tập / Chương có sẵn trong file, hoặc để AI tự chia. Truyện dài thì chọn **Rút gọn**.
+3. Bấm **Xem bản chia tập**: đổi tên tập, gộp tập, bỏ bớt nhân vật, rồi bấm **Tạo tập**.
+4. Mở từng tập, bấm **Viết kịch bản**. AI viết thành phân cảnh, bám theo kịch bản gốc của tập đó. Từ đây làm như bình thường: xem truyện tranh, duyệt từng cảnh, dựng video.
+
+Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập trước.
 
 ## 3. Xem và sửa truyện tranh
 

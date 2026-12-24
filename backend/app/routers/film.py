@@ -5,7 +5,7 @@ API Làm phim người que theo dự án: nhân vật, kịch bản, truyện tr
 """
 import asyncio
 from contextlib import contextmanager
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
@@ -19,13 +19,14 @@ from app.schemas.film import (
     FilmEpisode,
     FilmProject,
     FilmVoice,
+    ImportApplyRequest,
     ReadLineRequest,
     SceneIdsRequest,
     UpdateEpisodeRequest,
     UpdateFilmRequest,
     new_id,
 )
-from app.services.film import store
+from app.services.film import importer, store
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
 from app.services.film.sample import sample_project
@@ -34,6 +35,7 @@ from app.services.film.voices import default_voices, read_line
 
 router = APIRouter(prefix="/api/film", tags=["Film"])
 MAX_IMAGE = 15 * 1024 * 1024
+MAX_SCRIPT = 5 * 1024 * 1024
 
 
 @contextmanager
@@ -63,6 +65,7 @@ def _overview(p: FilmProject) -> dict:
         out = e.output and (store.project_dir(p.id) / e.output.file)
         episodes.append({"id": e.id, "title": e.title, "idea": e.idea, "summary": e.summary, "scenes": len(e.scenes),
                          "approved": sum(s["approved"] for s in states), "rendered": sum(bool(s["video_url"]) for s in states),
+                         "has_source": bool(e.source.strip()),
                          "output_url": store.url(out) if out and out.is_file() else None})
     return {**p.model_dump(exclude={"episodes"}), "episodes": episodes}
 
@@ -144,7 +147,7 @@ async def preview_character(pid: str, req: CharacterPreviewRequest):
     with friendly():
         store.load(pid)
         try:
-            return {"url": await asyncio.to_thread(film_manager.character_preview, pid, req.character)}
+            return {"url": await asyncio.to_thread(film_manager.character_preview, pid, req.character, req.form)}
         except RuntimeError as exc:
             raise HTTPException(500, f"Không vẽ được nhân vật: {exc}") from exc
 
@@ -199,6 +202,46 @@ async def read_text(pid: str, req: ReadLineRequest):
         except Exception as exc:
             raise HTTPException(502, f"Máy đọc giọng đang gặp lỗi: {exc}") from exc
     return {"url": store.url(path)}
+
+
+# ── Nhập kịch bản từ file ───────────────────────────────────────────────────
+@router.post("/projects/{pid}/import")
+async def import_script(pid: str, file: Optional[UploadFile] = File(None), text: str = Form(""), minutes: float = Form(3, ge=.5, le=8),
+                        mode: Literal["full", "short"] = Form("full"), use_headings: bool = Form(True), api_key: str = Form("")):
+    """Đọc file .txt (hoặc chữ dán vào) rồi nhờ AI chia thành từng tập."""
+    with friendly():
+        if file:
+            data = await file.read(MAX_SCRIPT + 1)
+            if len(data) > MAX_SCRIPT:
+                raise FilmError("File lớn quá 5 MB. Hãy tách file rồi nhập từng phần.")
+            text = importer.decode(data)
+        return film_manager.start_import(pid, text, minutes, mode, use_headings, api_key or None).view()
+
+
+@router.get("/projects/{pid}/import")
+def get_import(pid: str):
+    with friendly():
+        store.load(pid)
+        plan = importer.load_plan(pid)
+    if not plan:
+        return {"plan": None}
+    data = plan.model_dump()
+    for e in data["episodes"]:
+        e["length"] = len(e["source"])
+    return {"plan": data}
+
+
+@router.post("/projects/{pid}/import/apply")
+def apply_import(pid: str, req: ImportApplyRequest):
+    with friendly():
+        return _overview(importer.apply_plan(pid, req, default_voices()))
+
+
+@router.delete("/projects/{pid}/import")
+def drop_import(pid: str):
+    with friendly():
+        importer.drop_plan(pid)
+    return {"ok": True}
 
 
 # ── Tập phim ────────────────────────────────────────────────────────────────

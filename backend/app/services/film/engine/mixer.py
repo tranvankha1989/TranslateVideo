@@ -121,6 +121,14 @@ class SceneMixer:
             put("bed", _bp(self.noise(D), 180, 900)[:len(k)] * (.5 + .5 * np.sin(k * .8) ** 2), 0, .05 * g)
         elif name == "thunder":
             put("fx", pick("thunder"), t, .55 * g, pan)
+        elif name == "blaze":  # lửa bùng lên một lúc
+            x = _sound("fire")
+            x = x[:min(len(x), int(1.6 * SR))]
+            put("fx", x * np.linspace(1, 0, len(x)).reshape(-1, *[1] * (x.ndim - 1)), t, .9 * g, pan)
+        elif name == "splash":
+            put("fx", _lay((_sound("splash"), 1), (_speed(_sound("splash"), .7), .7)), t, .8 * g, pan)
+        elif name == "rock":
+            put("big", _lay((_sound("stone"), 1), (_speed(_sound("stone"), .6), .8), (_sound("crack"), .3)), t, .8 * g, pan)
         elif name == "cloth":
             put("fx", _lay((vary(pick("cloth")), 1), (pick("swish"), .3)), t, .5 * g, pan)
         elif name == "step":

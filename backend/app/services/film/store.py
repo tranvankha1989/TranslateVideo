@@ -12,7 +12,7 @@ from typing import Callable, Optional
 from app.core.config import OUTPUTS_DIR, logger
 from app.schemas.film import FilmEpisode, FilmProject, FilmScene
 
-from .engine.director import next_weapons
+from .engine.director import AWAKE, next_weapons
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
@@ -104,7 +104,11 @@ def scene_of(episode: FilmEpisode, scene_id: str) -> FilmScene:
 
 # ── Trạng thái suy ra từ nội dung ───────────────────────────────────────────
 def scene_content(scene: FilmScene) -> dict:
-    return scene.model_dump(exclude={"approved_hash"})
+    data = scene.model_dump(exclude={"approved_hash"})
+    for b in data["beats"]:
+        if b["form"] is None:  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
+            b.pop("form")
+    return data
 
 
 def approval_hash(scene: FilmScene) -> str:
@@ -136,7 +140,14 @@ def cast_ids(scene: FilmScene) -> list[str]:
 def _cast(project: FilmProject, scene: FilmScene, voices: bool) -> list:
     ids = set(cast_ids(scene))
     keep = {"id", "look"} | ({"voice"} if voices else set())
-    return [c.model_dump(include=keep) for c in project.characters if c.id in ids]
+    out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
+    for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
+        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "forms", "awake_image")}
+    return out
+
+
+def _carried(weapons: dict, ids: list[str]) -> dict:
+    return {k: weapons.get(k) for k in ids} | {k + AWAKE: weapons[k + AWAKE] for k in ids if k + AWAKE in weapons}
 
 
 def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
@@ -146,7 +157,7 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
     for b in data["beats"]:  # lời thoại nằm trong bong bóng, đổi chữ không phải vẽ lại
         b.update(text=bool(b["text"].strip()), take=0)
     ids = cast_ids(scene)
-    return digest(ENGINE_VERSION, data, _cast(project, scene, False), {k: weapons.get(k) for k in ids})
+    return digest(ENGINE_VERSION, data, _cast(project, scene, False), _carried(weapons, ids))
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> str:
@@ -155,7 +166,7 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
         data.pop(k)
     ids = cast_ids(scene)
     narrator = project.narrator.model_dump() if any(b.type == "narrate" for b in scene.beats) else None
-    return digest(ENGINE_VERSION, data, _cast(project, scene, True), {k: weapons.get(k) for k in ids}, narrator, episode.subtitles)
+    return digest(ENGINE_VERSION, data, _cast(project, scene, True), _carried(weapons, ids), narrator, episode.subtitles)
 
 
 def scene_dir(project_id: str, scene_id: str) -> Path:
@@ -184,6 +195,7 @@ def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
             "video_url": url(video) if video.is_file() else None, "seconds": round(seconds, 1),
             "has_old_video": not video.is_file() and any(base.glob("phim-*/scene.mp4")),
             "weapons": {k: v for k, v in weapons[s.id].items() if k in cast_ids(s)},
+            "awake": {k: weapons[s.id][k + AWAKE] for k in cast_ids(s) if k + AWAKE in weapons[s.id]},
         })
     return out
 

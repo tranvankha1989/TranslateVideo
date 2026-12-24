@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, Point,
+  AiAction, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -40,8 +40,8 @@ export const filmApi = {
 
   saveCharacter: (pid: string, c: FilmCharacter) => request<FilmOverview>(`/projects/${pid}/characters`, "PUT", c),
   removeCharacter: (pid: string, cid: string) => request<FilmOverview>(`/projects/${pid}/characters/${cid}`, "DELETE"),
-  previewCharacter: (pid: string, character: FilmCharacter) =>
-    request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character }),
+  previewCharacter: (pid: string, character: FilmCharacter, form: string) =>
+    request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character, form }),
   joints: () => request<Record<string, Point>>("/joints"),
   upload: (pid: string, kind: "head" | "body" | "background", file: File) => {
     const form = new FormData();
@@ -50,6 +50,21 @@ export const filmApi = {
     return request<{ file: string }>(`/projects/${pid}/images`, "POST", form);
   },
   fileUrl: (pid: string, file: string) => `${API_BASE_URL}/outputs/films/${pid}/files/${file}`,
+
+  importScript: (pid: string, o: { file: File | null; text: string; minutes: string; mode: string; use_headings: boolean }) => {
+    const form = new FormData();
+    if (o.file) form.append("file", o.file);
+    else form.append("text", o.text);
+    form.append("minutes", o.minutes);
+    form.append("mode", o.mode);
+    form.append("use_headings", String(o.use_headings));
+    form.append("api_key", getGeminiKey());
+    return request<FilmJob>(`/projects/${pid}/import`, "POST", form);
+  },
+  importPlan: (pid: string) => request<{ plan: ImportPlan | null }>(`/projects/${pid}/import`),
+  applyImport: (pid: string, body: { episodes: { title: string; parts: number[] }[]; characters: number[] }) =>
+    request<FilmOverview>(`/projects/${pid}/import/apply`, "POST", body),
+  dropImport: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}/import`, "DELETE"),
 
   createEpisode: (pid: string, title: string, idea: string) =>
     request<EpisodeView>(`/projects/${pid}/episodes`, "POST", { title, idea }),

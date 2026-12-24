@@ -95,8 +95,8 @@ def render_audio(job):
 def render_character(job):
     """Hình xem thử nhân vật (đứng, đánh, chạy)."""
     from .backgrounds import load_background
-    from .director import actor_look
-    from .stage import NV, Canh, frame
+    from .director import actor_look, form_of
+    from .stage import NV, Canh, cape, frame
 
     art = load_background("sunset", Path(job["cache_dir"]))
     S = Canh("thu", "sunset", art)
@@ -107,10 +107,14 @@ def render_character(job):
         a = NV(str(x), x, 1, look, w)
         a.play(-60, *seg)
         a.hot = [(-99, 99)] if x == 0 else []
+        a.awake = [(0, form_of(look, job.get("form")) if x > 0 and look["forms"] else None)]  # người bên phải: hình thái đang xem
         S.add(a)
     S.cams, S.end, S.bar, S.fin = [(0, "cat", (0, 160, 1.35))], 6, [(0, 0)], 0
+    S.end = 40 if look.get("cape") else 6  # áo choàng cần vài nhịp để rũ xuống tự nhiên
     S.xong()
-    img = cv2.resize(frame(S, 2), (1280, 720), interpolation=cv2.INTER_AREA)[60:660]
+    for a in S.nv:
+        a.cape = cape(a, S.CLK) if look.get("cape") else None
+    img = cv2.resize(frame(S, S.N - 2 if look.get("cape") else 2), (1280, 720), interpolation=cv2.INTER_AREA)[60:660]
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 88])
     Path(job["out"]).write_bytes(buf.tobytes())
 

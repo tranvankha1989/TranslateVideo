@@ -3,9 +3,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { filmApi } from "@/features/film/api";
 import { CharacterEditor } from "@/features/film/components/CharacterEditor";
+import { ImportScript } from "@/features/film/components/ImportScript";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
 import { VoicePicker } from "@/features/film/components/VoicePicker";
-import { newCharacter, WEAPONS } from "@/features/film/options";
+import { newCharacter, ROLES, WEAPONS } from "@/features/film/options";
 import type { EpisodeCard, FilmBase, FilmCharacter, FilmOverview } from "@/features/film/types";
 
 export default function FilmProject() {
@@ -29,7 +30,7 @@ export default function FilmProject() {
     (async () => {
       for (const c of characters ?? []) {
         if (stopped) return;
-        const { url } = await filmApi.previewCharacter(projectId, c).catch(() => ({ url: "" }));
+        const { url } = await filmApi.previewCharacter(projectId, c, "").catch(() => ({ url: "" }));
         if (!stopped) setFaces((f) => ({ ...f, [c.id]: url }));
       }
     })();
@@ -96,12 +97,13 @@ export default function FilmProject() {
       </header>
 
       <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold text-on-surface">Các tập</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-semibold text-on-surface mr-auto">Các tập</h2>
+          <ImportScript film={film} onDone={setFilm} />
           <Btn tone="primary" icon="add" busy={busy} onClick={addEpisode}>Tập {film.episodes.length + 1}</Btn>
         </div>
         {!film.episodes.length && (
-          <p className="text-sm text-on-surface-variant">Chưa có tập nào. {film.characters.length ? "Bấm nút Tập 1 để bắt đầu viết." : "Hãy thêm nhân vật trước, rồi viết tập đầu."}</p>
+          <p className="text-sm text-on-surface-variant">Chưa có tập nào. {film.characters.length ? "Bấm nút Tập 1 để bắt đầu viết." : "Hãy thêm nhân vật trước, rồi viết tập đầu. Có sẵn kịch bản dài thì bấm Nhập kịch bản, AI chia tập và tạo nhân vật giúp bạn."}</p>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {film.episodes.map((e, i) => (
@@ -110,7 +112,7 @@ export default function FilmProject() {
                 <h3 className="font-semibold text-on-surface">Tập {i + 1}{e.title && `: ${e.title}`}</h3>
                 <p className="text-sm text-on-surface-variant line-clamp-3">{e.summary || e.idea || "Chưa có nội dung"}</p>
                 <p className="text-xs text-on-surface-variant">
-                  {e.scenes ? `${e.scenes} cảnh · đã duyệt ${e.approved} · đã dựng ${e.rendered}` : "Chưa có kịch bản"}
+                  {e.scenes ? `${e.scenes} cảnh · đã duyệt ${e.approved} · đã dựng ${e.rendered}` : e.has_source ? "Có kịch bản gốc, chưa viết phân cảnh" : "Chưa có kịch bản"}
                   {e.output_url && <span className="text-emerald-300"> · đã ghép phim</span>}
                 </p>
               </Link>
@@ -135,7 +137,7 @@ export default function FilmProject() {
                 <div className="p-4 flex flex-col gap-1">
                   <h3 className="font-semibold text-on-surface">{c.name}</h3>
                   <p className="text-xs text-on-surface-variant line-clamp-2">{c.personality || "Chưa ghi tính cách"}</p>
-                  <p className="text-xs text-on-surface-variant line-clamp-2">{WEAPONS[c.weapon]}{c.status && ` · ${c.status}`}</p>
+                  <p className="text-xs text-on-surface-variant line-clamp-2">{c.role && `${ROLES[c.role]} · `}{WEAPONS[c.weapon]}{c.status && ` · ${c.status}`}</p>
                 </div>
               </button>
               <div className="flex justify-between px-2 pb-2">

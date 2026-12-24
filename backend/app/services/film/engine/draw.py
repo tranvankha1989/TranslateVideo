@@ -46,6 +46,10 @@ def ip(q):
     return (int(round(q[0] * S)), int(round(q[1] * S)))
 
 
+def U(d):
+    return np.asarray(d, float) / (np.linalg.norm(d) + 1e-6)
+
+
 def line(im, a, b, c, w):
     cv2.line(im, ip(a), ip(b), c, max(1, int(round(w))), cv2.LINE_AA, 4)
 
@@ -57,6 +61,23 @@ def circ(im, a, r, c, w=-1):
 
 def poly(im, pts, c):
     cv2.fillPoly(im, [np.round(np.array(pts) * S).astype(np.int32)], c, cv2.LINE_AA, 4)
+
+
+def bolt(f, fx, a, b, col, w, seed, jag=0.2, glow=0.5):
+    """Một tia điện gãy khúc từ a tới b (điểm ảnh); seed đổi thì tia đổi dáng."""
+    a, b = np.array(a, float), np.array(b, float)
+    d = b - a
+    n = np.array([-d[1], d[0]])
+    pts = [a]
+    for k in range(1, 6):
+        pts.append(a + d * k / 6 + n * (RR[(seed * 7 + k * 13) % 6000][k % 6] - 0.5) * 2 * jag)
+    pts.append(b)
+    g = tuple(glow * c / 255 for c in col)
+    for p, q in zip(pts, pts[1:]):
+        line(f, p, q, col, w * 2.2)
+        line(fx, p / 2, q / 2, g, w * 2)
+    for p, q in zip(pts, pts[1:]):
+        line(f, p, q, (255, 255, 255), w)
 
 
 def limb(im, a, b, c, col, w):
@@ -137,7 +158,7 @@ def shadow(f, v, p, bx):
     f[y0:y1, x0:x1] = (f[y0:y1, x0:x1] * (1 - M) + np.array(bgr(24, 20, 44)) * M).astype(np.uint8)
 
 
-def flame(im, fx, v, s, org, rate, size, seed, life=11, wind=(0, 0), t0=-1e9, t1=1e9, glow=0.35):
+def flame(im, fx, v, s, org, rate, size, seed, life=11, wind=(0, 0), t0=-1e9, t1=1e9, glow=0.35, cols=None):
     """lửa kiểu hoạt hình: hạt sinh ra ở org(t), bay lên rồi nhỏ dần"""
     L = []
     for k in range(int((s - life) * rate), int(s * rate) + 1):
@@ -154,7 +175,9 @@ def flame(im, fx, v, s, org, rate, size, seed, life=11, wind=(0, 0), t0=-1e9, t1
         x = o[0] + (r[0] - 0.5) * size * 1.1 + (wind[0] + (r[2] - 0.5) * 3.2) * a * life + np.sin(a * 5 + r[3] * 6) * size * 0.22
         y = o[1] + (r[1] - 0.5) * size * 0.6 + (4.2 + 5.5 * r[4]) * a * life * size / 34 + wind[1] * a * life
         L.append((a, v.p(x, y), size * (0.40 + 0.36 * r[5]) * (1 - a) ** 0.6 * v.z, np.sin(a * 6 + r[3] * 6) * 0.45 + wind[0] * 0.12))
-    for sc, col, lim in ((1, bgr(214, 52, 30), 1), (0.76, bgr(255, 132, 24), 0.8), (0.46, bgr(255, 226, 96), 0.55)):
+    c0, c1, c2 = cols or (bgr(214, 52, 30), bgr(255, 132, 24), bgr(255, 226, 96))
+    lit = tuple(glow * k / 255 for k in cols[1]) if cols else (0.05 * glow, 0.35 * glow, 1.0 * glow)
+    for sc, col, lim in ((1, c0, 1), (0.76, c1, 0.8), (0.46, c2, 0.55)):
         for a, q, r, k in L:
             if a < lim:
                 R = r * sc * (1 if a < lim * 0.6 else (1 - (a - lim * 0.6) / (lim * 0.4)) ** 0.5)
@@ -173,7 +196,7 @@ def flame(im, fx, v, s, org, rate, size, seed, life=11, wind=(0, 0), t0=-1e9, t1
                     col,
                 )
     for a, q, r, k in L:
-        circ(fx, np.array(q) / 2, r * 0.6, (0.05 * glow, 0.35 * glow, 1.0 * glow))
+        circ(fx, np.array(q) / 2, r * 0.6, lit)
 
 
 def sparks(im, fx, v, s, x, y, t0, n, col, pw, seed, life=16, g=0.55):

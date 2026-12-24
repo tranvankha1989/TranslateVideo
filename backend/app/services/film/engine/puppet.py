@@ -37,8 +37,9 @@ def read_rgba(path: Path) -> np.ndarray:
         img = (img / 257).astype(np.uint8)
     if img.ndim == 2:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
-    if img.shape[2] == 4:
+    if img.shape[2] == 4 and (img[..., 3] < 250).any():  # ảnh chụp màn hình có kênh trong suốt nhưng nền vẫn đặc
         return img
+    img = img[..., :3].copy()
     return np.dstack([img, _cut_out(img)])
 
 
@@ -55,6 +56,24 @@ def _cut_out(img: np.ndarray) -> np.ndarray:
     alpha = 255 - mask[1:-1, 1:-1]
     alpha = cv2.erode(alpha, np.ones((3, 3), np.uint8))
     return cv2.GaussianBlur(alpha, (0, 0), .8)
+
+
+def _picture(src) -> np.ndarray:
+    """src là đường dẫn hình, hoặc (hình thức tỉnh, hình thường, màu): đổi phần khác nhau giữa hai hình sang màu đó."""
+    if isinstance(src, str):
+        return read_rgba(Path(src))
+    awake, normal, col = src
+    img, old = read_rgba(Path(awake)), read_rgba(Path(normal))
+    if old.shape != img.shape:
+        old = cv2.resize(old, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
+    px = img[..., :3].astype(np.float32)
+    diff = np.abs(px - old[..., :3]).max(2) * (img[..., 3] > 0)
+    w = np.clip((cv2.GaussianBlur(diff, (0, 0), 1.2) - 10) / 30, 0, 1)[..., None]
+    top = px.max(2, keepdims=True)
+    sat = 1 - px.min(2, keepdims=True) / (top + 1e-6)
+    tint = np.array(col, np.float32) / max(col)
+    img[..., :3] = np.clip(px * (1 - w) + top * (1 - sat * (1 - tint)) * w, 0, 255).astype(np.uint8)
+    return img
 
 
 def save_clean_png(src: bytes, dest: Path) -> tuple[int, int]:
@@ -80,8 +99,8 @@ def save_clean_png(src: bytes, dest: Path) -> tuple[int, int]:
 
 
 @lru_cache(maxsize=16)
-def _pieces(path: str, mtime: float, joints: tuple):
-    img = read_rgba(Path(path))
+def _pieces(src, joints: tuple, cape=None):
+    img = _picture(src)
     h, w = img.shape[:2]
     J = {k: np.array([x * w, y * h]) for k, (x, y) in {**DEFAULT_JOINTS, **dict(joints)}.items()}
     Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -98,10 +117,16 @@ def _pieces(path: str, mtime: float, joints: tuple):
     out = {}
     for i, (name, a, b) in enumerate(BONES):
         m = (owner == i).astype(np.uint8) * 255
+        if cape is not None and name != "head":
+            m[_is_cape(img, dist[i], J[a], J[b], name, size, cape)] = 0
         # chờm qua mảnh kề một chút quanh khớp để không hở khi gập
         for j in (a, b):
             near = np.hypot(X - J[j][0], Y - J[j][1]) < size * (.030 if name not in ("body", "head") else .02)
             m[near] = 255
+        if cape is not None and name != "head":  # vụn áo choàng còn sót: chỉ giữ mảng lớn nhất
+            _, lab, stat, _ = cv2.connectedComponentsWithStats((np.minimum(m, img[..., 3]) > 60).astype(np.uint8))
+            if len(stat) > 2:
+                m[(lab > 0) & (lab != 1 + stat[1:, cv2.CC_STAT_AREA].argmax())] = 0
         m = np.minimum(m, img[..., 3])
         ys, xs = np.where(m > 0)
         if not len(xs):
@@ -110,6 +135,23 @@ def _pieces(path: str, mtime: float, joints: tuple):
         piece = np.dstack([img[y0:y1, x0:x1, :3], cv2.GaussianBlur(m, (0, 0), .7)[y0:y1, x0:x1]])
         out[name] = (piece, J[a] - [x0, y0], J[b] - [x0, y0])
     return out, size
+
+
+def _is_cape(img, r, p, q, name, size, cape):
+    """Điểm ảnh thuộc áo choàng vẽ sẵn trong hình (app tự vẽ áo choàng khác, bay theo chuyển động)."""
+    limit = size * {"body": .060, "arm": .045, "leg": .060}[name[:3] if name != "body" else name]
+    line = np.zeros(img.shape[:2], np.uint8)
+    u, v = p + (q - p) * .25, p + (q - p) * .8
+    cv2.line(line, tuple(int(k) for k in u), tuple(int(k) for k in v), 255, max(2, int(size * .015)))
+    core = img[(line > 0) & (img[..., 3] > 200)][:, :3].astype(np.float32)
+    far = r > limit
+    if not len(core):
+        return far
+    px = img[..., :3].astype(np.float32)
+    skin = np.linalg.norm(px - np.median(core, 0), axis=2)
+    cloth = np.linalg.norm(px - np.array(cape, np.float32), axis=2)
+    collar = np.hypot(*(np.mgrid[0:img.shape[0], 0:img.shape[1]] - p[::-1, None, None])) < size * .11 if name == "body" else False
+    return (far | ((cloth < skin) & (r > limit * .4))) & ~np.asarray(collar)
 
 
 def _paste(im, piece, M):
@@ -127,9 +169,9 @@ def _paste(im, piece, M):
     im[y0:y1, x0:x1] = (im[y0:y1, x0:x1] * (1 - a) + q[..., :3] * a).astype(np.uint8)
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None):
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None):
     """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh)."""
-    pieces, size = _pieces(str(path), Path(path).stat().st_mtime, tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items())))
+    pieces, size = _pieces(path, tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items())), cape)
     q = np.array([v.p(*a) for a in p])
     up = q[NECK] - q[HIP]
     sh = q[NECK] - up * .10
@@ -158,13 +200,13 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None):
 
 
 @lru_cache(maxsize=16)
-def head_image(path: str, mtime: float):
-    return read_rgba(Path(path))
+def head_image(src):
+    return _picture(src)
 
 
 def draw_head(im, path, centre, radius, up, facing):
     """Gắn ảnh khuôn mặt vào đầu; up = hướng lên của đầu trên màn hình."""
-    img = head_image(str(path), Path(path).stat().st_mtime)
+    img = head_image(path)
     h, w = img.shape[:2]
     g = 2.5 * radius / max(h, w)
     u = np.asarray(up, float) / (np.linalg.norm(up) + 1e-6)

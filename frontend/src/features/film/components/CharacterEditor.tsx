@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { WEAPONS } from "../options";
-import type { FilmCharacter, FilmLook, FilmOverview } from "../types";
+import { ELEMENTS, MAX_FORMS, newForm, ROLES, WEAPONS } from "../options";
+import type { Element, FilmCharacter, FilmForm, FilmLook, FilmOverview } from "../types";
 import { JointEditor } from "./JointEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
 import { VoicePicker } from "./VoicePicker";
@@ -13,6 +13,7 @@ const MODES = [
   { id: "head", label: "Gắn hình vào đầu", icon: "face", hint: "Tải khuôn mặt bạn vẽ" },
   { id: "body", label: "Hình vẽ toàn thân", icon: "accessibility_new", hint: "App cho hình của bạn cử động" },
 ] as const;
+const ELEMENT_NAMES = Object.fromEntries(Object.entries(ELEMENTS).map(([k, v]) => [k, v.label])) as Record<Element, string>;
 const HAIR = { none: "Không tóc", white: "Tóc xoã", spiky: "Tóc dựng", top: "Tóc búi", fire: "Tóc lửa" };
 
 interface CharacterEditorProps {
@@ -27,25 +28,43 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
   const [c, setC] = useState(character);
   const [preview, setPreview] = useState("");
   const [drawing, setDrawing] = useState(false);
-  const [busy, setBusy] = useState<"" | "save" | "upload">("");
+  const [busy, setBusy] = useState("");
   const file = useRef<HTMLInputElement>(null);
+  const awakeFile = useRef<HTMLInputElement>(null);
+  const awakeFor = useRef(""); // đang tải hình cho hình thái nào, trống là hình dùng chung
+  const [shown, setShown] = useState(character.look.forms[0]?.id ?? "");
   const look = c.look;
 
   const set = (patch: Partial<FilmCharacter>) => setC((v) => ({ ...v, ...patch }));
   const setLook = (patch: Partial<FilmLook>) => setC((v) => ({ ...v, look: { ...v.look, ...patch } }));
 
+  const setForm = (id: string, patch: Partial<FilmForm>) => {
+    setC((v) => ({ ...v, look: { ...v.look, forms: v.look.forms.map((f) => (f.id === id ? { ...f, ...patch } : f)) } }));
+    setShown(id);
+  };
+  const addForm = () => {
+    const form = newForm(look.forms);
+    setLook({ forms: [...look.forms, form] });
+    setShown(form.id);
+  };
+  const removeForm = (id: string) => {
+    const forms = look.forms.filter((f) => f.id !== id);
+    setLook({ forms, ...(forms.length ? {} : { awake_image: null }) });
+    if (shown === id) setShown(forms[0]?.id ?? "");
+  };
+
   // Vẽ lại hình xem thử sau khi ngừng chỉnh một chút
-  const key = JSON.stringify([look, c.weapon]);
-  const latest = useRef(c);
+  const key = JSON.stringify([look, c.weapon, shown]);
+  const latest = useRef({ c, shown });
   useEffect(() => {
-    latest.current = c;
+    latest.current = { c, shown };
   });
   useEffect(() => {
     let stopped = false;
     const id = setTimeout(async () => {
       setDrawing(true);
       try {
-        const { url } = await filmApi.previewCharacter(projectId, latest.current);
+        const { url } = await filmApi.previewCharacter(projectId, latest.current.c, latest.current.shown);
         if (!stopped) setPreview(url);
       } catch (e) {
         if (!stopped) toast.error((e as Error).message);
@@ -59,18 +78,25 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
     };
   }, [key, projectId]);
 
-  const upload = async (f: File | undefined) => {
+  const upload = async (f: File | undefined, awake?: string) => {
     if (!f) return;
     const kind = look.mode === "body" ? "body" : "head";
-    setBusy("upload");
+    setBusy(awake === undefined ? "upload" : `awake${awake}`);
     try {
       const { file: name } = await filmApi.upload(projectId, kind, f);
-      setLook(kind === "body" ? { body_image: name, joints: {} } : { head_image: name });
+      if (awake) setForm(awake, { image: name });
+      else if (awake === "") setLook({ awake_image: name });
+      else setLook(kind === "body" ? { body_image: name, joints: {} } : { head_image: name });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
       setBusy("");
     }
+  };
+
+  const pickAwake = (id: string) => {
+    awakeFor.current = id;
+    awakeFile.current?.click();
   };
 
   const save = async () => {
@@ -124,6 +150,9 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
             <Field label="Tên nhân vật">
               <input className={inputClass} value={c.name} maxLength={60} autoFocus={isNew} placeholder="Ví dụ: Khôi" onChange={(e) => set({ name: e.target.value })} />
             </Field>
+            <Field label="Vai trò" hint="Biên kịch AI viết theo vai này.">
+              <Select value={c.role} options={ROLES} onChange={(role) => set({ role })} />
+            </Field>
             <Field label="Tính cách">
               <input className={inputClass} value={c.personality} maxLength={400} placeholder="Ví dụ: nóng nảy, giữ lời" onChange={(e) => set({ personality: e.target.value })} />
             </Field>
@@ -143,7 +172,7 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
                   key={m.id}
                   type="button"
                   aria-pressed={look.mode === m.id}
-                  onClick={() => setLook({ mode: m.id })}
+                  onClick={() => m.id !== look.mode && setLook({ mode: m.id, awake_image: null, forms: look.forms.map((f) => ({ ...f, image: null })) })}
                   className={cn(
                     "flex flex-col gap-1 rounded-xl border p-3 text-left cursor-pointer",
                     look.mode === m.id ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5 hover:bg-white/10",
@@ -196,6 +225,71 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
                 <Check checked={!!look.scarf} onChange={(on) => setLook({ scarf: on ? "#c23a3a" : null })}>Khăn choàng</Check>
                 {look.scarf && <Color label="Màu khăn" value={look.scarf} onChange={(scarf) => setLook({ scarf })} />}
               </div>
+            )}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <Check checked={!!look.cape} onChange={(on) => setLook({ cape: on ? "#3c4658" : null })}>Áo choàng bay</Check>
+              {look.cape && <Color label="Màu áo choàng" value={look.cape} onChange={(cape) => setLook({ cape })} />}
+            </div>
+            {look.cape && look.mode === "body" && (
+              <p className="text-xs text-on-surface-variant leading-relaxed">App bỏ áo choàng có sẵn trong hình và vẽ áo choàng bay theo gió.</p>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-3">
+            <h3 className="text-sm font-semibold text-on-surface">Thức tỉnh và các hình thái</h3>
+            <p className="text-xs text-on-surface-variant leading-relaxed">
+              Mỗi kỹ năng là một hình thái, có màu và hiệu ứng riêng. Trước khi thức tỉnh, nhân vật dùng hình thường ở trên.
+              Trong truyện tranh, thêm khung "Thức tỉnh / đổi hình thái" vào lúc bạn muốn.
+            </p>
+            {!!look.forms.length && look.mode !== "design" && image && (
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  ref={awakeFile}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    void upload(e.target.files?.[0], awakeFor.current);
+                    e.target.value = "";
+                  }}
+                />
+                <Btn icon="upload" busy={busy === "awake"} onClick={() => pickAwake("")}>
+                  {look.awake_image ? "Đổi hình có dấu ấn" : "Tải hình có dấu ấn"}
+                </Btn>
+                {look.awake_image && <Btn icon="close" onClick={() => setLook({ awake_image: null })}>Bỏ hình này</Btn>}
+                <span className="text-xs text-on-surface-variant flex-1 min-w-48 leading-relaxed">
+                  Chỉ cần một hình, cùng dáng và cùng khổ với hình thường. App tự đổi màu dấu ấn theo từng hình thái.
+                </span>
+              </div>
+            )}
+            {look.forms.map((f) => (
+              <div key={f.id} className={cn("flex flex-col gap-3 rounded-xl border p-3", f.id === shown ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5")}>
+                <div className="flex flex-wrap items-end gap-3">
+                  <Field label="Hệ">
+                    <Select value={f.element} options={ELEMENT_NAMES} onChange={(element) => setForm(f.id, { element, color: ELEMENTS[element].color })} />
+                  </Field>
+                  <Color label="Màu" value={f.color} onChange={(color) => setForm(f.id, { color })} />
+                  <div className="flex-1 min-w-40">
+                    <Field label="Tên hình thái">
+                      <input className={inputClass} value={f.name} maxLength={40} placeholder="Ví dụ: Lôi Long" onChange={(e) => setForm(f.id, { name: e.target.value })} />
+                    </Field>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Btn icon="visibility" disabled={f.id === shown} onClick={() => setShown(f.id)}>{f.id === shown ? "Đang xem" : "Xem thử"}</Btn>
+                  {look.mode !== "design" && image && (
+                    <Btn icon="upload" busy={busy === `awake${f.id}`} onClick={() => pickAwake(f.id)}>{f.image ? "Đổi hình riêng" : "Tải hình riêng"}</Btn>
+                  )}
+                  {f.image && <Btn icon="close" onClick={() => setForm(f.id, { image: null })}>Bỏ hình riêng</Btn>}
+                  <Btn tone="danger" icon="delete" aria-label="Xoá hình thái" onClick={() => removeForm(f.id)} />
+                </div>
+              </div>
+            ))}
+            {look.forms.length < MAX_FORMS && (
+              <div><Btn icon="add" onClick={addForm}>Thêm hình thái</Btn></div>
+            )}
+            {!!look.forms.length && (
+              <p className="text-xs text-on-surface-variant">Người bên phải trong hình xem thử là hình thái đang xem.</p>
             )}
           </section>
 
