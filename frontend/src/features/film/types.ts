@@ -57,6 +57,19 @@ export interface FilmCharacter {
   voice: FilmVoice;
 }
 
+/** Hồ sơ đọc từ file; mục trống là file không nhắc tới. */
+export interface CharacterDraft {
+  name: string;
+  role: Role;
+  gender: "" | "male" | "female";
+  size: "" | "adult" | "child";
+  personality: string;
+  address: string;
+  status: string;
+  weapon: Weapon | null;
+  forms: FilmForm[];
+}
+
 export interface FilmBeat {
   id: string;
   type: BeatType;

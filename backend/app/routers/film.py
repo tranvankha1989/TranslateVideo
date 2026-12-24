@@ -12,6 +12,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from app.schemas.film import (
     AiRequest,
     ApproveRequest,
+    CharacterDraftsRequest,
     CharacterPreviewRequest,
     CreateEpisodeRequest,
     CreateFilmRequest,
@@ -26,12 +27,13 @@ from app.schemas.film import (
     UpdateFilmRequest,
     new_id,
 )
-from app.services.film import importer, store
+from app.services.film import importer, profiles, store
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
 from app.services.film.sample import sample_project
 from app.services.film.store import FilmError
 from app.services.film.voices import default_voices, read_line
+from app.services.film.writer import Writer
 
 router = APIRouter(prefix="/api/film", tags=["Film"])
 MAX_IMAGE = 15 * 1024 * 1024
@@ -128,6 +130,27 @@ def save_character(pid: str, character: FilmCharacter):
 
     with friendly():
         return _overview(store.change(pid, put))
+
+
+@router.post("/projects/{pid}/characters/read")
+async def read_characters(pid: str, file: Optional[UploadFile] = File(None), text: str = Form(""), api_key: str = Form("")):
+    """Đọc hồ sơ nhân vật từ file hoặc chữ dán vào, chưa lưu gì."""
+    with friendly():
+        store.load(pid)
+        if file:
+            data = await file.read(MAX_SCRIPT + 1)
+            if len(data) > MAX_SCRIPT:
+                raise FilmError("File lớn quá 5 MB.")
+            text = importer.decode(data)
+        drafts = await profiles.read(text, lambda: Writer(api_key or None, lambda *_: None))
+    return {"characters": [d.model_dump() for d in drafts]}
+
+
+@router.post("/projects/{pid}/characters/import")
+def import_characters(pid: str, req: CharacterDraftsRequest):
+    """Thêm nhân vật mới và điền vào nhân vật trùng tên."""
+    with friendly():
+        return _overview(profiles.apply(pid, req.characters, default_voices()))
 
 
 @router.delete("/projects/{pid}/characters/{cid}")

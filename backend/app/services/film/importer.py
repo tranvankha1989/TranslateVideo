@@ -1,9 +1,12 @@
 """Nhập kịch bản dài từ file .txt: cắt thành từng tập, nhận ra nhân vật. Người dùng xem lại rồi mới tạo tập.
 
 AI chỉ chỉ ra số thứ tự đoạn bắt đầu mỗi tập, không chép lại chữ: nội dung từng tập luôn là nguyên văn trong file."""
+import io
 import os
 import re
 import unicodedata
+import zipfile
+from xml.etree import ElementTree
 from typing import Optional
 
 from pydantic import ValidationError
@@ -26,7 +29,9 @@ PITCHES = [0, -2, 1.5, -3.5, 2.5, -1]
 
 # ── Đọc và cắt chữ (không cần AI) ───────────────────────────────────────────
 def decode(data: bytes) -> str:
-    """Đọc .txt lưu bằng Notepad, Word hay máy cũ (UTF-8, UTF-16, Windows-1258)."""
+    """Đọc .txt lưu bằng Notepad, Word hay máy cũ (UTF-8, UTF-16, Windows-1258), hoặc file Word .docx."""
+    if data[:4] == b"PK\x03\x04":
+        return _docx(data)
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         text = data.decode("utf-16", errors="replace")
     else:
@@ -34,9 +39,27 @@ def decode(data: bytes) -> str:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = data.decode("cp1258", errors="replace")
-    if "\x00" in text or data[:4] in (b"PK\x03\x04", b"%PDF", b"\xd0\xcf\x11\xe0"):
-        raise FilmError("File này không phải văn bản thuần. Nếu là file Word hay PDF, hãy lưu lại thành .txt, hoặc chép chữ rồi dán vào ô bên dưới.")
+    if "\x00" in text or data[:4] in (b"%PDF", b"\xd0\xcf\x11\xe0"):
+        raise FilmError("File này không phải văn bản thuần. Hãy dùng file .txt hoặc .docx; file PDF hay Word cũ (.doc) thì lưu lại thành .docx trước.")
     return text
+
+
+def _docx(data: bytes) -> str:
+    """Chữ trong file Word, mỗi đoạn một dòng."""
+    tag = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            info = z.getinfo("word/document.xml")
+            if info.file_size > 60_000_000:
+                raise FilmError("File Word này quá lớn. Hãy tách file rồi nhập từng phần.")
+            xml = z.read(info)
+        if b"<!DOCTYPE" in xml[:2000]:
+            raise ValueError("DOCTYPE")
+        root = ElementTree.fromstring(xml)
+    except (KeyError, ValueError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        raise FilmError("Không đọc được file này. Hãy dùng file .txt hoặc Word .docx.") from exc
+    piece = {tag + "t": lambda e: e.text or "", tag + "tab": lambda e: " ", tag + "br": lambda e: "\n"}
+    return "\n".join("".join(piece[e.tag](e) for e in p.iter() if e.tag in piece) for p in root.iter(tag + "p"))
 
 
 def paragraphs(text: str) -> list[str]:

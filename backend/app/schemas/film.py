@@ -63,9 +63,9 @@ class FilmLook(_Model):
 class FilmCharacter(_Model):
     id: str = Field(default_factory=lambda: new_id("nv"), max_length=40)
     name: str = Field(min_length=1, max_length=60)
-    personality: str = Field(default="", max_length=400)
-    address: str = Field(default="", max_length=200)  # cách xưng hô
-    status: str = Field(default="", max_length=400)   # tình trạng tới tập gần nhất
+    personality: str = Field(default="", max_length=600)
+    address: str = Field(default="", max_length=600)  # cách xưng hô
+    status: str = Field(default="", max_length=600)   # tình trạng tới tập gần nhất
     role: Literal["", "main", "ally", "villain", "side"] = ""
     weapon: Weapon = "none"                            # vũ khí lúc bắt đầu phim
     look: FilmLook = Field(default_factory=FilmLook)
@@ -196,6 +196,23 @@ class ImportCharacter(_Model):
     hair: Literal["none", "white", "spiky", "top", "fire"] = "none"
     hat: bool = False
     beard: bool = False
+
+
+class CharacterDraft(_Model):
+    """Hồ sơ đọc từ file, chờ người dùng xem; mục để trống là file không nhắc tới."""
+    name: str = Field(min_length=1, max_length=60)
+    role: Literal["", "main", "ally", "villain", "side"] = ""
+    gender: Literal["", "male", "female"] = ""
+    size: Literal["", "adult", "child"] = ""
+    personality: str = Field(default="", max_length=600)
+    address: str = Field(default="", max_length=600)
+    status: str = Field(default="", max_length=600)
+    weapon: Optional[Weapon] = None
+    forms: list[FilmForm] = Field(default_factory=list, max_length=8)
+
+
+class CharacterDraftsRequest(_Model):
+    characters: list[CharacterDraft] = Field(min_length=1, max_length=20)
 
 
 class ImportPlan(_Model):

@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point,
+  AiAction, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -40,6 +40,14 @@ export const filmApi = {
 
   saveCharacter: (pid: string, c: FilmCharacter) => request<FilmOverview>(`/projects/${pid}/characters`, "PUT", c),
   removeCharacter: (pid: string, cid: string) => request<FilmOverview>(`/projects/${pid}/characters/${cid}`, "DELETE"),
+  readCharacters: (pid: string, from: File | string) => {
+    const form = new FormData();
+    form.append(typeof from === "string" ? "text" : "file", from);
+    form.append("api_key", getGeminiKey());
+    return request<{ characters: CharacterDraft[] }>(`/projects/${pid}/characters/read`, "POST", form);
+  },
+  importCharacters: (pid: string, characters: CharacterDraft[]) =>
+    request<FilmOverview>(`/projects/${pid}/characters/import`, "POST", { characters }),
   previewCharacter: (pid: string, character: FilmCharacter, form: string) =>
     request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character, form }),
   joints: () => request<Record<string, Point>>("/joints"),

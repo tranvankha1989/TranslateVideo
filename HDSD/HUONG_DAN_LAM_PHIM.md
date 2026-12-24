@@ -16,6 +16,16 @@ Trong trang phim, bấm **Thêm nhân vật**. Lưu xong một người thì b�
 
 Với hình vẽ toàn thân: hình một người đứng thẳng, tay chân dang nhẹ, nền trắng hoặc trong suốt. App tự bỏ nền, sau đó bạn kéo các chấm xanh tới đúng khớp (vai, khuỷu, gối…). Hình xem thử bên trên đổi theo.
 
+**Điền nhanh:** không cần gõ tay tên, vai trò, tính cách, cách xưng hô, tình trạng, vũ khí và hình thái.
+
+1. Trong trang phim bấm **Nhập nhiều nhân vật**, rồi **Chép câu lệnh cho AI**.
+2. Dán vào ChatGPT hoặc Gemini, thay dòng cốt truyện bằng truyện của bạn.
+3. Chép câu trả lời, dán vào app, bấm **Đọc nhân vật**, xem lại rồi lưu. Cũng có thể chọn file .txt hoặc Word .docx.
+
+Muốn điền cho riêng một người thì mở người đó, bấm **Điền nhanh**. Hình ảnh và giọng đọc bạn chọn riêng cho từng người.
+
+Nội dung đúng mẫu được đọc ngay, không cần Gemini API Key. Viết tự do thì gửi tới Gemini để đọc giúp.
+
 **Áo choàng bay:** đánh dấu mục này để app tự vẽ áo choàng bay theo gió. Áo choàng có sẵn trong hình của bạn sẽ được bỏ đi, vì áo vẽ liền vào người thì không cử động được.
 
 **Thức tỉnh và các hình thái:** dành cho nhân vật có nhiều kỹ năng, mỗi kỹ năng một vẻ khác nhau.
@@ -39,7 +49,7 @@ Không muốn dùng AI thì bấm **Tự viết tay** rồi thêm từng khung.
 
 ### Có sẵn kịch bản dài (file .txt)
 
-1. Trong trang phim bấm **Nhập kịch bản**, chọn file .txt hoặc dán chữ vào. Tối đa 600.000 ký tự mỗi lần. File Word thì lưu thành Văn bản thuần (.txt) trước.
+1. Trong trang phim bấm **Nhập kịch bản**, chọn file .txt hoặc dán chữ vào. Tối đa 600.000 ký tự mỗi lần. File Word .docx cũng được.
 2. Chọn độ dài mỗi tập và cách chia: theo mục Tập / Chương có sẵn trong file, hoặc để AI tự chia. Truyện dài thì chọn **Rút gọn**.
 3. Bấm **Xem bản chia tập**: đổi tên tập, gộp tập, bỏ bớt nhân vật, rồi bấm **Tạo tập**.
 4. Mở từng tập, bấm **Viết kịch bản**. AI viết thành phân cảnh, bám theo kịch bản gốc của tập đó. Từ đây làm như bình thường: xem truyện tranh, duyệt từng cảnh, dựng video.

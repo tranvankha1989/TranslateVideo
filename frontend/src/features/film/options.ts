@@ -1,4 +1,4 @@
-import type { Background, BeatType, Element, Emotion, FilmBeat, FilmCharacter, FilmForm, FilmScene, MusicCue, Role, Weapon } from "./types";
+import type { Background, BeatType, CharacterDraft, Element, Emotion, FilmBeat, FilmCharacter, FilmForm, FilmScene, MusicCue, Role, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -66,6 +66,55 @@ export function newForm(have: FilmForm[]): FilmForm {
   const element = (Object.keys(ELEMENTS) as Element[]).find((e) => !have.some((f) => f.element === e)) ?? "lightning";
   return { id: newId("ht"), name: "", element, color: ELEMENTS[element].color, image: null };
 }
+
+/** Điền mục có trong file vào nhân vật đang sửa; mục file không nhắc tới giữ nguyên. */
+export function fillCharacter(c: FilmCharacter, d: CharacterDraft): FilmCharacter {
+  const same = (a: FilmForm, b: FilmForm) => a.element === b.element && a.name.toLowerCase() === b.name.toLowerCase();
+  return {
+    ...c,
+    name: d.name,
+    role: d.role || c.role,
+    personality: d.personality || c.personality,
+    address: d.address || c.address,
+    status: d.status || c.status,
+    weapon: d.weapon ?? c.weapon,
+    look: {
+      ...c.look,
+      size: d.size || c.look.size,
+      forms: [...c.look.forms, ...d.forms.filter((f) => !c.look.forms.some((o) => same(o, f)))].slice(0, MAX_FORMS),
+    },
+  };
+}
+
+/** Mẫu để đưa cho ChatGPT, Gemini… viết hồ sơ nhân vật mà app đọc được ngay. */
+export const CHARACTER_PROMPT = `Viết hồ sơ nhân vật cho phim người que của tôi.
+Cốt truyện: <dán cốt truyện vào đây>
+
+Trả lời ĐÚNG mẫu dưới đây, mỗi nhân vật một khối, các khối cách nhau một dòng trống.
+Giữ nguyên tên mục trước dấu hai chấm, mỗi mục viết trên một dòng, không thêm mục khác.
+
+Tên: (tối đa 60 ký tự)
+Vai trò: (chọn một: Nhân vật chính / Đồng đội / Phản diện / Nhân vật phụ)
+Giới tính: (Nam / Nữ)
+Vóc dáng: (Người lớn / Trẻ em)
+Tính cách: (1–2 câu, tối đa 600 ký tự)
+Cách xưng hô: (với từng người, tối đa 600 ký tự)
+Tình trạng hiện tại: (lúc đầu phim, tối đa 600 ký tự)
+Vũ khí: (chọn một: Tay không / Kiếm / Kiếm gãy / Gậy / Hai súng)
+Hình thái: (Hệ - Tên, cách nhau bằng dấu chấm phẩy. Hệ chỉ gồm Lôi, Hỏa, Phong, Thủy, Thổ. Không có thì ghi Không)
+
+Ví dụ:
+
+Tên: Tiểu Lôi
+Vai trò: Nhân vật chính
+Giới tính: Nam
+Vóc dáng: Người lớn
+Tính cách: Chính trực, lì lợm, thương sư phụ, trọng bạn bè.
+Cách xưng hô: Gọi Kiếm Tôn Vô Danh là sư phụ, xưng con. Với Tiểu Hỏa: xưng tôi, gọi cậu.
+Tình trạng hiện tại: Khỏe mạnh, đang luyện kiếm trên đảo cùng sư phụ, chưa thức tỉnh.
+Vũ khí: Kiếm
+Hình thái: Lôi - Lôi Long; Phong - Phong Ảnh
+`;
 
 export const EMOTIONS: Record<Emotion, string> = {
   normal: "Bình thường",

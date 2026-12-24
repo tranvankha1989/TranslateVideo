@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { ELEMENTS, MAX_FORMS, newForm, ROLES, WEAPONS } from "../options";
-import type { Element, FilmCharacter, FilmForm, FilmLook, FilmOverview } from "../types";
+import { ELEMENTS, fillCharacter, MAX_FORMS, newForm, ROLES, WEAPONS } from "../options";
+import type { CharacterDraft, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview } from "../types";
+import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
 import { VoicePicker } from "./VoicePicker";
@@ -27,6 +28,8 @@ interface CharacterEditorProps {
 export function CharacterEditor({ projectId, character, isNew, onClose, onSaved }: CharacterEditorProps) {
   const [c, setC] = useState(character);
   const [preview, setPreview] = useState("");
+  const [found, setFound] = useState<CharacterDraft[]>([]); // đọc được nhiều người: chờ chọn
+  const [filling, setFilling] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [busy, setBusy] = useState("");
   const file = useRef<HTMLInputElement>(null);
@@ -99,6 +102,19 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
     awakeFile.current?.click();
   };
 
+  const fill = (d: CharacterDraft) => {
+    setC((v) => fillCharacter(v, d));
+    setFound([]);
+    setFilling(false);
+    if (!shown) setShown(d.forms[0]?.id ?? "");
+    toast.success(`Đã điền thông tin của ${d.name}. Xem lại rồi bấm Lưu.`);
+  };
+  const onRead = (list: CharacterDraft[]) => {
+    const same = list.find((d) => d.name.toLowerCase() === c.name.trim().toLowerCase());
+    if (same || list.length === 1) fill(same ?? list[0]);
+    else setFound(list);
+  };
+
   const save = async () => {
     if (!c.name.trim()) {
       toast.error("Hãy đặt tên cho nhân vật.");
@@ -147,6 +163,20 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
 
         <div className="flex flex-col gap-6">
           <section className="flex flex-col gap-3">
+            <Btn icon="bolt" className="self-start" aria-expanded={filling} onClick={() => setFilling(!filling)}>{filling ? "Đóng điền nhanh" : "Điền nhanh"}</Btn>
+            {filling && (
+              <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                <CharacterReader projectId={projectId} onRead={onRead} />
+              </div>
+            )}
+            {!!found.length && (
+              <div className="flex flex-col gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3">
+                <p className="text-sm text-on-surface">Đọc được {found.length} nhân vật. Chọn người cần điền:</p>
+                <div className="flex flex-wrap gap-2">
+                  {found.map((d) => <Btn key={d.name} onClick={() => fill(d)}>{d.name}</Btn>)}
+                </div>
+              </div>
+            )}
             <Field label="Tên nhân vật">
               <input className={inputClass} value={c.name} maxLength={60} autoFocus={isNew} placeholder="Ví dụ: Khôi" onChange={(e) => set({ name: e.target.value })} />
             </Field>
@@ -154,13 +184,13 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
               <Select value={c.role} options={ROLES} onChange={(role) => set({ role })} />
             </Field>
             <Field label="Tính cách">
-              <input className={inputClass} value={c.personality} maxLength={400} placeholder="Ví dụ: nóng nảy, giữ lời" onChange={(e) => set({ personality: e.target.value })} />
+              <textarea rows={3} className={inputClass} value={c.personality} maxLength={600} placeholder="Ví dụ: nóng nảy, giữ lời" onChange={(e) => set({ personality: e.target.value })} />
             </Field>
             <Field label="Cách xưng hô" hint="Biên kịch AI dựa vào đây để không gọi lẫn lộn giữa các tập.">
-              <input className={inputClass} value={c.address} maxLength={200} placeholder="Ví dụ: xưng ta, gọi sư phụ xưng con" onChange={(e) => set({ address: e.target.value })} />
+              <textarea rows={3} className={inputClass} value={c.address} maxLength={600} placeholder="Ví dụ: xưng ta, gọi sư phụ xưng con" onChange={(e) => set({ address: e.target.value })} />
             </Field>
             <Field label="Tình trạng hiện tại">
-              <input className={inputClass} value={c.status} maxLength={400} placeholder="Ví dụ: còn sống, bị thương ở tay" onChange={(e) => set({ status: e.target.value })} />
+              <textarea rows={3} className={inputClass} value={c.status} maxLength={600} placeholder="Ví dụ: còn sống, bị thương ở tay" onChange={(e) => set({ status: e.target.value })} />
             </Field>
           </section>
 

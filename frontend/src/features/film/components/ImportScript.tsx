@@ -87,8 +87,8 @@ function ImportForm({ projectId, onClose }: { projectId: string; onClose: () => 
 
   const choose = (f?: File) => {
     if (!f) return;
-    if (!/\.(txt|md)$/i.test(f.name)) {
-      toast.error("App nhận file .txt. File Word thì chọn Lưu thành → Văn bản thuần (.txt), hoặc chép chữ rồi dán vào ô bên dưới.");
+    if (!/\.(txt|md|docx)$/i.test(f.name)) {
+      toast.error("App nhận file .txt và Word .docx. File khác thì chép chữ rồi dán vào ô bên dưới.");
       return;
     }
     setFile(f);
@@ -112,7 +112,7 @@ function ImportForm({ projectId, onClose }: { projectId: string; onClose: () => 
       footer={<><Btn onClick={onClose}>Thôi</Btn><Btn tone="primary" icon="auto_awesome" disabled={!ready} busy={busy} onClick={start}>Chia thành từng tập</Btn></>}
     >
       <div className="flex flex-col gap-4">
-        <input ref={picker} type="file" accept=".txt,.md,text/plain" className="hidden" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
+        <input ref={picker} type="file" accept=".txt,.md,.docx" className="hidden" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
         <button
           type="button"
           onClick={() => picker.current?.click()}
@@ -125,7 +125,7 @@ function ImportForm({ projectId, onClose }: { projectId: string; onClose: () => 
           )}
         >
           <Icon name={file ? "description" : "upload_file"} className="text-3xl text-primary" />
-          <span className="text-on-surface font-medium break-all">{file ? file.name : "Bấm để chọn file .txt, hoặc kéo file vào đây"}</span>
+          <span className="text-on-surface font-medium break-all">{file ? file.name : "Bấm để chọn file .txt hoặc Word, hoặc kéo file vào đây"}</span>
           {file && <span className="text-xs text-on-surface-variant">Bấm để chọn file khác</span>}
         </button>
         {file ? (

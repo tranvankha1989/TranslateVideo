@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { filmApi } from "@/features/film/api";
 import { CharacterEditor } from "@/features/film/components/CharacterEditor";
+import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
 import { VoicePicker } from "@/features/film/components/VoicePicker";
@@ -123,8 +124,9 @@ export default function FilmProject() {
       </section>
 
       <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold text-on-surface">Nhân vật</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-semibold text-on-surface mr-auto">Nhân vật</h2>
+          <ImportCharacters film={film} onDone={setFilm} />
           <Btn icon="person_add" onClick={() => setEditing({ character: newCharacter(film.narrator.voice_id, film.characters.length), isNew: true })}>Thêm nhân vật</Btn>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
