@@ -1,6 +1,6 @@
 {
-  "version": "3.15.4",
+  "version": "3.15.5",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-24",
-  "description": "Thông báo khi tác vụ hoàn thành; AI viết lời có giám khảo chấm chéo, không còn ra lời kiểu bài thơ"
+  "description": "Sửa lỗi máy Modal không tự tắt khi mở trang Tạo nhạc"
 }
