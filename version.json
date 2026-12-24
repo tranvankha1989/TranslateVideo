@@ -1,6 +1,6 @@
 {
-  "version": "3.15.2",
+  "version": "3.15.3",
   "name": "VideoTranslate AI",
-  "release_date": "2026-12-23",
-  "description": "Tạo nhạc: AI viết lời 2 bước, máy tự soát lỗi (đếm chữ, dấu bằng trắc, lặp vần, thiếu đoạn) rồi Gemini biên tập lại cho chuẩn như nhạc sĩ"
+  "release_date": "2026-12-24",
+  "description": "Tạo nhạc: thêm máy chủ Modal tự bật/tắt theo yêu cầu, không phải chờ hàng đợi Kaggle"
 }
