@@ -1,6 +1,6 @@
 {
-  "version": "3.16.1",
+  "version": "3.17.0",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-24",
-  "description": "Hien tung buoc khi AI viet loi, ten may chu tao nhac dung noi dang chay"
+  "description": "Them tab Lam phim (kich ban, truyen tranh, dung tung canh), tao GPU Modal ngay trong app"
 }
