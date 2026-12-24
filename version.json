@@ -1,6 +1,6 @@
 {
-  "version": "3.15.5",
+  "version": "3.16.0",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-24",
-  "description": "Sửa lỗi máy Modal không tự tắt khi mở trang Tạo nhạc"
+  "description": "AI viet loi bai hat theo cau chuyen, loi tu nhien de hieu hon"
 }
