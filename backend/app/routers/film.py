@@ -1,0 +1,310 @@
+"""
+app/routers/film.py
+───────────────────
+API Làm phim người que theo dự án: nhân vật, kịch bản, truyện tranh, dựng từng cảnh, ghép tập.
+"""
+import asyncio
+from contextlib import contextmanager
+from typing import Literal
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+
+from app.schemas.film import (
+    AiRequest,
+    ApproveRequest,
+    CharacterPreviewRequest,
+    CreateEpisodeRequest,
+    CreateFilmRequest,
+    FilmCharacter,
+    FilmEpisode,
+    FilmProject,
+    FilmVoice,
+    ReadLineRequest,
+    SceneIdsRequest,
+    UpdateEpisodeRequest,
+    UpdateFilmRequest,
+    new_id,
+)
+from app.services.film import store
+from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
+from app.services.film.manager import film_manager
+from app.services.film.sample import sample_project
+from app.services.film.store import FilmError
+from app.services.film.voices import default_voices, read_line
+
+router = APIRouter(prefix="/api/film", tags=["Film"])
+MAX_IMAGE = 15 * 1024 * 1024
+
+
+@contextmanager
+def friendly():
+    try:
+        yield
+    except FilmError as exc:
+        raise HTTPException(status_code=404 if "Không tìm thấy" in str(exc) else 400, detail=str(exc)) from exc
+
+
+def _card(p: FilmProject) -> dict:
+    """Thông tin gọn cho danh sách dự án."""
+    done, cover = 0, None
+    for e in p.episodes:
+        done += bool(e.output and (store.project_dir(p.id) / e.output.file).is_file())
+        for s in e.scenes:
+            cover = cover or next(iter(sorted(store.scene_dir(p.id, s.id).glob("tranh-*/*.jpg"))), None)
+    return {"id": p.id, "name": p.name, "story": p.story, "updated_at": p.updated_at, "characters": len(p.characters),
+            "episodes": len(p.episodes), "finished": done, "cover_url": store.url(cover) if cover else None}
+
+
+def _overview(p: FilmProject) -> dict:
+    """Trang của một dự án: mọi thứ trừ chi tiết từng cảnh."""
+    episodes = []
+    for e in p.episodes:
+        states = store.scene_states(p, e)
+        out = e.output and (store.project_dir(p.id) / e.output.file)
+        episodes.append({"id": e.id, "title": e.title, "idea": e.idea, "summary": e.summary, "scenes": len(e.scenes),
+                         "approved": sum(s["approved"] for s in states), "rendered": sum(bool(s["video_url"]) for s in states),
+                         "output_url": store.url(out) if out and out.is_file() else None})
+    return {**p.model_dump(exclude={"episodes"}), "episodes": episodes}
+
+
+# ── Dự án ───────────────────────────────────────────────────────────────────
+@router.get("/projects")
+def list_films():
+    return [_card(p) for p in store.list_projects()]
+
+
+@router.post("/projects")
+def create_film(req: CreateFilmRequest):
+    male, _ = default_voices()
+    if req.sample:
+        project = sample_project(male)
+    else:
+        if not req.name.strip():
+            raise HTTPException(400, "Hãy đặt tên cho phim.")
+        project = FilmProject(name=req.name.strip(), story=req.story, narrator=FilmVoice(voice_id=male))
+    return _overview(store.save(project))
+
+
+@router.get("/projects/{pid}")
+def get_film(pid: str):
+    with friendly():
+        return _overview(store.load(pid))
+
+
+@router.put("/projects/{pid}")
+def update_film(pid: str, req: UpdateFilmRequest):
+    def put(p: FilmProject):
+        for k in req.model_fields_set:
+            if getattr(req, k) is not None:
+                setattr(p, k, getattr(req, k))
+
+    with friendly():
+        return _overview(store.change(pid, put))
+
+
+@router.delete("/projects/{pid}")
+def delete_film(pid: str):
+    with friendly():
+        film_manager.stop_project(pid)
+        store.delete(pid)
+    return {"ok": True}
+
+
+# ── Nhân vật ────────────────────────────────────────────────────────────────
+@router.put("/projects/{pid}/characters")
+def save_character(pid: str, character: FilmCharacter):
+    """Thêm mới hoặc cập nhật (theo id)."""
+    def put(p: FilmProject):
+        for k, c in enumerate(p.characters):
+            if c.id == character.id:
+                p.characters[k] = character
+                return
+        if len(p.characters) >= 20:
+            raise FilmError("Mỗi phim tối đa 20 nhân vật.")
+        p.characters.append(character)
+
+    with friendly():
+        return _overview(store.change(pid, put))
+
+
+@router.delete("/projects/{pid}/characters/{cid}")
+def delete_character(pid: str, cid: str):
+    def put(p: FilmProject):
+        used = [k + 1 for k, e in enumerate(p.episodes) if any(cid in store.cast_ids(s) for s in e.scenes)]
+        if used:
+            raise FilmError(f"Nhân vật này đang có trong tập {', '.join(map(str, used))} nên chưa xoá được.")
+        p.characters = [c for c in p.characters if c.id != cid]
+
+    with friendly():
+        return _overview(store.change(pid, put))
+
+
+@router.post("/projects/{pid}/character-preview")
+async def preview_character(pid: str, req: CharacterPreviewRequest):
+    with friendly():
+        store.load(pid)
+        try:
+            return {"url": await asyncio.to_thread(film_manager.character_preview, pid, req.character)}
+        except RuntimeError as exc:
+            raise HTTPException(500, f"Không vẽ được nhân vật: {exc}") from exc
+
+
+@router.get("/joints")
+def default_joints():
+    return DEFAULT_JOINTS
+
+
+@router.post("/projects/{pid}/images")
+async def upload_image(pid: str, kind: Literal["head", "body", "background"] = Form(...), file: UploadFile = File(...)):
+    """Hình khuôn mặt / hình vẽ toàn thân (tự bỏ nền) hoặc ảnh bối cảnh."""
+    data = await file.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE:
+        raise HTTPException(400, "Hình lớn quá 15 MB.")
+    with friendly():
+        store.load(pid)
+        folder = store.files_dir(pid)
+
+    def work():
+        name = f"{new_id({'head': 'mat', 'body': 'nguoi', 'background': 'nen'}[kind])}"
+        if kind != "background":
+            w, h = save_clean_png(data, folder / f"{name}.png")
+            return f"{name}.png", w, h
+        import cv2
+        import numpy as np
+
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            raise ValueError("Không đọc được hình. Hãy dùng file JPG hoặc PNG.")
+        k = min(1, 3000 / max(img.shape[:2]))
+        img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
+        (folder / f"{name}.jpg").write_bytes(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes())
+        return f"{name}.jpg", img.shape[1], img.shape[0]
+
+    try:
+        name, w, h = await asyncio.to_thread(work)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"file": name, "width": w, "height": h}
+
+
+@router.post("/projects/{pid}/read")
+async def read_text(pid: str, req: ReadLineRequest):
+    """Đọc thử một câu bằng giọng của nhân vật."""
+    with friendly():
+        store.load(pid)
+        try:
+            path = await asyncio.to_thread(read_line, pid, req.text, req.voice, req.emotion, req.take)
+        except (FilmError, HTTPException):
+            raise
+        except Exception as exc:
+            raise HTTPException(502, f"Máy đọc giọng đang gặp lỗi: {exc}") from exc
+    return {"url": store.url(path)}
+
+
+# ── Tập phim ────────────────────────────────────────────────────────────────
+@router.post("/projects/{pid}/episodes")
+def create_episode(pid: str, req: CreateEpisodeRequest):
+    episode = FilmEpisode(title=req.title.strip(), idea=req.idea.strip())
+    with friendly():
+        p = store.change(pid, lambda p: p.episodes.append(episode))
+        return store.episode_view(p, store.episode_of(p, episode.id))
+
+
+@router.get("/projects/{pid}/episodes/{eid}")
+def get_episode(pid: str, eid: str):
+    with friendly():
+        p = store.load(pid)
+        return store.episode_view(p, store.episode_of(p, eid))
+
+
+@router.put("/projects/{pid}/episodes/{eid}")
+def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
+    def put(p: FilmProject):
+        e = store.episode_of(p, eid)
+        ids = {c.id for c in p.characters}
+        if req.scenes is not None:
+            if film_manager.busy(eid, "ai"):
+                raise FilmError("Biên kịch đang sửa tập này. Đợi xong rồi hãy chỉnh tiếp nhé.")
+            # Dấu duyệt chỉ đổi qua nút Duyệt, không nhận từ bản đang sửa
+            marks = {s.id: s.approved_hash for s in e.scenes}
+            for s in req.scenes:
+                s.approved_hash = marks.get(s.id, "")
+                for b in s.beats:
+                    b.who = b.who if b.who in ids else None
+                    b.target = b.target if b.target in ids else None
+        for k in req.model_fields_set:
+            if getattr(req, k) is not None:
+                setattr(e, k, getattr(req, k))
+
+    with friendly():
+        p = store.change(pid, put)
+        return store.episode_view(p, store.episode_of(p, eid))
+
+
+@router.delete("/projects/{pid}/episodes/{eid}")
+def delete_episode(pid: str, eid: str):
+    def put(p: FilmProject):
+        e = store.episode_of(p, eid)
+        if film_manager.busy(eid, "ai", "render", "join", "panels"):
+            raise FilmError("Tập này đang có việc chạy. Hãy dừng lại trước khi xoá.")
+        p.episodes.remove(e)
+        if e.output:
+            (store.project_dir(pid) / e.output.file).unlink(missing_ok=True)
+
+    with friendly():
+        return _overview(store.change(pid, put))
+
+
+@router.post("/projects/{pid}/episodes/{eid}/approve")
+def approve(pid: str, eid: str, req: ApproveRequest):
+    """Người dùng duyệt (hoặc bỏ duyệt) phân cảnh."""
+    def put(p: FilmProject):
+        e = store.episode_of(p, eid)
+        for sid in req.scene_ids:
+            s = store.scene_of(e, sid)
+            if req.approved and not s.beats:
+                raise FilmError("Cảnh trống thì chưa duyệt được.")
+            if req.approved and any(b.type in ("say", "narrate") and not b.text.strip() for b in s.beats):
+                raise FilmError("Còn câu thoại trống, điền xong hãy duyệt.")
+            s.approved_hash = store.approval_hash(s) if req.approved else ""
+
+    with friendly():
+        p = store.change(pid, put)
+        return store.episode_view(p, store.episode_of(p, eid))
+
+
+# ── Việc chạy nền ───────────────────────────────────────────────────────────
+@router.post("/projects/{pid}/episodes/{eid}/ai")
+async def run_ai(pid: str, eid: str, req: AiRequest):
+    with friendly():
+        return film_manager.start_ai(pid, eid, req).view()
+
+
+@router.post("/projects/{pid}/episodes/{eid}/panels")
+async def draw_panels(pid: str, eid: str):
+    with friendly():
+        job = film_manager.start_panels(pid, eid)
+        return {"job": job.view() if job else None}
+
+
+@router.post("/projects/{pid}/episodes/{eid}/render")
+async def render_scenes(pid: str, eid: str, req: SceneIdsRequest):
+    with friendly():
+        return film_manager.start_render(pid, eid, req.scene_ids).view()
+
+
+@router.post("/projects/{pid}/episodes/{eid}/join")
+async def join_episode(pid: str, eid: str):
+    with friendly():
+        return film_manager.start_join(pid, eid).view()
+
+
+@router.get("/jobs")
+def jobs(project_id: str = ""):
+    return film_manager.views(project_id)
+
+
+@router.post("/jobs/{job_id}/cancel")
+def cancel(job_id: str):
+    film_manager.stop(job_id)
+    return {"ok": True}

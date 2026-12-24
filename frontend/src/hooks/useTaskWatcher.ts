@@ -3,12 +3,14 @@ import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { API_BASE_URL } from "@/constants/api";
 import { isActive } from "@/features/music/types";
+import { isJobActive, useFilmStore } from "@/store/useFilmStore";
 import { useMusicStore } from "@/store/useMusicStore";
 import { useVideoTranslateStore } from "@/store/useVideoTranslateStore";
 import { notifyTask } from "@/utils/taskNotify";
 
 const VIDEO_POLL_MS = 3000;
 const MUSIC_POLL_MS = 5000;
+const FILM_POLL_MS = 1500;
 
 /** Báo kết quả tác vụ dịch video (dùng chung cho trang Dịch Video và lúc đang ở trang khác). */
 export function announceVideoTask(status: string, error?: string | null) {
@@ -71,6 +73,16 @@ export function useTaskWatcher() {
     }, MUSIC_POLL_MS);
     return () => clearInterval(id);
   }, [watchMusic]);
+
+  // Việc làm phim: hỏi ở một chỗ này cho mọi trang, có việc đang chạy mới hỏi
+  const watchFilm = useFilmStore((s) => s.jobs.some(isJobActive));
+  useEffect(() => {
+    if (!watchFilm) return;
+    const id = setInterval(() => {
+      useFilmStore.getState().refresh().catch(() => {});
+    }, FILM_POLL_MS);
+    return () => clearInterval(id);
+  }, [watchFilm]);
 
   // Báo khi một bài đang tạo chuyển sang hoàn tất hoặc lỗi
   const seenActive = useRef(new Set<string>());

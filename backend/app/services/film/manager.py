@@ -1,0 +1,433 @@
+"""Xếp hàng và chạy việc: viết kịch bản, vẽ truyện tranh, đọc thoại, dựng từng cảnh, ghép cả tập."""
+import asyncio
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Optional
+from uuid import uuid4
+
+from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
+from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject
+
+from . import store
+from .store import FilmError, digest, project_dir, scene_dir
+from .voices import FFMPEG, read_line
+from .writer import Writer
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+KEEP_JOBS = 40
+
+
+class Cancelled(Exception):
+    pass
+
+
+class Job:
+    def __init__(self, kind: str, project_id: str, episode_id: str, scene_ids: Optional[list[str]] = None):
+        self.id, self.kind = uuid4().hex[:10], kind
+        self.project_id, self.episode_id, self.scene_ids = project_id, episode_id, scene_ids or []
+        self.status, self.label, self.progress, self.error = "queued", "Đang chờ tới lượt", 0.0, ""
+        self.scene_id, self.result, self.created = "", None, time.time()
+        self.cancel, self.procs = threading.Event(), []
+
+    def report(self, label: str, progress: float) -> None:
+        self.label, self.progress = label, round(min(1, max(0, progress)), 3)
+
+    @property
+    def active(self) -> bool:
+        return self.status in ("queued", "running")
+
+    def view(self) -> dict:
+        return {k: getattr(self, k) for k in ("id", "kind", "project_id", "episode_id", "scene_ids", "scene_id", "status",
+                                              "label", "progress", "error", "result")}
+
+
+class FilmManager:
+    def __init__(self):
+        self.jobs: dict[str, Job] = {}
+        self._tasks: set[asyncio.Task] = set()
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    # ── Hàng đợi ────────────────────────────────────────────────────────────
+    def views(self, project_id: str = "") -> list[dict]:
+        return [j.view() for j in self.jobs.values() if not project_id or j.project_id == project_id]
+
+    def busy(self, episode_id: str, *kinds: str) -> Optional[Job]:
+        return next((j for j in self.jobs.values() if j.active and j.episode_id == episode_id and j.kind in kinds), None)
+
+    def stop(self, job_id: str) -> None:
+        job = self.jobs.get(job_id)
+        if job and job.active:
+            job.cancel.set()
+            job.label = "Đang dừng"
+            for p in job.procs:
+                p.kill()
+
+    def stop_project(self, project_id: str) -> None:
+        for j in list(self.jobs.values()):
+            if j.project_id == project_id:
+                self.stop(j.id)
+
+    def _start(self, job: Job, lane: str, work) -> Job:
+        for old in [j for j in self.jobs.values() if not j.active][:-KEEP_JOBS]:
+            self.jobs.pop(old.id, None)
+        self.jobs[job.id] = job
+
+        async def run():
+            async with self._locks.setdefault(lane, asyncio.Lock()):
+                try:
+                    if job.cancel.is_set():
+                        raise Cancelled
+                    job.status = "running"
+                    await work(job)
+                    if job.cancel.is_set():
+                        raise Cancelled
+                    job.status, job.progress = "done", 1.0
+                except Cancelled:
+                    job.status, job.label = "cancelled", "Đã dừng"
+                except Exception as exc:
+                    if job.cancel.is_set():
+                        job.status, job.label = "cancelled", "Đã dừng"
+                        return
+                    known = isinstance(exc, FilmError) or hasattr(exc, "detail")
+                    job.status, job.error = "error", str(getattr(exc, "detail", exc)) if known else f"Có lỗi khi xử lý: {exc}"
+                    (logger.warning if known else logger.exception)(f"🎬 [Phim] {job.kind} lỗi: {exc}")
+
+        task = asyncio.create_task(run())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return job
+
+    # ── Biên kịch ───────────────────────────────────────────────────────────
+    def start_ai(self, project_id: str, episode_id: str, req: AiRequest) -> Job:
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        if self.busy(episode_id, "ai"):
+            raise FilmError("Biên kịch đang làm việc với tập này rồi. Đợi xong đã nhé.")
+        if req.action == "write" and not project.characters:
+            raise FilmError("Phim chưa có nhân vật nào. Hãy tạo nhân vật trước khi viết kịch bản.")
+        if req.action != "write" and not episode.scenes:
+            raise FilmError("Tập này chưa có phân cảnh nào.")
+        if req.action == "rewrite_scene":
+            store.scene_of(episode, req.scene_id or "")
+            if not req.instruction.strip():
+                raise FilmError("Hãy tả cảnh bạn muốn trước đã.")
+        job = Job("ai", project_id, episode_id, [req.scene_id] if req.scene_id else [])
+
+        async def work(job: Job):
+            writer = Writer(req.api_key, job.report)
+            if req.action == "write":
+                new = await writer.write(project, episode, req.instruction.strip(), req.minutes)
+            elif req.action == "rewrite_scene":
+                new = await writer.rewrite_scene(project, episode, req.scene_id, req.instruction.strip())
+            elif req.action == "fix":
+                job.report("Biên kịch đang sửa theo góp ý", .2)
+                new = episode.model_copy(deep=True)
+                draft = project.model_copy(deep=True)
+                draft.episodes[project.episodes.index(episode)] = new
+                await writer.fix(draft, new)
+                job.report("Kiểm duyệt lại", .65)
+                new.review = await writer.review(draft, new)
+            elif req.action == "review":
+                job.report("Người kiểm duyệt đang đọc", .3)
+                new = await writer.review(project, episode)
+            else:
+                job.result = await writer.wrap_up(project, episode)
+                return
+            if job.cancel.is_set():
+                raise Cancelled
+
+            def put(p: FilmProject):
+                e = store.episode_of(p, episode_id)
+                if req.action in ("write", "fix"):
+                    e.title, e.idea, e.summary, e.scenes, e.review = new.title, new.idea, new.summary, new.scenes, new.review
+                elif req.action == "review":
+                    e.review = new
+                else:
+                    e.scenes[e.scenes.index(store.scene_of(e, req.scene_id))] = new
+
+            store.change(project_id, put)
+
+        return self._start(job, f"ai-{episode_id}", work)
+
+    # ── Tiến trình vẽ ───────────────────────────────────────────────────────
+    def _worker(self, job: Optional[Job], spec: dict, work_dir: Path, part: Optional[int] = None, on_line=None) -> None:
+        """Chạy một tiến trình vẽ tới khi xong (gọi trong luồng phụ)."""
+        path = work_dir / f"viec-{spec['kind']}.json"
+        if part in (None, 0):
+            path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        code = f"import sys; sys.path.insert(0, {str(BASE_DIR)!r}); from app.services.film.engine.worker import main; main()"
+        cmd = [sys.executable, "-c", code, str(path)] + ([str(part)] if part is not None else [])
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                             creationflags=NO_WINDOW, cwd=str(BASE_DIR), env={**os.environ, "OPENBLAS_NUM_THREADS": "2", "PYTHONUTF8": "1"})
+        if job:
+            job.procs.append(p)
+            if job.cancel.is_set():
+                p.kill()
+        tail: list[str] = []
+        for line in p.stdout:
+            line = line.strip()
+            if on_line:
+                on_line(line)
+            if not line.startswith(("FRAME", "PANEL")):
+                tail = (tail + [line])[-12:]
+        p.wait()
+        if job:
+            job.procs.remove(p)
+            if job.cancel.is_set():
+                raise Cancelled
+        if p.returncode:
+            logger.error("🎬 [Phim] Tiến trình vẽ lỗi:\n" + "\n".join(tail))
+            raise RuntimeError(tail[-1] if tail else "tiến trình vẽ dừng đột ngột")
+
+    def _spec(self, project: FilmProject, episode, scene, weapons: dict, **more) -> dict:
+        cast = set(store.cast_ids(scene))
+        return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
+                "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
+                "ffmpeg": FFMPEG, "subtitles": episode.subtitles, **more}
+
+    @staticmethod
+    def _fresh(folder: Path) -> Path:
+        tmp = folder.with_name(folder.name + ".tam")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        return tmp
+
+    @staticmethod
+    def _publish(tmp: Path, folder: Path) -> None:
+        """Đưa thư mục vừa làm xong vào chỗ chính thức rồi bỏ các bản cũ cùng loại."""
+        shutil.rmtree(folder, ignore_errors=True)
+        os.replace(tmp, folder)
+        kind = folder.name.split("-")[0]
+        for old in folder.parent.glob(f"{kind}-*"):
+            if old != folder:
+                shutil.rmtree(old, ignore_errors=True)
+
+    def character_preview(self, project_id: str, character: FilmCharacter) -> str:
+        files = store.files_dir(project_id)
+        key = digest(store.ENGINE_VERSION, character.look.model_dump(), character.weapon)
+        out = files / f"xem_{key}.jpg"
+        if not out.is_file():
+            store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = files / f"tam_{uuid4().hex[:8]}"  # hai yêu cầu cùng lúc không giẫm lên nhau
+            tmp.mkdir(exist_ok=True)
+            try:
+                self._worker(None, {"kind": "character", "character": character.model_dump(), "files_dir": str(files),
+                                    "cache_dir": str(store.CACHE_DIR), "out": str(tmp / "xem.jpg")}, tmp)
+                os.replace(tmp / "xem.jpg", out)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            for old in sorted(files.glob("xem_*.jpg"), key=lambda f: f.stat().st_mtime)[:-40]:
+                old.unlink(missing_ok=True)
+        return store.url(out)
+
+    # ── Truyện tranh ────────────────────────────────────────────────────────
+    def start_panels(self, project_id: str, episode_id: str) -> Optional[Job]:
+        store.episode_of(store.load(project_id), episode_id)
+        running = self.busy(episode_id, "panels")
+        if running:  # việc đang chạy tự đọc lại kịch bản mới nhất sau mỗi cảnh
+            return running
+        if not self._missing_panels(project_id, episode_id):
+            return None
+
+        async def work(job: Job):
+            tried: set[Path] = set()
+            while True:
+                missing = [m for m in self._missing_panels(project_id, episode_id) if m[-1] not in tried]
+                if not missing:
+                    return
+                total = max(len(missing) + len(tried), 1)
+                batch = missing[:2]
+                job.report(f"Đang vẽ truyện tranh ({len(tried) + 1}/{total} cảnh)", len(tried) / total)
+                tried.update(m[-1] for m in batch)
+                await asyncio.gather(*(asyncio.to_thread(self._draw_panels, job, *m) for m in batch))
+                if job.cancel.is_set():
+                    raise Cancelled
+
+        return self._start(Job("panels", project_id, episode_id), "panels", work)
+
+    @staticmethod
+    def _missing_panels(project_id, episode_id):
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        weapons, out = store.start_weapons(project, episode_id), []
+        for s in episode.scenes:
+            folder = scene_dir(project_id, s.id) / f"tranh-{store.panels_hash(project, s, weapons[s.id])}"
+            if s.beats and not (folder / "panels.json").is_file():
+                out.append((project, episode, s, weapons[s.id], folder))
+        return out
+
+    def _draw_panels(self, job, project, episode, scene, weapons, folder):
+        store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = self._fresh(folder)
+        try:
+            self._worker(job, self._spec(project, episode, scene, weapons, kind="stills", out_dir=str(tmp)), tmp)
+            self._publish(tmp, folder)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    # ── Dựng video ──────────────────────────────────────────────────────────
+    def start_render(self, project_id: str, episode_id: str, scene_ids: list[str]) -> Job:
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        states = {s["id"]: s for s in store.scene_states(project, episode)}
+        ids = scene_ids or [k for k, s in states.items() if not s["video_url"]]
+        if not ids:
+            raise FilmError("Mọi cảnh đều đã dựng xong.")
+        for k in ids:
+            store.scene_of(episode, k)
+            if not states[k]["approved"]:
+                raise FilmError("Có cảnh chưa được duyệt. Hãy xem truyện tranh và bấm Duyệt trước khi dựng video.")
+        if self.busy(episode_id, "render", "join"):
+            raise FilmError("Tập này đang được dựng rồi.")
+
+        async def work(job: Job):
+            for n, sid in enumerate(ids):
+                span = lambda a, n=n: (n + a) / len(ids)
+                job.scene_id = sid
+                await self._render_scene(job, project_id, episode_id, sid, f"Cảnh {n + 1}/{len(ids)}", span)
+
+        return self._start(Job("render", project_id, episode_id, ids), "render", work)
+
+    async def _render_scene(self, job, project_id, episode_id, scene_id, name, span):
+        project = store.load(project_id)  # đọc lại lúc tới lượt, phòng khi vừa sửa
+        episode = store.episode_of(project, episode_id)
+        scene = next((s for s in episode.scenes if s.id == scene_id), None)
+        if scene is None:
+            return
+        weapons = store.start_weapons(project, episode_id)[scene_id]
+        folder = scene_dir(project_id, scene_id) / f"phim-{store.video_hash(project, episode, scene, weapons)}"
+        if (folder / "scene.mp4").is_file():
+            return
+        voices, people = {}, {c.id: c.voice for c in project.characters}
+        lines = [b for b in scene.beats if b.type in ("say", "narrate") and b.text.strip()]
+        for k, b in enumerate(lines):
+            job.report(f"{name}: đọc thoại {k + 1}/{len(lines)}", span(.25 * k / len(lines)))
+            voice = project.narrator if b.type == "narrate" else people.get(b.who)
+            if voice is None:
+                raise FilmError("Có câu thoại chưa chọn người nói.")
+            voices[b.id] = str(await asyncio.to_thread(read_line, project_id, b.text, voice, b.emotion, b.take))
+            if job.cancel.is_set():
+                raise Cancelled
+        spec = self._spec(project, episode, scene, weapons, voices=voices)
+        await self._film(job, spec, folder, name, lambda a: span(.25 + .75 * a))
+
+    async def _film(self, job, spec, folder: Path, name: str, span):
+        """Dựng một cảnh (hoặc thẻ tên tập): tiếng + các đoạn hình chạy song song rồi nối."""
+        store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = self._fresh(folder)
+        parts = max(1, min(6, (os.cpu_count() or 4) - 2))
+        spec = {**spec, "out_dir": str(tmp), "parts": parts}
+        count = {"total": 0, "done": 0}
+
+        def on_line(line):
+            if line.startswith("TOTAL"):
+                count["total"] = int(line.split()[1])
+            elif line == "FRAME":
+                count["done"] += 1
+            if count["total"]:
+                job.report(f"{name}: vẽ hình {min(count['done'], count['total'])}/{count['total']}", span(.96 * count["done"] / count["total"]))
+
+        try:
+            job.report(f"{name}: chuẩn bị bối cảnh", span(0))
+            # Tiếng chạy trước một mình để bối cảnh được cất vào đĩa, tránh 6 tiến trình cùng vẽ lại một nền
+            await asyncio.to_thread(self._worker, job, {**spec, "kind": "audio"}, tmp, None, on_line)
+            (tmp / "viec-part.json").write_text(json.dumps({**spec, "kind": "part"}, ensure_ascii=False), encoding="utf-8")
+            await self._all(*(asyncio.to_thread(self._worker, job, {**spec, "kind": "part"}, tmp, k, on_line) for k in range(parts)))
+            await asyncio.to_thread(self._mux_scene, tmp, parts)
+            for f in [*tmp.glob("part*.mp4"), *tmp.glob("viec-*.json"), tmp / "list.txt", tmp / "preview.wav"]:
+                f.unlink(missing_ok=True)
+            self._publish(tmp, folder)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @staticmethod
+    async def _all(*tasks):
+        """Đợi hết mọi việc rồi mới báo lỗi, để không xoá thư mục khi còn tiến trình đang ghi."""
+        for r in await asyncio.gather(*tasks, return_exceptions=True):
+            if isinstance(r, BaseException):
+                raise r
+
+    @staticmethod
+    def _ffmpeg(*args) -> str:
+        done = subprocess.run([FFMPEG, "-y", "-hide_banner", *map(str, args)], capture_output=True, creationflags=NO_WINDOW)
+        log = done.stderr.decode("utf-8", "replace")
+        if done.returncode:
+            raise RuntimeError("ffmpeg: " + log[-400:])
+        return log
+
+    def _mux_scene(self, tmp: Path, parts: int):
+        (tmp / "list.txt").write_text("".join(f"file 'part{k}.mp4'\n" for k in range(parts)), encoding="utf-8")
+        self._ffmpeg("-f", "concat", "-safe", "0", "-i", tmp / "list.txt", "-i", tmp / "preview.wav", "-c:v", "copy",
+                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp / "scene.mp4")
+
+    # ── Ghép cả tập ─────────────────────────────────────────────────────────
+    def start_join(self, project_id: str, episode_id: str) -> Job:
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        states = store.scene_states(project, episode)
+        if not states:
+            raise FilmError("Tập này chưa có phân cảnh nào.")
+        if any(not s["video_url"] for s in states):
+            raise FilmError("Còn cảnh chưa dựng video. Dựng đủ các cảnh rồi mới ghép được.")
+        if any(not s["approved"] for s in states):
+            raise FilmError("Còn cảnh chưa được duyệt.")
+        if self.busy(episode_id, "render", "join"):
+            raise FilmError("Tập này đang được dựng rồi.")
+
+        async def work(job: Job):
+            weapons = store.start_weapons(project, episode_id)
+            number, final = project.episodes.index(episode) + 1, store.episode_hash(project, episode)
+            folders = [(scene_dir(project_id, s.id) / f"phim-{store.video_hash(project, episode, s, weapons[s.id])}", s.music)
+                       for s in episode.scenes]
+            if episode.title_card:
+                title = {"title": project.name, "subtitle": f"Tập {number}" + (f": {episode.title}" if episode.title else "")}
+                folder = scene_dir(project_id, f"the_{episode_id}") / f"phim-{digest(store.ENGINE_VERSION, title)}"
+                if not (folder / "scene.mp4").is_file():
+                    await self._film(job, {"card": title, "ffmpeg": FFMPEG}, folder, "Thẻ tên tập", lambda a: .5 * a)
+                folders.insert(0, (folder, episode.scenes[0].music))
+            job.report("Ghép nhạc nền", .55)
+            work_dir = self._fresh(project_dir(project_id) / f"ghep-{episode_id}")
+            try:
+                items = [{"wav": str(f / "scene.wav"), "duck": str(f / "duck.npy"), "music": m,
+                          "frames": json.loads((f / "info.json").read_text(encoding="utf-8"))["frames"]} for f, m in folders]
+                await asyncio.to_thread(self._worker, job, {"kind": "join", "scenes": items, "out": str(work_dir / "mix.wav")}, work_dir)
+                job.report("Nối các cảnh", .85)
+                name = f"tap{number}_{final[:8]}.mp4"
+                await asyncio.to_thread(self._mux_episode, work_dir, [f for f, _ in folders], [i["frames"] for i in items])
+                os.replace(work_dir / "tap.mp4", project_dir(project_id) / name)
+            finally:
+                shutil.rmtree(work_dir, ignore_errors=True)
+
+            def put(p: FilmProject):
+                e = store.episode_of(p, episode_id)
+                old = e.output.file if e.output else ""
+                e.output = FilmOutput(file=name, content_hash=final, seconds=round(sum(i["frames"] for i in items) / 30, 1),
+                                      created_at=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                if old and old != name:
+                    (project_dir(project_id) / Path(old).name).unlink(missing_ok=True)
+
+            store.change(project_id, put)
+            label = re.sub(r'[\\/:*?"<>|]+', " ", f"{project.name} - Tap {number}").strip()
+            await asyncio.to_thread(export_file_to_custom_directory, project_dir(project_id) / name, "films", f"{label}.mp4")
+
+        return self._start(Job("join", project_id, episode_id), "render", work)
+
+    def _mux_episode(self, d: Path, folders: list[Path], frames: list[int]):
+        # Ghi rõ độ dài từng cảnh: phần tiếng xem thử trong scene.mp4 có thể dài hơn hình vài mili giây
+        lines = "".join(f"file '{(f / 'scene.mp4').as_posix()}'\nduration {n / 30:.6f}\n" for f, n in zip(folders, frames))
+        (d / "list.txt").write_text(lines, encoding="utf-8")
+        log = self._ffmpeg("-i", d / "mix.wav", "-af", "loudnorm=I=-15:TP=-2:LRA=14:print_format=json", "-f", "null", "-")
+        gain = max(-12.0, min(14.0, -15 - float(json.loads(log[log.rindex("{"):log.rindex("}") + 1])["input_i"])))
+        self._ffmpeg("-f", "concat", "-safe", "0", "-i", d / "list.txt", "-i", d / "mix.wav", "-map", "0:v", "-map", "1:a",
+                     "-c:v", "copy", "-af", f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.72:level=false,aresample=44100",
+                     "-c:a", "aac", "-b:a", "320k", "-shortest", "-movflags", "+faststart", d / "tap.mp4")
+
+
+film_manager = FilmManager()

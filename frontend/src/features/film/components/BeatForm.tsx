@@ -1,0 +1,88 @@
+import { BEATS, EMOTIONS, NEEDS_TARGET, NO_ACTOR, newBeat, WEAPONS } from "../options";
+import type { BeatType, FilmBeat, FilmCharacter } from "../types";
+import { Check, Field, Select } from "./ui";
+
+interface BeatFormProps {
+  beat: FilmBeat;
+  characters: FilmCharacter[];
+  onChange: (patch: Partial<FilmBeat>) => void;
+}
+
+const TYPES = Object.fromEntries(Object.entries(BEATS).map(([k, v]) => [k, v.label])) as Record<BeatType, string>;
+
+export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
+  const people = characters.map((c) => ({ value: c.id, label: c.name }));
+  const pick = (v: string | null) => (v ? people : [{ value: "", label: "Chọn…" }, ...people]);
+  const t = beat.type;
+
+  const setType = (type: BeatType) => {
+    const other = characters.find((c) => c.id !== beat.who)?.id ?? null;
+    const fresh = newBeat(type, beat.who ?? characters[0]?.id ?? null, beat.target ?? other);
+    onChange({ ...fresh, id: beat.id, text: type === "say" || type === "narrate" ? beat.text : "" });
+  };
+
+  return (
+    <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/10">
+      <Field label="Loại khung">
+        <Select value={t} options={TYPES} onChange={setType} />
+      </Field>
+      {!NO_ACTOR.includes(t) && (
+        <Field label={t === "fight" ? "Người thắng" : t === "say" ? "Người nói" : "Nhân vật"}>
+          <Select value={beat.who ?? ""} options={pick(beat.who)} onChange={(who) => onChange({ who: who || null, ...(who === beat.target ? { target: beat.who } : {}) })} />
+        </Field>
+      )}
+      {NEEDS_TARGET.includes(t) && (
+        <Field label={t === "say" ? "Nói với" : t === "fight" ? "Người thua" : "Đối thủ"}>
+          <Select
+            value={beat.target ?? ""}
+            options={[...(t === "say" || !beat.target ? [{ value: "", label: t === "say" ? "Không ai" : "Chọn…" }] : []), ...people.filter((p) => p.value !== beat.who)]}
+            onChange={(target) => onChange({ target: target || null })}
+          />
+        </Field>
+      )}
+      {t === "say" && (
+        <Field label="Cảm xúc">
+          <Select value={beat.emotion} options={EMOTIONS} onChange={(emotion) => onChange({ emotion })} />
+        </Field>
+      )}
+      {t === "fight" && (
+        <Field label="Độ dài">
+          <Select value={beat.length} options={{ short: "Ngắn (5 đòn)", long: "Dài (10 đòn)" }} onChange={(length) => onChange({ length })} />
+        </Field>
+      )}
+      {t === "shoot" && (
+        <>
+          <Field label="Kết quả">
+            <Select value={beat.result === "hit" ? "hit" : "miss"} options={{ miss: "Đối thủ tránh được", hit: "Trúng, đối thủ ngã" }} onChange={(result) => onChange({ result })} />
+          </Field>
+          <Field label="Số phát">
+            <Select value={String(beat.shots)} options={Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} onChange={(v) => onChange({ shots: Number(v) })} />
+          </Field>
+        </>
+      )}
+      {t === "special" && (
+        <Field label="Kết quả">
+          <Select value={beat.result === "block" ? "block" : "hit"} options={{ hit: "Trúng, đối thủ ngã", block: "Đối thủ đỡ được" }} onChange={(result) => onChange({ result })} />
+        </Field>
+      )}
+      {(t === "enter" || t === "leave") && (
+        <>
+          <Field label="Phía">
+            <Select value={beat.side} options={{ left: "Bên trái", right: "Bên phải" }} onChange={(side) => onChange({ side })} />
+          </Field>
+          <Check checked={beat.run} onChange={(run) => onChange({ run })}>Chạy</Check>
+        </>
+      )}
+      {t === "get_weapon" && (
+        <Field label="Cầm">
+          <Select value={beat.weapon} options={WEAPONS} onChange={(weapon) => onChange({ weapon })} />
+        </Field>
+      )}
+      {t === "wait" && (
+        <Field label={`Dài ${beat.seconds} giây`}>
+          <input type="range" min={0.5} max={6} step={0.5} value={beat.seconds} className="accent-primary h-10" onChange={(e) => onChange({ seconds: Number(e.target.value) })} />
+        </Field>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,42 @@
+import { create } from "zustand";
+import { toast } from "sonner";
+import { filmApi } from "@/features/film/api";
+import type { FilmJob } from "@/features/film/types";
+import { notifyTask } from "@/utils/taskNotify";
+
+interface FilmStore {
+  jobs: FilmJob[];
+  /** Ghi nhận việc vừa bắt đầu để giao diện hiện ngay, không đợi lượt hỏi sau. */
+  track: (job: FilmJob) => void;
+  refresh: () => Promise<void>;
+}
+
+export const isJobActive = (j: FilmJob) => j.status === "queued" || j.status === "running";
+
+const DONE_TEXT: Record<FilmJob["kind"], string> = {
+  ai: "Biên kịch AI đã làm xong.",
+  panels: "",
+  render: "Đã dựng xong các cảnh.",
+  join: "Đã ghép xong tập phim!",
+};
+
+function announce(job: FilmJob) {
+  if (job.status === "error") {
+    toast.error(job.error || "Có lỗi khi làm phim.");
+    if (job.kind !== "panels") notifyTask("Làm phim gặp lỗi", job.error, "attention");
+  } else if (job.status === "done" && DONE_TEXT[job.kind]) {
+    toast.success(DONE_TEXT[job.kind]);
+    notifyTask("Làm phim", DONE_TEXT[job.kind]);
+  }
+}
+
+export const useFilmStore = create<FilmStore>()((set, get) => ({
+  jobs: [],
+  track: (job) => set((s) => ({ jobs: [...s.jobs.filter((j) => j.id !== job.id), job] })),
+  refresh: async () => {
+    const before = new Set(get().jobs.filter(isJobActive).map((j) => j.id));
+    const jobs = await filmApi.jobs();
+    set({ jobs });
+    for (const j of jobs) if (before.has(j.id) && !isJobActive(j)) announce(j);
+  },
+}));

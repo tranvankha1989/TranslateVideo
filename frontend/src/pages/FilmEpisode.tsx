@@ -1,0 +1,202 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { cn } from "@/lib/utils";
+import { filmApi } from "@/features/film/api";
+import { SceneCard } from "@/features/film/components/SceneCard";
+import { ScriptBox } from "@/features/film/components/ScriptBox";
+import { Btn, Check, Icon, Progress } from "@/features/film/components/ui";
+import { WrapUpDialog } from "@/features/film/components/WrapUpDialog";
+import { formatSeconds, newScene } from "@/features/film/options";
+import type { FilmScene, WrapUp } from "@/features/film/types";
+import { useEpisode } from "@/features/film/useEpisode";
+
+export default function FilmEpisode() {
+  const { projectId = "", episodeId = "" } = useParams();
+  return <Workspace key={episodeId} projectId={projectId} episodeId={episodeId} />;
+}
+
+function Workspace({ projectId, episodeId }: { projectId: string; episodeId: string }) {
+  const api = useEpisode(projectId, episodeId);
+  const { view, setScenes, start } = api;
+  const [wrapUp, setWrapUp] = useState<WrapUp | null>(null);
+  const shown = useRef(new Set<string>());
+  const waitingWrap = useRef("");
+
+  // Thanh nút dưới đáy: bám màn hình và rộng đúng bằng nội dung (thanh bên có thể thu gọn)
+  const [bar, setBar] = useState<{ left: number; width: number }>();
+  const frame = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setBar({ left: r.left, width: r.width });
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    watch.observe(document.body);
+    return () => watch.disconnect();
+  }, []);
+
+  // Đề xuất chốt tập về tới thì mở hộp xem lại (chỉ cho lượt vừa bấm ở trang này)
+  useEffect(() => {
+    const done = api.jobs.find((j) => j.id === waitingWrap.current && j.status === "done" && j.result && !shown.current.has(j.id));
+    if (done) {
+      shown.current.add(done.id);
+      setWrapUp(done.result);
+    }
+  }, [api.jobs]);
+
+  if (!view) {
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <p className="text-sm text-on-surface-variant">{api.error || "Đang tải…"}</p>
+        {api.error && <Link to={`/film/${projectId}`} className="text-sm text-primary hover:underline">Về trang phim</Link>}
+      </div>
+    );
+  }
+
+  const { episode, project, states } = view;
+  const scenes = episode.scenes;
+  const byId = Object.fromEntries(states.map((s) => [s.id, s]));
+  const approved = states.filter((s) => s.approved).length;
+  const rendered = states.filter((s) => s.video_url).length;
+  const aiJob = api.job("ai");
+  const filmJob = api.job("render", "join");
+  const all = scenes.length > 0 && states.length === scenes.length;
+  const missing = states.filter((s) => s.approved && !s.video_url).map((s) => s.id);
+  const total = states.reduce((n, s) => n + s.seconds, 0);
+
+  const patch = (id: string, change: Partial<FilmScene>) => setScenes((list) => list.map((s) => (s.id === id ? { ...s, ...change } : s)));
+  const move = (i: number, by: number) =>
+    setScenes((list) => {
+      const next = [...list];
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      return next;
+    });
+
+  const steps = [
+    { label: "Kịch bản", note: scenes.length ? `${scenes.length} cảnh` : "chưa có", done: scenes.length > 0 },
+    { label: "Truyện tranh", note: `duyệt ${approved}/${scenes.length}`, done: all && approved === scenes.length },
+    { label: "Video", note: `dựng ${rendered}/${scenes.length}`, done: all && rendered === scenes.length },
+    { label: "Phim hoàn chỉnh", note: view.output_url ? (view.output_stale ? "cần ghép lại" : "đã xong") : "chưa ghép", done: !!view.output_url && !view.output_stale },
+  ];
+
+  return (
+    <div ref={frame} className="w-full max-w-[1600px] 2k:max-w-[2000px] mx-auto flex flex-col gap-6 pt-6 pb-40">
+      <header className="flex flex-col gap-4">
+        <Link to={`/film/${projectId}`} className="inline-flex items-center gap-1 text-sm text-on-surface-variant hover:text-on-surface self-start">
+          <Icon name="arrow_back" className="text-base" /> {project.name}
+        </Link>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="text-2xl font-bold text-on-surface shrink-0">Tập {view.number}</h1>
+          <input
+            key={episode.title}
+            defaultValue={episode.title}
+            maxLength={120}
+            placeholder="Đặt tên tập"
+            aria-label="Tên tập"
+            onBlur={(e) => e.target.value.trim() !== episode.title && api.setMeta({ title: e.target.value.trim() })}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            className="flex-1 min-w-48 bg-transparent text-2xl font-bold text-on-surface rounded-lg px-2 py-1 border border-transparent hover:border-white/10 focus:border-primary focus:outline-none"
+          />
+          <span aria-live="polite" className="text-xs text-on-surface-variant">{api.saving ? "Đang lưu…" : "Tự lưu"}</span>
+        </div>
+        <ol className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {steps.map((s, i) => (
+            <li key={s.label} className={cn("rounded-xl border px-4 py-3 flex items-center gap-3", s.done ? "border-emerald-400/30 bg-emerald-500/5" : "border-white/10 bg-white/5")}>
+              <Icon name={s.done ? "check_circle" : `counter_${i + 1}`} className={s.done ? "text-emerald-300" : "text-on-surface-variant"} />
+              <span className="flex flex-col min-w-0">
+                <span className="text-sm font-medium text-on-surface">{s.label}</span>
+                <span className="text-xs text-on-surface-variant">{s.note}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </header>
+
+      {view.output_url && (
+        <section className="glass-card rounded-2xl border border-emerald-400/20 p-6 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-on-surface">Phim hoàn chỉnh · {formatSeconds(episode.output?.seconds ?? 0)}</h2>
+            <div className="flex flex-wrap gap-2">
+              <Btn icon="bookmark_added" disabled={!!aiJob} onClick={() => start(async () => { const j = await filmApi.ai(projectId, episodeId, "wrap_up"); waitingWrap.current = j.id; return j; })}>Chốt tập, ghi nhớ cho tập sau</Btn>
+              <a href={view.output_url} download={`${project.name} - Tap ${view.number}.mp4`} className="inline-flex items-center gap-2 rounded-lg px-3 min-h-10 text-sm font-semibold bg-primary text-black hover:brightness-110">
+                <Icon name="download" /> Tải phim
+              </a>
+            </div>
+          </div>
+          {view.output_stale && <p className="text-sm text-amber-200">Có cảnh đã đổi sau lần ghép này. Ghép lại để cập nhật phim.</p>}
+          <video src={view.output_url} controls className="w-full max-w-5xl rounded-xl bg-black aspect-video" />
+        </section>
+      )}
+
+      <ScriptBox
+        view={view}
+        job={aiJob}
+        onWrite={(instruction, minutes) => start(() => filmApi.ai(projectId, episodeId, "write", { instruction, minutes }))}
+        onReview={() => start(() => filmApi.ai(projectId, episodeId, "review"))}
+        onFix={() => start(() => filmApi.ai(projectId, episodeId, "fix"))}
+        onCancel={() => aiJob && void filmApi.cancel(aiJob.id)}
+        onAddScene={() => setScenes((list) => [...list, newScene()])}
+      />
+
+      {scenes.map((s, i) => (
+        <SceneCard
+          key={s.id}
+          number={i + 1}
+          count={scenes.length}
+          project={project}
+          scene={s}
+          state={byId[s.id]}
+          lastPanels={api.lastPanels}
+          notes={view.review_stale ? [] : (episode.review?.notes.filter((n) => n.scene_id === s.id) ?? [])}
+          aiJob={aiJob}
+          renderJob={filmJob}
+          onChange={(change) => patch(s.id, change)}
+          onMove={(by) => move(i, by)}
+          onRemove={() => setScenes((list) => list.filter((x) => x.id !== s.id))}
+          onApprove={(ok) => api.approve([s.id], ok)}
+          onRewrite={(instruction) => start(() => filmApi.ai(projectId, episodeId, "rewrite_scene", { scene_id: s.id, instruction }))}
+          onRender={() => start(() => filmApi.render(projectId, episodeId, [s.id]))}
+        />
+      ))}
+
+      {!!scenes.length && (
+        <Btn icon="add" disabled={!!aiJob || scenes.length >= 30} className="self-start" onClick={() => setScenes((list) => [...list, newScene(list.at(-1))])}>Thêm cảnh</Btn>
+      )}
+
+      {!!scenes.length && (
+        <div style={bar} className="fixed bottom-4 z-30 rounded-2xl border border-white/10 bg-[#0d1322]/95 backdrop-blur shadow-2xl p-4 flex flex-col gap-3">
+          {filmJob && (
+            <div className="flex items-center gap-4">
+              <div className="flex-1 flex flex-col gap-2 min-w-0">
+                <p className="text-sm text-on-surface truncate">{filmJob.label}</p>
+                <Progress value={filmJob.progress} />
+              </div>
+              <Btn icon="stop_circle" onClick={() => void filmApi.cancel(filmJob.id)}>Dừng</Btn>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="text-sm text-on-surface-variant mr-auto">
+              Đã duyệt {approved}/{scenes.length} cảnh, đã dựng {rendered}/{scenes.length}{total > 0 && ` (${formatSeconds(total)})`}
+            </p>
+            <Check checked={episode.title_card} onChange={(title_card) => api.setMeta({ title_card })}>Thẻ tên tập</Check>
+            <Check checked={episode.subtitles} onChange={(subtitles) => api.setMeta({ subtitles })}>Phụ đề</Check>
+            {approved < scenes.length && (
+              <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
+            )}
+            {rendered < scenes.length ? (
+              <Btn tone="primary" icon="movie" disabled={!missing.length || !!filmJob || !!aiJob} title={missing.length ? undefined : "Duyệt truyện tranh trước đã"} onClick={() => start(() => filmApi.render(projectId, episodeId, missing))}>
+                Dựng {missing.length || ""} cảnh đã duyệt
+              </Btn>
+            ) : (
+              <Btn tone="primary" icon="movie_filter" disabled={approved < scenes.length || !!filmJob || !!aiJob || (!!view.output_url && !view.output_stale)} onClick={() => start(() => filmApi.join(projectId, episodeId))}>
+                {view.output_url && !view.output_stale ? "Phim đã ghép xong" : "Ghép phim và nhạc nền"}
+              </Btn>
+            )}
+          </div>
+        </div>
+      )}
+      {wrapUp && <WrapUpDialog view={view} proposal={wrapUp} onClose={() => setWrapUp(null)} onSaved={() => void api.reload()} />}
+    </div>
+  );
+}

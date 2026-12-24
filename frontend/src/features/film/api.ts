@@ -1,0 +1,81 @@
+import { API_BASE_URL } from "@/constants/api";
+import { getGeminiKey } from "@/features/music/api";
+import { globalAudio } from "@/utils/audioCoordinator";
+import type {
+  AiAction, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, Point,
+} from "./types";
+
+const BASE = `${API_BASE_URL}/api/film`;
+
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const form = body instanceof FormData;
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: body && !form ? { "Content-Type": "application/json" } : undefined,
+    body: form ? body : body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(
+      typeof data?.detail === "string"
+        ? data.detail
+        : Array.isArray(data?.detail)
+          ? "Có ô nhập chưa hợp lệ hoặc quá dài."
+          : `Lỗi máy chủ (HTTP ${res.status})`,
+    );
+  }
+  // Đường dẫn file trong phản hồi bắt đầu bằng /outputs: ghép địa chỉ máy chủ vào
+  return JSON.parse((await res.text()).replaceAll('"/outputs/', `"${API_BASE_URL}/outputs/`)) as T;
+}
+
+const ep = (pid: string, eid: string) => `/projects/${pid}/episodes/${eid}`;
+
+export const filmApi = {
+  list: () => request<FilmCard[]>("/projects"),
+  create: (body: { name?: string; story?: string; sample?: boolean }) => request<FilmOverview>("/projects", "POST", body),
+  get: (pid: string) => request<FilmOverview>(`/projects/${pid}`),
+  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator">>) =>
+    request<FilmOverview>(`/projects/${pid}`, "PUT", body),
+  remove: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, "DELETE"),
+
+  saveCharacter: (pid: string, c: FilmCharacter) => request<FilmOverview>(`/projects/${pid}/characters`, "PUT", c),
+  removeCharacter: (pid: string, cid: string) => request<FilmOverview>(`/projects/${pid}/characters/${cid}`, "DELETE"),
+  previewCharacter: (pid: string, character: FilmCharacter) =>
+    request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character }),
+  joints: () => request<Record<string, Point>>("/joints"),
+  upload: (pid: string, kind: "head" | "body" | "background", file: File) => {
+    const form = new FormData();
+    form.append("kind", kind);
+    form.append("file", file);
+    return request<{ file: string }>(`/projects/${pid}/images`, "POST", form);
+  },
+  fileUrl: (pid: string, file: string) => `${API_BASE_URL}/outputs/films/${pid}/files/${file}`,
+
+  createEpisode: (pid: string, title: string, idea: string) =>
+    request<EpisodeView>(`/projects/${pid}/episodes`, "POST", { title, idea }),
+  episode: (pid: string, eid: string) => request<EpisodeView>(ep(pid, eid)),
+  updateEpisode: (pid: string, eid: string, body: Partial<Omit<FilmEpisode, "id" | "review" | "output">>) =>
+    request<EpisodeView>(ep(pid, eid), "PUT", body),
+  removeEpisode: (pid: string, eid: string) => request<FilmOverview>(ep(pid, eid), "DELETE"),
+  approve: (pid: string, eid: string, scene_ids: string[], approved: boolean) =>
+    request<EpisodeView>(`${ep(pid, eid)}/approve`, "POST", { scene_ids, approved }),
+
+  ai: (pid: string, eid: string, action: AiAction, more: { instruction?: string; scene_id?: string; minutes?: number } = {}) =>
+    request<FilmJob>(`${ep(pid, eid)}/ai`, "POST", { action, ...more, api_key: getGeminiKey() || null }),
+  panels: (pid: string, eid: string) => request<{ job: FilmJob | null }>(`${ep(pid, eid)}/panels`, "POST"),
+  render: (pid: string, eid: string, scene_ids: string[]) => request<FilmJob>(`${ep(pid, eid)}/render`, "POST", { scene_ids }),
+  join: (pid: string, eid: string) => request<FilmJob>(`${ep(pid, eid)}/join`, "POST"),
+  jobs: () => request<FilmJob[]>("/jobs"),
+  cancel: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/cancel`, "POST"),
+
+  read: (pid: string, text: string, voice: FilmVoice, emotion: string, take: number) =>
+    request<{ url: string }>(`/projects/${pid}/read`, "POST", { text, voice, emotion, take }),
+};
+
+/** Đọc một câu rồi phát ngay; trả về khi bắt đầu phát. */
+export async function playLine(pid: string, text: string, voice: FilmVoice, emotion = "normal", take = 0) {
+  const { url } = await filmApi.read(pid, text, voice, emotion, take);
+  const audio = new Audio(url);
+  globalAudio.play(audio);
+  await audio.play();
+}

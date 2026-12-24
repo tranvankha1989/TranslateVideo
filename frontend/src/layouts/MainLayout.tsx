@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { path: "/autocaption", label: "Auto Caption", icon: "subtitles" },
   { path: "/cloning-voice", label: "Tạo giọng mới", icon: "record_voice_over" },
   { path: "/music", label: "Tạo nhạc", icon: "music_note" },
+  { path: "/film", label: "Làm phim", icon: "movie" },
   { path: "/library", label: "Thư viện", icon: "folder_open" },
   { path: "/projects", label: "Dự án", icon: "folder_shared" },
 ];
@@ -120,7 +121,7 @@ export function MainLayout() {
         {/* Navigation Items - Thẳng hàng hoàn toàn với Logo ở trên, padding bất biến */}
         <ul className="flex-1 space-y-2 transition-all duration-300 w-full">
           {NAV_ITEMS.map((item) => {
-            const isActive = location.pathname === item.path;
+            const isActive = (location.pathname === item.path || (item.path === "/film" && location.pathname.startsWith("/film/")));
             return (
               <li key={item.path} className="w-full">
                 <Link

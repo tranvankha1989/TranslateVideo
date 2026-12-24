@@ -1,0 +1,760 @@
+"""Sân khấu: nhân vật, vũ khí, đạn, va chạm và cách vẽ từng khung của một cảnh."""
+
+import cv2
+import numpy as np
+
+from . import draw as D
+from .draw import RR, W, Ht, bgr, circ, limb, line, poly
+from .motion import CHEST, HEAD, HIP, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, ss
+from .puppet import draw_head, draw_puppet
+
+FPS = 30
+
+
+def U(d):
+    return np.asarray(d, float) / (np.linalg.norm(d) + 1e-6)
+
+
+def last(L, t, d=None):
+    return next((v for a, v in reversed(L) if a <= max(t, 0)), d)
+
+
+V2 = D.View
+
+
+class NV(Actor):
+    def __init__(s, id, x, face, look, weapon=None):
+        super().__init__(x, face)
+        s.id = id
+        s.k = look["scale"]
+        s.c = look["color"]
+        s.c2 = look["color2"]
+        s.rim = look.get("rim")
+        s.look = look
+        s.hats = [(0, look.get("hat", False))]
+        s.wpn = [(0, weapon)]
+        s.eye = [(0, "normal")]
+        s.hair = [(0, look.get("hair"))]
+        s.aims = []
+        s.hot = []
+        s.vis = [(0, 1)]
+        s.off = None
+        s.flame = [(0, 1.0)]
+        s.fists = [(0, 0)]
+        s.P = None
+
+    def aim(s, t0, t1, h, tgt):
+        s.aims.append([t0, t1, h, tgt, []])
+        return s.aims[-1]
+
+    def goc(s, t):
+        return s.at(t, False)
+
+    def at(s, t, tay=True):
+        p = super().at(t)
+        x = s.x(t)
+        k = s.k
+        if k != 1:
+            p[:, 0] = (p[:, 0] - x) * k + x
+            p[:, 1] *= k
+        if s.off:
+            p = p + np.array(s.off(t))
+        for t0, t1, h, tgt, rec in (s.aims if tay else []):
+            if not t0 < t < t1 + 6:
+                continue
+            w = ss((t - t0) / 6) * (1 - ss((t - t1) / 6))
+            e, j = (LE, LH) if h == "L" else (RE, RH)
+            g = np.array(tgt(t) if callable(tgt) else tgt, float)
+            sh = p[NECK] + [0, -10 * k]
+            d = U(g - sh)
+            f = 1 if d[0] >= 0 else -1
+            kk = sum(np.exp(-(t - r) / 3.2) for r in rec if t >= r)
+            a = min(kk, 1.2) * 0.42 * f
+            d = np.array([d[0] * np.cos(a) - d[1] * np.sin(a), d[0] * np.sin(a) + d[1] * np.cos(a)])
+            la, lb = 52 * k, 54 * k
+            E = sh + d * la * (1 - 0.18 * min(kk, 1)) + [0, -9 * k]
+            H = E + U(d + [0, 0.12]) * lb * (1 - 0.14 * min(kk, 1))
+            p[e] = p[e] * (1 - w) + E * w
+            p[j] = p[j] * (1 - w) + H * w
+        return p
+
+    def dirh(s, t, h, p=None):
+        p = s.at(t) if p is None else p
+        e, j = (LE, LH) if h == "L" else (RE, RH)
+        return U(p[j] - p[e])
+
+    def muzzle(s, t, h):
+        p = s.at(t)
+        d = s.dirh(t, h, p)
+        n = np.array([-d[1], d[0]]) * (1 if d[0] > 0 else -1)
+        return p[LH if h == "L" else RH] + d * 66 * s.k + n * 13 * s.k, d
+
+    def sword(s, t, p=None):
+        p = s.at(t) if p is None else p
+        q = s.at(t - 1.2)
+        v = U(p[RH] - p[RE]) * 0.65 + U(q[RH] - q[RE]) * 0.35
+        if not any(a <= t < b for a, b in s.hot):
+            v = np.array([0.5 * s.f(t), -0.95])
+        kd = last(s.wpn, t)
+        L = {"sword": 172, "staff": 150, "broken": 78}.get(kd, 172) * s.k
+        tip = p[RH] + U(v) * L
+        tip[1] = max(tip[1], min(6.0, p[RH][1]))
+        return p[RH], p[RH] + U(tip - p[RH]) * L
+
+
+KIND = {"miss": 0, "punch": 3, "kick": 5, "slash": 4, "final": 11}
+
+
+class Canh:
+    def __init__(s, ten, nen, art=None):
+        s.ten, s.nen, s.art = ten, nen, art
+        s.vd = {}
+        s.env = {}
+        s.phude = True
+        s.nv = []
+        s.HIT = []
+        s.shots = []
+        s.dust = []
+        s.cams = []
+        s.sfx = []
+        s.say = []
+        s.txt = []
+        s.slow = []
+        s.stop = []
+        s.shk = []
+        s.flash = []
+        s.gh = []
+        s.pre = []
+        s.mid = []
+        s.post = []
+        s.bar = [(0, 1)]
+        s.rain = 0
+        s.dim = []
+        s.fin = 8
+        s.fout = 0
+        s.fcol = 0
+        s.nhac = []
+        s.hatk = []
+        s.end = 0
+
+    def add(s, *a):
+        s.nv += a
+
+    def noi(s, t, k, who, sub):
+        s.say.append((t, k, who, sub))
+        return t + s.vd.get(k, 2.0) * 30
+
+    def hit(s, t, kd, a, v, j, ang=24, dur=16):
+        s.HIT.append((t, kd, a, v, j))
+        if kd != "miss":
+            s.stop.append((t, KIND[kd]))
+            s.shk.append((t, {"punch": 11, "kick": 20, "slash": 13, "final": 36}[kd]))
+            v.hits.append((t, ang, dur))
+
+    def ban(s, ta, a, h, tgt, out, spd=70):
+        """đạn phải tới đích lúc ta"""
+        tgt = np.array(tgt, float)
+        t = ta - 6
+        for _ in range(4):
+            mz, _d = a.muzzle(t, h)
+            t = ta - np.linalg.norm(tgt - mz) / spd
+        for am in a.aims:
+            if am[2] == h and am[0] <= t <= am[1]:
+                am[4].append(t)
+        mz, _d = a.muzzle(t - 0.01, h)
+        s.shots.append((t, ta, mz, tgt, out, a, h))
+        s.shk.append((t, 7))
+        s.sfx.append((t, "gun", 0.9, np.clip(mz[0] / 1500, -0.4, 0.4)))
+        return t
+
+    def xong(s):
+        out = []
+        q = 0.0
+        st = sorted(s.stop)
+        done = set()
+        while q < s.end:
+            out.append(q)
+            v = 1.0
+            for a, b, k in s.slow:
+                if a < q < b:
+                    v = k
+            n = q + v
+            for i, (h, k) in enumerate(st):
+                if q < h <= n and i not in done:
+                    done.add(i)
+                    out += [h] * k
+                    n = h + (1e-3 if k == 0 else 0.6)
+            q = n
+        s.CLK = np.array(out)
+        s.N = len(out)
+        s.cam()
+        return s
+
+    def real(s, q):
+        return int(np.searchsorted(s.CLK, q))
+
+    def cam(s):
+        o = []
+        c = None
+        L = None
+        for q in s.CLK:
+            i = max(k for k, g in enumerate(s.cams) if g[0] <= q)
+            g = s.cams[i]
+            v = np.array(
+                g[2](q) if callable(g[2]) else [g[2][0], g[2][1], g[2][2] * (1 + (g[2][3] if len(g[2]) > 3 else 0) * (q - g[0]))], float
+            )
+            if c is None or (i != L and g[1] == "cat"):
+                c = v.copy()
+            else:
+                c = c + (v - c) * (g[1] if g[1] != "cat" else 0.17)
+            L = i
+            o.append(c.copy())
+        s.CAM = np.array(o)
+
+    def shake(s, i):
+        q = s.CLK[i]
+        a = 0
+        for t, k in s.shk:
+            r = s.real(t)
+            if i >= r and i - r < 60:
+                a += k * np.exp(-(i - r) / (9 if k > 30 else 5))
+        return a * np.sin(i * 2.9 + 1), a * np.cos(i * 3.7)
+
+    def talk(s, i):
+        for t, k, w, _ in s.say:
+            r = i - s.real(t)
+            e = s.env.get(k)
+            if e is not None and 0 <= r < len(e):
+                return w, e[r]
+        return None, 0
+
+
+# ── vẽ nhân vật ──
+def hat(im, v, b, u, t, z, cl=1.0, mono=None):
+    a = np.array
+    b = a(b)
+    C = lambda *q: tuple(k * cl for k in bgr(*q))
+    if mono:
+        poly(
+            im,
+            [
+                b - t * (64 * z + mono[1]),
+                b + u * (48 * z + mono[1]),
+                b + t * (64 * z + mono[1]),
+                b + t * 30 * z - u * (5 * z + mono[1]),
+                b - t * 30 * z - u * (5 * z + mono[1]),
+            ],
+            mono[0],
+        )
+        return
+    poly(im, [b - t * 64 * z, b + u * 48 * z, b + t * 64 * z, b + t * 30 * z - u * 5 * z, b - t * 30 * z - u * 5 * z], C(226, 196, 132))
+    poly(im, [b - t * 64 * z, b + u * 48 * z, b - t * 8 * z - u * 5 * z, b - t * 30 * z - u * 5 * z], C(186, 150, 94))
+    for k in (0.33, 0.66):
+        line(im, b - t * 64 * (1 - k) * z + u * 48 * k * z, b + t * 64 * (1 - k) * z + u * 48 * k * z, C(150, 114, 70), 2 * z)
+
+
+def gun(im, h, d, z):
+    h = np.array(h)
+    d = U(d)
+    n = np.array([d[1], -d[0]]) * (1 if d[0] > 0 else -1)
+
+    def q(a, b):
+        return h + d * a * z + n * b * z
+
+    poly(im, [q(-7, 2), q(7, 3), q(1, -24), q(-13, -22)], bgr(74, 44, 34))
+    poly(im, [q(-12, 18), q(66, 18), q(66, 8), q(16, 5), q(-10, 2)], bgr(38, 36, 48))
+    poly(im, [q(-8, 18), q(60, 18), q(60, 14), q(-8, 14)], bgr(128, 124, 146))
+    line(im, q(20, 6), q(38, 6), bgr(214, 120, 50), 3 * z)
+    circ(im, q(66, 13), 3 * z, bgr(255, 150, 60))
+
+
+def scarf(c, CLK):
+    n = 11
+    seg = 15.0 * c.k
+    o = []
+    P = None
+    for i, q in enumerate(CLK):
+        p = c.at(q)
+        r = p[NECK] + (p[HEAD] - p[NECK]) * 0.18
+        if P is None:
+            P = np.array([r + [-seg * k, -3 * k] for k in range(n)], float)
+            Q = P.copy()
+        if np.linalg.norm(P[0] - r) > 260:
+            P = P + (r - P[0])
+            Q = P.copy()
+        for _ in range(3):
+            w = np.array([-2.1 - 1.1 * np.sin(i / 7.0), 0.35 + 1.25 * np.sin(i / 4.3)])
+            vel = (P - Q) * 0.86
+            Q = P.copy()
+            P = P + vel + w * np.linspace(0.3, 1, n)[:, None] * 0.42 + [0, -0.22]
+            for _ in range(7):
+                P[0] = r
+                d = P[1:] - P[:-1]
+                l = np.linalg.norm(d, axis=1)[:, None] + 1e-6
+                e = d * (1 - seg / l) * 0.5
+                P[1:] -= e
+                P[:-1] += e
+            P[0] = r
+            P[:, 1] = np.maximum(P[:, 1], 6)
+        o.append(P.copy())
+    return o
+
+
+def body(im, v, c, p, q, w, col, col2, k, ghost=False, extra=0):
+    z = v.z * k
+    far, near = ((LE, LH), (LK, LF, LT)), ((RE, RH), (RK, RF, RT))
+
+    def leg(g, cl):
+        limb(im, q[HIP], q[g[0]], q[g[1]], cl, w + extra)
+        line(im, q[g[1]], q[g[2]], cl, w * 0.8 + extra)
+
+    limb(im, q[NECK], q[far[0][0]], q[far[0][1]], col2, w * 0.92 + extra)
+    leg(far[1], col2)
+    return leg, near
+
+
+def man(im, v, c, p, i, q0, mono=None, mouth=0):
+    k = c.k
+    z = v.z * k
+    w = 19 * z
+    q = [v.p(*a) for a in p]
+    fx = c.f(q0)
+    H = last(c.hats, q0)
+    if c.look.get("body_image"):
+        draw_puppet(im, v, p, k, fx, c.look["body_image"], c.look.get("joints"), mono)
+        return
+    u = U(p[HEAD] - p[NECK])
+    u = np.array([u[0], -u[1]])
+    t = np.array([-u[1], u[0]]) * fx
+    if t @ np.array([fx, 0]) < 0 and u[1] < 0:
+        t = -t
+    h = np.array(q[HEAD])
+    r = 31 * z
+    b = h + u * 9 * z
+    ln = last(c.hair, q0)
+    for ps in ((0,) if mono else (1, 0) if c.rim else (0,)):
+        ex = 6.5 * v.z if ps else 0
+        C, C2 = (mono, mono) if mono else (c.rim, c.rim) if ps else (c.c, c.c2)
+        leg, near = body(im, v, c, p, q, w, C, C2, k, extra=ex)
+        if c.P is not None and not mono and not ps:
+            P = c.P[i]
+            n = len(P)
+            pt = [np.array(v.p(*a)) for a in P]
+            L, Rr = [], []
+            for j in range(n):
+                d = U(pt[min(j + 1, n - 1)] - pt[max(j - 1, 0)])
+                nn = np.array([-d[1], d[0]]) * z * (7 + 7 * j / n)
+                L.append(pt[j] + nn)
+                Rr.append(pt[j] - nn)
+            for j in range(n - 1):
+                poly(im, [L[j], L[j + 1], Rr[j + 1], Rr[j]], c.look["scarf"] if j % 3 else tuple(k_ * 0.85 for k_ in c.look["scarf"]))
+        limb(im, q[NECK], q[CHEST], q[HIP], C, w * 1.12 + ex)
+        leg(near[1], C)
+        line(im, q[NECK], h, C, w + ex)
+        circ(im, h, r + ex / 2, C)
+        if H and ps:
+            hat(im, v, b, u, t, z, mono=(c.rim, ex / 2))
+        limb(im, q[NECK], q[near[0][0]], q[near[0][1]], C, w * 0.95 + ex)
+    if mono:
+        if H:
+            hat(im, v, b, u, t, z, mono=(mono, 0))
+        return
+    if ln in ("white", "spiky", "top") and not H:  # tóc trắng xoã
+        for a in np.linspace(-1.1, 1.5, 9):
+            d = u * np.cos(a) - t * np.sin(a)
+            poly(
+                im,
+                [
+                    h + d * (r * 1.0) + np.array([-d[1], d[0]]) * 9 * z,
+                    h + d * r * 1.55 - t * 14 * z,
+                    h + d * r * 1.0 - np.array([-d[1], d[0]]) * 9 * z,
+                ],
+                c.look["hair_color"],
+            )
+        if ln == "top":
+            circ(im, h + u * r * 1.5, r * 0.42, c.look["hair_color"])
+    if c.look.get("head_image"):
+        draw_head(im, c.look["head_image"], h, r, u, fx)
+        if H:
+            hat(im, v, b, u, t, z)
+        limb(im, q[NECK], q[near[0][0]], q[near[0][1]], c.c, w * 0.95)
+        return
+    e = h + t * 13 * z + u * (1 if H else 4) * z
+    ey = last(c.eye, q0)
+    bl = (i % 97) < 3 or ey == "closed"
+    wt = (255, 255, 255)
+    if c.look.get("eyes") == "fire" and ln == "fire":
+        poly(im, [e + t * 10 * z - u * 5 * z, e - t * 8 * z + u * 7 * z, e - t * 4 * z - u * 5 * z], bgr(255, 214, 60))
+    elif bl:
+        line(im, e - t * 8 * z, e + t * 9 * z, wt, 3 * z)
+    elif ey == "angry":
+        poly(im, [e + t * 10 * z - u * 4 * z, e - t * 8 * z + u * 7 * z, e - t * 6 * z - u * 4 * z], wt)
+    elif ey == "wide":
+        circ(im, e + t * 2 * z, 8.5 * z, wt)
+        circ(im, e + t * 4 * z, 3.4 * z, (30, 20, 20))
+    else:
+        poly(im, [e + t * 9 * z - u * 5 * z, e - t * 7 * z - u * 2 * z, e - t * 7 * z + u * 3 * z, e + t * 9 * z + u * 3 * z], wt)
+    if mouth > 0.08:
+        o = h + t * 17 * z - u * 15 * z
+        a = np.array([t * 7 * z, u * (1.5 + 8 * mouth) * z])
+        poly(
+            im,
+            [o + a[0] * np.cos(k_) + a[1] * np.sin(k_) for k_ in np.linspace(0, 6.28, 11)[:-1]],
+            bgr(250, 236, 230) if sum(c.c) < 420 else bgr(120, 50, 50),
+        )
+    if c.look.get("beard"):
+        bt = h + t * 12 * z - u * 20 * z
+        poly(
+            im,
+            [bt - t * 16 * z, bt + t * 13 * z, bt + t * 6 * z - u * 30 * z, bt - t * 2 * z - u * 52 * z, bt - t * 10 * z - u * 26 * z],
+            bgr(244, 244, 248),
+        )
+    if H:
+        hat(im, v, b, u, t, z)
+    limb(im, q[NECK], q[near[0][0]], q[near[0][1]], c.c, w * 0.95)
+
+
+def weapon(im, fx, v, c, p, q0, E):
+    kd = last(c.wpn, q0)
+    z = v.z * c.k
+    if kd == "guns":
+        for h in ("L", "R"):
+            d = c.dirh(q0, h, p)
+            gun(im, v.p(*p[LH if h == "L" else RH]), (d[0], -d[1]), z)
+    elif kd == "gun":
+        d = c.dirh(q0, "R", p)
+        gun(im, v.p(*p[RH]), (d[0], -d[1]), z)
+    elif kd in ("sword", "broken", "staff"):
+        a, b = c.sword(q0, p)
+        a, b = np.array(v.p(*a)), np.array(v.p(*b))
+        d = U(b - a)
+        n = np.array([-d[1], d[0]])
+        if kd == "staff":
+            line(im, a - d * 16 * z, b, bgr(150, 112, 60), 9 * z)
+            line(im, a - d * 16 * z, b - n * 2 * z, bgr(206, 166, 98), 3 * z)
+            return
+        line(im, a - d * 20 * z, a + d * 10 * z, bgr(92, 54, 40), 8 * z)
+        line(im, a + d * 11 * z - n * 13 * z, a + d * 11 * z + n * 13 * z, bgr(230, 186, 90), 6 * z)
+        if kd == "broken":
+            e = a + d * 78 * z
+            poly(
+                im,
+                [a + d * 12 * z - n * 5.5 * z, e - d * 4 * z - n * 5 * z, e - d * 12 * z, e + n * 5 * z, a + d * 12 * z + n * 5.5 * z],
+                bgr(214, 244, 255),
+            )
+            poly(im, [a + d * 12 * z, e - d * 12 * z, e + n * 5 * z, a + d * 12 * z + n * 5.5 * z], bgr(130, 204, 244))
+        else:
+            poly(
+                im,
+                [a + d * 12 * z - n * 5.5 * z, b - d * 22 * z - n * 4.5 * z, b, b - d * 22 * z + n * 4.5 * z, a + d * 12 * z + n * 5.5 * z],
+                bgr(214, 244, 255),
+            )
+            poly(im, [a + d * 12 * z, b - d * 22 * z, b, b - d * 22 * z + n * 4.5 * z, a + d * 12 * z + n * 5.5 * z], bgr(130, 204, 244))
+        if E > 0:
+            line(fx, a / 2 + d * 6 * z, b / 2, (E, E * 0.55, E * 0.12), (8 + 9 * E) * z / 2)
+
+
+def trail(im, fx, v, c, q0, E):
+    K = 14
+    P = [c.sword(q0 - 0.32 * k) for k in range(K)]
+    if np.linalg.norm(P[0][1] - P[4][1]) / 1.28 < 17:
+        return
+    ov = im.copy()
+    go = last(c.wpn, q0) == "staff"
+    for k in range(K - 1):
+        a0, b0 = P[k]
+        a1, b1 = P[k + 1]
+        w = 1 - k / (K - 1)
+        q = [v.p(*(a0 + (b0 - a0) * (1 - 0.75 * w))), v.p(*b0), v.p(*b1), v.p(*(a1 + (b1 - a1) * (1 - 0.75 * (w - 1 / (K - 1)))))]
+        poly(ov, q, bgr(255, 250, 226) if go else bgr(236, 252, 255) if k < 5 else bgr(140, 214, 250))
+        if not go:
+            poly(fx, np.array(q) / 2, (0.75 * w * E, 0.42 * w * E, 0.1 * w * E))
+    al = 0.4 if go else 0.8
+    cv2.addWeighted(ov, al, im, 1 - al, 0, im)
+
+
+def arc(im, v, q0, act, j, t0):
+    if not t0 - 3.5 < q0 < t0 + 2.2:
+        return
+    K = 12
+    P = [act.at(q0 - 0.3 * k)[j] for k in range(K)]
+    ov = im.copy()
+    for k in range(K - 1):
+        line(ov, v.p(*P[k]), v.p(*P[k + 1]), (255, 255, 255), (26 * (1 - k / K) + 2) * v.z)
+    cv2.addWeighted(ov, 0.72, im, 0.28, 0, im)
+
+
+# ── nền ──
+def nen(key, v, A):
+    if "image" in A:
+        c, _, (ox, oy), p = A["image"]
+        zl = 1 + (v.z - 1) * p**0.5
+        M = np.float32([[zl, 0, 960 - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, 610 + v.cy * v.z + v.dy - oy * zl]])
+        return cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REFLECT_101)
+    if "b1" not in A:
+        return D.bg(v, A)
+    f = None
+    for k in ("sky", "b1", "b2", "b3", "gnd"):
+        c, a, (ox, oy), p = A[k]
+        zl = 1 + (v.z - 1) * p**0.5
+        base = 610 - (45 * (k != "gnd") - v.cy) * v.z + v.dy
+        if k == "sky":
+            base = 880
+        M = np.float32([[zl, 0, 960 - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, base - oy * zl]])
+        I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE)
+        if a is None:
+            f = I
+            continue
+        f = D.over(f, I, cv2.warpAffine(a, M, (W, Ht)))
+    return f
+
+
+def rain(f, i, den, wind=-0.22):
+    M = np.zeros((Ht // 2, W // 2), np.uint8)
+    for k in range(int(240 * den)):
+        r = RR[(k * 7) % 6000]
+        sp = 34 + 34 * r[2]
+        y = (r[0] * 900 + i * sp) % 900 - 150
+        x = (r[1] * 1200 + i * sp * wind * -0 + y * wind) % 1100 - 60
+        L = 20 + 42 * r[2]
+        cv2.line(M, (int(x), int(y)), (int(x + L * wind), int(y + L)), int(70 + 110 * r[3]), 1, 16)
+    return D.over(f, (255, 236, 214), cv2.convertScaleAbs(cv2.resize(M, (W, Ht)), alpha=150 / 255))
+
+
+def quang(fx, c, r, col):
+    x, y = c
+    x0, x1, y0, y1 = [int(k) for k in (max(0, x - r), min(W // 2, x + r), max(0, y - r), min(Ht // 2, y + r))]
+    if x1 <= x0 or y1 <= y0:
+        return
+    Y, X = np.mgrid[y0:y1, x0:x1]
+    g = np.clip(1 - np.hypot(X - x, Y - y) / r, 0, 1) ** 2
+    fx[y0:y1, x0:x1] += (g[..., None] * np.array(col)).astype(np.float32)
+
+
+def blend(f, col, al):
+    return cv2.addWeighted(f, 1 - al, np.full_like(f, np.array(col, np.uint8)), al, 0)
+
+
+def frame(S, i):
+    q = S.CLK[i]
+    cx, cy, z = S.CAM[i]
+    dx, dy = S.shake(i)
+    v = V2(cx, cy, z, dx, dy)
+    who, amp = S.talk(i)
+    if S.nen:
+        f = nen(S.nen, v, S.art)
+    else:
+        f = np.zeros((Ht, W, 3), np.uint8)
+    fx = np.zeros((Ht // 2, W // 2, 3), np.float32)
+    for a, b, k in S.dim:
+        g = k * min(1, (q - a) / 8) * (1 if q < b else max(0, 1 - (q - b) / 20))
+        if q > a and g > 0:
+            f = blend(f, bgr(26, 18, 60), g)
+    for h in S.pre:
+        f = h(f, fx, v, q, i) if True else f
+    vis = [c for c in S.nv if last(c.vis, q)]
+    Ps = {id(c): c.at(q) for c in vis}
+    for c in vis:
+        if c.off is None:
+            D.shadow(f, v, Ps[id(c)], 0)
+    for c, t0, t1, col in S.gh:
+        if t0 < q < t1:
+            for k in (3, 2, 1):
+                ov = f.copy()
+                man(ov, v, c, c.at(q - 1.7 * k), i, q, mono=bgr(*col))
+                al = 0.34 - 0.08 * k
+                cv2.addWeighted(ov, al, f, 1 - al, 0, f)
+    for h in S.mid:
+        f = h(f, fx, v, q, i)
+    for c in vis:
+        p = Ps[id(c)]
+        hr = last(c.hair, q)
+        if hr == "fire":
+
+            def hd(t, c=c):
+                return (lambda p: p[HEAD] + (p[HEAD] - p[NECK]) * 0.34)(c.at(t))
+
+            lv = last(c.flame, q)
+            D.flame(f, fx, v, q, hd, 2.6, 37 * c.k * lv, 1, 10 * lv + 1, (c.f(q) * -1.6, 0), glow=0.2)
+        kd = last(c.wpn, q)
+        if kd in ("sword", "broken", "staff"):
+            trail(f, fx, v, c, q, 0.7)
+        man(f, v, c, p, i, q, mouth=amp if who == c.id else 0)
+        weapon(f, fx, v, c, p, q, 0.22 if kd == "sword" else 0)
+        if last(c.fists, q):
+            for j, sd in ((LH, 4), (RH, 5)):
+                D.flame(f, fx, v, q, lambda t, j=j, c=c: c.at(t)[j], 1.6, 25, sd, 7, glow=0.22)
+    for h in S.post:
+        f = h(f, fx, v, q, i)
+    # súng đạn
+    for n, (t, ta, mz, tg, out, a, h) in enumerate(S.shots):
+        d = U(tg - mz)
+        r = i - S.real(t)
+        if 0 <= r < 4:
+            mz2, d2 = a.muzzle(q, h)
+            g = 1 - r / 4
+            c0 = np.array(v.p(*mz2))
+            dd = np.array([d2[0], -d2[1]])
+            nn = np.array([-dd[1], dd[0]])
+            L = 150 * z * g
+            for sc, cl in ((1, bgr(255, 120, 30)), (0.7, bgr(255, 214, 90)), (0.4, (255, 255, 255))):
+                poly(
+                    f,
+                    [
+                        c0,
+                        c0 + dd * L * 0.3 * sc + nn * 34 * z * sc * g,
+                        c0 + dd * L * sc * 1.1,
+                        c0 + dd * L * 0.3 * sc - nn * 34 * z * sc * g,
+                    ],
+                    cl,
+                )
+            D.star(f, fx, v, mz2[0], mz2[1], 62 * g + 12, bgr(255, 190, 90), n * 1.1)
+            quang(fx, c0 / 2, 230 * z, (0.10 * g, 0.40 * g, 0.85 * g))
+        sa = q - t
+        if 0 <= sa < 26:  # vỏ đạn
+            rr = RR[(n * 37) % 6000]
+            x = mz[0] - d[0] * 50 * 1 - d[0] * (3 + 3 * rr[0]) * sa
+            y = mz[1] + (9 + 4 * rr[1]) * sa - 0.9 * sa * sa
+            if y < 4:
+                y = 4 + abs(np.sin(sa * 0.9)) * 14 * max(0, 1 - sa / 26)
+            c0 = np.array(v.p(x, y))
+            an = sa * 1.1 + n
+            e = np.array([np.cos(an), np.sin(an)]) * 8 * z
+            line(f, c0 - e, c0 + e, bgr(240, 190, 80), 5.5 * z)
+        if t <= q < ta:
+            hd = mz + d * (np.linalg.norm(tg - mz) * (q - t) / (ta - t))
+            tl = hd - d * min(230, np.linalg.norm(hd - mz))
+            line(f, v.p(*tl), v.p(*hd), bgr(255, 120, 40), 5 * z)
+            line(f, v.p(*(hd - (hd - tl) * 0.5)), v.p(*hd), bgr(255, 230, 140), 7 * z)
+            circ(f, v.p(*hd), 9 * z, (255, 255, 255))
+            line(fx, np.array(v.p(*tl)) / 2, np.array(v.p(*hd)) / 2, (0.12, 0.5, 1.1), 9 * z)
+        b = q - ta
+        if 0 <= b < 26:
+            if out in ("cat", "bat", "gay"):
+                g = max(0, 1 - b / 7)
+                if g > 0:
+                    D.star(f, fx, v, tg[0], tg[1], (150 if out == "gay" else 88) * g + 8, bgr(170, 230, 255), n * 1.7)
+                D.sparks(
+                    f, fx, v, q, tg[0], tg[1], ta, 34 if out == "gay" else 16, bgr(255, 210, 110), 20 if out == "gay" else 15, n + 60, 16
+                )
+            if out == "cat":
+                for sg in (1, -1):
+                    e = U(d + np.array([0, sg * 0.42]))
+                    o = tg + e * 46 * b
+                    line(f, v.p(*(o - e * 60)), v.p(*o), bgr(255, 170, 70), max(1, 6 * z * (1 - b / 12))) if b < 12 else 0
+            if out == "bat":
+                e = U(np.array([-d[0] * (0.4 if n % 2 else -0.5), 1.0]))
+                o = tg + e * 60 * b
+                (line(f, v.p(*(o - e * 120)), v.p(*o), bgr(255, 214, 120), 5 * z * (1 - b / 10)) if b < 10 else 0)
+        if out == "dat" and 0 <= b < 24:
+            f = D.puffs(f, v, q, ta, tg[0], 12, 46, 34, 24, n + 9, bgr(196, 160, 126), 2.4, d[0] * 50)
+            D.sparks(f, fx, v, q, tg[0], 6, ta, 14, bgr(150, 120, 100), 13, n + 40, 14)
+    for n, (t0, kd, a, vc, j) in enumerate(S.HIT):
+        if kd == "miss":
+            continue
+        px = a.at(t0)[j] if kd in ("punch", "kick") else vc.at(t0)[CHEST] * 0.6 + vc.at(t0)[NECK] * 0.4
+        if kd in ("punch", "kick"):
+            arc(f, v, q, a, j, t0)
+        ra = i - S.real(t0)
+        if 0 <= ra < 9:
+            Rr = {"punch": 95, "kick": 150, "slash": 120, "final": 240}[kd]
+            g = 1 - ra / 9
+            D.star(
+                f,
+                fx,
+                v,
+                px[0],
+                px[1],
+                Rr * (0.55 + 0.9 * g) * g**0.3,
+                bgr(255, 220, 150) if kd in ("punch", "kick") else bgr(150, 224, 255),
+                n * 1.3,
+            )
+            ov = f.copy()
+            circ(ov, v.p(*px), Rr * (0.7 + ra * 0.28) * z, (255, 255, 255), int(10 * g * z) + 1)
+            cv2.addWeighted(ov, g, f, 1 - g, 0, f)
+            if kd in ("slash", "final"):
+                dd = np.array([1, 0.55 if n % 2 else -0.5]) * 300
+                line(f, v.p(*(px - dd * (0.4 + ra * 0.08))), v.p(*(px + dd * (0.4 + ra * 0.08))), (255, 255, 255), 15 * g * z)
+                line(fx, np.array(v.p(*(px - dd * 0.6))) / 2, np.array(v.p(*(px + dd * 0.6))) / 2, (1.0, 0.6, 0.15), 16 * g * z)
+        D.sparks(
+            f,
+            fx,
+            v,
+            q,
+            px[0],
+            px[1],
+            t0,
+            {"punch": 16, "kick": 26, "slash": 34, "final": 80}[kd],
+            bgr(255, 200, 90) if kd in ("punch", "kick") else bgr(120, 214, 255),
+            {"punch": 15, "kick": 21, "slash": 24, "final": 40}[kd],
+            n + 20,
+            18,
+        )
+    for d in S.dust:
+        f = D.puffs(
+            f,
+            v,
+            q,
+            d[0],
+            d[1],
+            d[2],
+            d[3],
+            d[4],
+            24,
+            int(d[0]) % 50,
+            bgr(190, 150, 120) if S.nen not in ("night", "harbor", "snow") else bgr(86, 96, 124) if S.nen != "snow" else bgr(214, 222, 234),
+            0.7,
+            d[5],
+        )
+    if fx.max() > 0.01:
+        g1 = cv2.GaussianBlur(fx, (0, 0), 7)
+        sm = cv2.resize(fx, (W // 8, Ht // 8), interpolation=cv2.INTER_AREA)
+        g2 = cv2.GaussianBlur(sm, (0, 0), 9)
+        G = cv2.resize(g1 * 0.75, (W, Ht)) + cv2.resize(g2 * 1.1, (W, Ht))
+        f = cv2.addWeighted(f, 1, G, 165, 0, dtype=cv2.CV_8U)
+    if S.nen and S.art.get("fg") is not None:
+        f = D.fg(f, v, S.art)
+    if S.rain:
+        f = rain(f, i, S.rain)
+    for n, (t0, kd, a, vc, j) in enumerate(S.HIT):
+        ra = i - S.real(t0)
+        p = a.at(t0)[j]
+        if kd in ("kick", "final") and 0 <= ra < 5:
+            f = D.speed(f, v, p[0], p[1], ra // 2 + 3, 0.55 * (1 - ra / 6))
+        if kd == "final" and 0 <= ra < 9 and ra in (1, 2, 5, 6):
+            wh = ra in (1, 2)
+            col = (12, 10, 16) if wh else (255, 255, 255)
+            b = np.full_like(f, 255 if wh else 14)
+            p = vc.at(t0)[CHEST]
+            b = D.speed(b, v, p[0], p[1], ra + 9, 1.0, wh)
+            for c in vis:
+                man(b, v, c, Ps[id(c)], i, q, mono=col)
+            line(b, v.p(p[0] - 520, p[1] - 150), v.p(p[0] + 520, p[1] + 150), (0, 0, 0) if wh else (60, 60, 255), 16 * z)
+            f = b
+    for t0, n, col in S.flash:
+        ra = i - S.real(t0)
+        if 0 <= ra < n:
+            f = blend(f, bgr(*col), max(0, 1 - ra / n) ** 1.3)
+    f = cv2.multiply(f, D.VG, dtype=cv2.CV_8U)
+    b = 0
+    for k, (t, o) in enumerate(S.bar):
+        if t <= q:
+            p0 = S.bar[k - 1][1] if k else o
+            b = p0 + (o - p0) * min(1, (q - t) / 14)
+    b = int(84 * b)
+    if b:
+        f[:b] = 0
+        f[-b:] = 0
+    for t, k, w, sb in S.say:
+        r0 = S.real(t)
+        n = S.vd.get(k, 2.0) * 30 + 8
+        if 0 <= i - r0 + 2 < n + 2 and sb and S.phude:
+            D.text(f, sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 962, 48)
+    for t0, t1, tx, y, sz, col in S.txt:
+        if t0 <= q < t1:
+            D.text(f, tx, min(1, (q - t0) / 14, (t1 - q) / 12), y, sz, col)
+    if i < S.fin:
+        f = blend(f, (S.fcol,) * 3, 1 - i / S.fin)
+    if S.fout and S.N - i <= S.fout:
+        f = blend(f, (S.fo_col if hasattr(S, "fo_col") else 0,) * 3, 1 - (S.N - i - 1) / S.fout)
+    return f
