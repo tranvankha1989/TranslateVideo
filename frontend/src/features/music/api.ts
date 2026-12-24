@@ -52,7 +52,7 @@ export const musicApi = {
       method: "POST",
       body: JSON.stringify({ worker_url, worker_key }),
     }),
-  health: () => request<MusicWorkerHealth>("/worker/health"),
+  health: (force = false) => request<MusicWorkerHealth>(`/worker/health${force ? "?force=true" : ""}`),
   writeLyrics: (
     idea: string,
     length: SongLength,

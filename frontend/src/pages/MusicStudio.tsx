@@ -65,7 +65,7 @@ export default function MusicStudio() {
   }, [refreshTracks, hasActive]);
 
   useEffect(() => {
-    const id = setInterval(refreshHealth, HEALTH_POLL_MS);
+    const id = setInterval(() => refreshHealth(), HEALTH_POLL_MS);
     return () => clearInterval(id);
   }, [refreshHealth]);
 
@@ -329,6 +329,17 @@ function WorkerBadge() {
       >
         <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
         <span className="truncate">{health.error || "Worker chưa sẵn sàng"}</span>
+      </span>
+    );
+  }
+  if (health.on_demand) {
+    return (
+      <span
+        title="Máy GPU Modal đang nghỉ, không tính tiền. Khi bấm Tạo nhạc, máy tự bật (chờ thêm khoảng 1–2 phút)."
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 border border-white/10 text-on-surface-variant"
+      >
+        <span className="w-2 h-2 rounded-full bg-emerald-400" />
+        Modal · tự bật khi tạo nhạc
       </span>
     );
   }

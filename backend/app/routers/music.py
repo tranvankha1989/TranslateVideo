@@ -149,8 +149,13 @@ async def test_music_worker(body: TestMusicWorkerRequest):
 
 
 @router.get("/worker/health", response_model=MusicWorkerHealth)
-async def music_worker_health():
-    return await _health(MusicWorkerClient())
+async def music_worker_health(force: bool = False):
+    client = MusicWorkerClient()
+    # Mọi request tới Modal đều bật máy GPU và dời giờ tự tắt (tốn tiền). Trang Tạo nhạc hỏi trạng thái định kỳ,
+    # nên khi không có bài đang tạo thì trả lời ngay tại đây; chỉ gọi thật khi người dùng chủ động kiểm tra (force).
+    if client.is_modal and not force and not music_manager.has_active():
+        return MusicWorkerHealth(ok=True, configured=True, on_demand=True)
+    return await _health(client)
 
 
 # ── Viết lời ────────────────────────────────────────────────────────────────

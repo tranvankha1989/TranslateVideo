@@ -85,7 +85,8 @@ interface MusicState extends PersistedMusic {
   resetStyle: () => void;
   loadOptions: () => Promise<void>;
   refreshTracks: () => Promise<void>;
-  refreshHealth: () => Promise<MusicWorkerHealth | null>;
+  /** force = gọi thật tới máy chủ, kể cả khi việc đó bật máy Modal (tính tiền). */
+  refreshHealth: (force?: boolean) => Promise<MusicWorkerHealth | null>;
   writeLyrics: (useDraftLyrics: boolean) => Promise<WriteLyricsResult>;
   analyzeIdea: () => Promise<WriteLyricsResult>;
   generate: () => Promise<MusicTrack[]>;
@@ -163,9 +164,9 @@ export const useMusicStore = create<MusicState>()(
         set({ tracks, tracksLoaded: true });
       },
 
-      refreshHealth: async () => {
+      refreshHealth: async (force = false) => {
         try {
-          const health = await musicApi.health();
+          const health = await musicApi.health(force);
           set({ health });
           return health;
         } catch {

@@ -77,7 +77,7 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
       setNotebookUrl(saved.notebook_url ?? "");
       setKey("");
       // Thử luôn với cài đặt vừa lưu; chỉ đóng hộp thoại khi kết nối được
-      const health = await refreshHealth();
+      const health = await refreshHealth(true);
       if (health?.ok) {
         toast.success(`Đã lưu. Worker sẵn sàng với ${health.ready_gpus} GPU.`);
         onSaved?.();

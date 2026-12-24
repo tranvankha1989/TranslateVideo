@@ -66,6 +66,9 @@ class MusicManager:
         tracks = sorted(self._tracks.values(), key=lambda t: (t["created_at"], -t["variant"]), reverse=True)
         return [self._to_model(t) for t in tracks]
 
+    def has_active(self) -> bool:
+        return any(t["status"] in ACTIVE for t in self._tracks.values())
+
     def get(self, track_id: str) -> Optional[dict[str, Any]]:
         return self._tracks.get(track_id)
 

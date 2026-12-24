@@ -103,6 +103,8 @@ class MusicWorkerHealth(BaseModel):
     ok: bool
     configured: bool
     auth_ok: bool = True
+    # Máy tính tiền theo thời gian bật (Modal): đang nghỉ, tự bật khi tạo nhạc; app không gọi tới để khỏi giữ máy chạy
+    on_demand: bool = False
     latency_ms: Optional[int] = None
     ready_gpus: int = 0
     gpus: list[MusicWorkerGpu] = Field(default_factory=list)
