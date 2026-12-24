@@ -123,6 +123,8 @@ class ReviewNote(_Model):
     severity: Literal["high", "low"] = "low"
     problem: str = Field(max_length=500)
     fix: str = Field(default="", max_length=500)
+    auto: bool = False  # lỗi máy tự thấy, tính lại mỗi lần
+    late: bool = False  # lỗi có sẵn từ trước, lần này mới thấy ở chỗ không ai đụng tới: báo nhưng không trừ điểm
 
 
 class FilmReview(_Model):
@@ -130,6 +132,10 @@ class FilmReview(_Model):
     verdict: str = ""
     notes: list[ReviewNote] = Field(default_factory=list)
     content_hash: str = ""
+    ruler: int = 0  # 0 = AI tự cho điểm (bản cũ), 1 = điểm tính từ số lỗi còn lại
+    context_hash: str = ""  # nhân vật, cốt truyện lúc chấm
+    scene_hashes: dict[str, str] = Field(default_factory=dict)
+    change: str = ""  # so với lần chấm trước
 
 
 class FilmOutput(_Model):
@@ -289,7 +295,7 @@ class SceneIdsRequest(_Model):
 
 
 class AiRequest(_Model):
-    action: Literal["write", "rewrite_scene", "fix", "review", "wrap_up"]
+    action: Literal["write", "rewrite_scene", "fix", "polish", "review", "wrap_up"]
     instruction: str = Field(default="", max_length=3000)
     scene_id: Optional[str] = None
     minutes: float = Field(default=2, ge=.5, le=8)

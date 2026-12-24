@@ -19,8 +19,17 @@ const BASE = `${API_BASE_URL}/api/music`;
 /** Gemini key dùng chung với trang Dịch Video (lưu ở trình duyệt). */
 export const GEMINI_KEY_STORAGE = "gemini_api_key";
 
+/** Các key dự phòng, mỗi dòng một key. */
+export const GEMINI_BACKUP_STORAGE = "gemini_backup_keys";
+
+export function getBackupKeys(): string[] {
+  return (localStorage.getItem(GEMINI_BACKUP_STORAGE) || "").split("\n").map((k) => k.trim()).filter(Boolean);
+}
+
+/** Key chính rồi tới các key dự phòng, cách nhau bằng dấu phẩy. Backend tự đổi key khi hết lượt. */
 export function getGeminiKey(): string {
-  return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim();
+  const main = (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim();
+  return [...new Set([main, ...getBackupKeys()].filter(Boolean))].join(",");
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

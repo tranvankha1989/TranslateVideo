@@ -119,7 +119,7 @@ export function SceneCard(props: SceneCardProps) {
       )}
       {notes.map((n, i) => (
         <p key={i} className={cn("rounded-lg border px-3 py-2 text-sm leading-relaxed", n.severity === "high" ? "border-amber-400/30 bg-amber-400/10 text-amber-100" : "border-white/10 bg-white/5 text-on-surface-variant")}>
-          <b>Góp ý:</b> {n.problem} {n.fix && <span className="opacity-80">Gợi ý: {n.fix}</span>}
+          <b>{n.late ? "Mới phát hiện, không trừ điểm:" : "Góp ý:"}</b> {n.problem} {n.fix && <span className="opacity-80">Gợi ý: {n.fix}</span>}
         </p>
       ))}
 

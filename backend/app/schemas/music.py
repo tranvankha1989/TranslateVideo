@@ -133,7 +133,7 @@ class WriteLyricsRequest(BaseModel):
     # Giao diện tự đặt để hỏi bước đang chạy qua GET /lyrics/progress/{job_id}
     job_id: Optional[str] = Field(default=None, pattern=r"^[a-z0-9]{6,40}$")
     # Key Gemini lưu ở trình duyệt (dùng chung với trang Dịch Video); bỏ trống = dùng GEMINI_API_KEY trong .env
-    api_key: Optional[str] = Field(default=None, max_length=200)
+    api_key: Optional[str] = Field(default=None, max_length=2000)
 
 
 class LyricsProgress(BaseModel):

@@ -11,12 +11,13 @@ interface ScriptBoxProps {
   onWrite: (idea: string, minutes: number) => void;
   onReview: () => void;
   onFix: () => void;
+  onPolish: () => void;
   onCancel: () => void;
   onAddScene: () => void;
 }
 
 /** Bước 1: viết kịch bản và nghe người kiểm duyệt AI góp ý. */
-export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onCancel, onAddScene }: ScriptBoxProps) {
+export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPolish, onCancel, onAddScene }: ScriptBoxProps) {
   const { episode, project } = view;
   const [idea, setIdea] = useState(episode.idea);
   const [minutes, setMinutes] = useState(String(episode.minutes));
@@ -87,16 +88,22 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onCan
             )}
             <div className="flex flex-wrap gap-2 ml-auto">
               {!!review?.notes.length && <Btn tone="primary" icon="auto_fix_high" disabled={!!job} onClick={onFix}>Sửa theo góp ý</Btn>}
+              <Btn icon="record_voice_over" disabled={!!job} onClick={onPolish}>Trau chuốt lời thoại</Btn>
               <Btn icon="rate_review" disabled={!!job} onClick={onReview}>{review ? "Kiểm duyệt lại" : "Nhờ AI kiểm duyệt"}</Btn>
               <Btn tone="ghost" icon="restart_alt" disabled={!!job} onClick={() => setRewriting(true)}>Viết lại cả tập</Btn>
             </div>
           </div>
+          <p className="text-xs text-on-surface-variant max-w-prose">Trau chuốt lời thoại: AI viết lại câu nói cho đúng tính cách, bớt sáo, giữ nguyên diễn biến. Cảnh nào đổi lời thì duyệt lại cảnh đó.</p>
           {review ? (
             <>
               <p className="text-sm text-on-surface leading-relaxed max-w-prose">{review.verdict}</p>
+              {!view.review_stale && review.change && <p className="text-sm text-primary leading-relaxed max-w-prose">{review.change}</p>}
+              {!view.review_stale && !!review.ruler && (
+                <p className="text-xs text-on-surface-variant max-w-prose">Điểm bằng 10 trừ các lỗi còn lại: lỗi nặng trừ 1,2, lỗi nhẹ trừ 0,4. Lỗi cũ mới phát hiện thì không trừ.</p>
+              )}
               {view.review_stale && <p className="text-sm text-amber-200">Kịch bản đã đổi sau lần kiểm duyệt này, góp ý có thể không còn đúng.</p>}
               {general.map((n, i) => (
-                <p key={i} className="text-sm text-on-surface-variant leading-relaxed max-w-prose">{n.problem} {n.fix && `Gợi ý: ${n.fix}`}</p>
+                <p key={i} className="text-sm text-on-surface-variant leading-relaxed max-w-prose">{n.late && "Mới phát hiện, không trừ điểm: "}{n.problem} {n.fix && `Gợi ý: ${n.fix}`}</p>
               ))}
               {review.notes.length > general.length && <p className="text-xs text-on-surface-variant">Góp ý cho từng cảnh nằm ngay trong cảnh đó ở bên dưới.</p>}
             </>

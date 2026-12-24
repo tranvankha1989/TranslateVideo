@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { GeminiBackupKeys } from "@/components/GeminiBackupKeys";
 import { useMusicStore } from "@/store/useMusicStore";
 import { useVideoTranslateStore } from "@/store/useVideoTranslateStore";
 import { musicApi } from "../api";
@@ -310,6 +311,7 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
           Dùng chung với trang Dịch Video, lưu ngay trên máy này. Không có key vẫn tự nhập lời được.
         </span>
       </label>
+      <GeminiBackupKeys />
 
       <div className="flex flex-wrap gap-2 justify-end">
         <button

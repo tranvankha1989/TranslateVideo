@@ -11,6 +11,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GeminiBackupKeys } from "@/components/GeminiBackupKeys";
 import { useVideoTranslateStore } from "@/store/useVideoTranslateStore";
 
 interface TranslationSettingsCardProps {
@@ -250,6 +251,8 @@ export const TranslationSettingsCard: React.FC<TranslationSettingsCardProps> = (
                   <span>Kiểm tra Key</span>
                 </button>
               </div>
+
+              <GeminiBackupKeys />
 
               {keyVerifyResult && (
                 <div className="space-y-2 pt-1 animate-fadeIn">

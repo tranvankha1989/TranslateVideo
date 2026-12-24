@@ -4,7 +4,6 @@ app/services/translators/service.py
 Lớp TranslationService điều phối chọn provider (Google, Gemini, DeepSeek).
 """
 
-import os
 import re
 import json
 import asyncio
@@ -12,6 +11,7 @@ from typing import Any
 import httpx
 
 from app.core.config import logger
+from app.services import gemini_keys
 from app.services.translators.cleaner import (
     get_language_name,
     clean_translated_text,
@@ -35,7 +35,7 @@ class TranslationService:
         base_url: str | None = None,
         model: str | None = None,
     ) -> str:
-        gemini_key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_AI_STUDIO_API_KEY")
+        gemini_key = gemini_keys.resolve(api_key)
 
         if provider.lower() in ["gemini", "google_ai_studio", "google-ai-studio"] and gemini_key:
             res_texts, _ = await GoogleAIStudioTranslator.translate_batch_texts(
@@ -87,7 +87,7 @@ class TranslationService:
             if "original_text" not in seg or not seg["original_text"]:
                 seg["original_text"] = seg.get("text", "")
 
-        gemini_key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_AI_STUDIO_API_KEY")
+        gemini_key = gemini_keys.resolve(api_key)
         selected_provider = provider.lower().strip() if provider else "google"
         tgt_code = target_lang.lower().strip() if target_lang else "vi"
         src_code = source_lang.lower().strip() if source_lang else "auto"
@@ -173,13 +173,12 @@ class TranslationService:
                 }
 
                 for cur_model in candidate_models:
-                    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{cur_model}:generateContent?key={gemini_key}"
                     try:
                         async with httpx.AsyncClient(timeout=45.0) as client:
-                            resp = await client.post(endpoint, json=gemini_payload)
+                            resp = await gemini_keys.post(client, gemini_key, cur_model, gemini_payload)
                             if resp.status_code == 429:
                                 await asyncio.sleep(2.0)
-                                resp = await client.post(endpoint, json=gemini_payload)
+                                resp = await gemini_keys.post(client, gemini_key, cur_model, gemini_payload)
                             if resp.status_code in [404, 503, 429]:
                                 continue
                             resp.raise_for_status()

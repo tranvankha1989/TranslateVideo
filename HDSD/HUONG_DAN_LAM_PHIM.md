@@ -66,9 +66,13 @@ Trên thẻ mỗi nhân vật có nhãn: **Còn sống**, **Bị thương**, **�
 
 ## 2. Viết và kiểm duyệt kịch bản
 
-1. Bấm nút **Tập 1** (hoặc tập kế tiếp), gõ vài câu ý tưởng, chọn độ dài, bấm **Viết kịch bản**. Cần có Gemini API Key trong app.
+1. Bấm nút **Tập 1** (hoặc tập kế tiếp), gõ vài câu ý tưởng, chọn độ dài, bấm **Viết kịch bản**. Cần có Gemini API Key trong app. Dùng key miễn phí thì nên thêm **key dự phòng** (trang Dịch Video, phần dịch bằng Gemini, hoặc Tạo nhạc → Máy chủ): key đang dùng hết lượt, app tự đổi sang key kế tiếp.
 2. AI viết, một lượt AI khác đọc soát và cho điểm. Lỗi nặng được sửa ngay, góp ý còn lại hiện trong từng cảnh.
 3. Bấm **Sửa theo góp ý** nếu đồng ý, hoặc bỏ qua. Bạn là người duyệt cuối.
+
+**Lời thoại nghe nhạt hoặc như đang hét?** Bấm **Trau chuốt lời thoại**: AI viết lại câu nói cho đúng tính cách từng người, giữ nguyên diễn biến. Ô **Tính cách** của nhân vật ghi càng rõ cách nói (nói cụt, hay đùa, hay hỏi ngược...) thì thoại càng có chất. Khi chọn giọng, để tốc độ khoảng 0,90–1,15; nhanh hơn 1,20 nghe như đọc vội.
+
+**Cách tính điểm:** 10 trừ các lỗi còn lại, lỗi nặng trừ 1,2 điểm, lỗi nhẹ trừ 0,4 điểm. Khi chấm lại, AI soát từng lỗi cũ xem đã sửa chưa rồi mới tìm lỗi do phần vừa đổi gây ra, và app ghi rõ sửa được mấy lỗi, thêm mấy lỗi. Kịch bản chưa đổi thì điểm giữ nguyên. Bấm **Sửa theo góp ý** mà bản mới kém điểm hơn thì app tự giữ kịch bản cũ. Bạn tự sửa tay làm phát sinh lỗi mới thì điểm vẫn có thể giảm.
 
 Không muốn dùng AI thì bấm **Tự viết tay** rồi thêm từng khung.
 

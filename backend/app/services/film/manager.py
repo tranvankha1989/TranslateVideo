@@ -127,14 +127,13 @@ class FilmManager:
                 new = await writer.write(project, episode, req.instruction.strip(), req.minutes)
             elif req.action == "rewrite_scene":
                 new = await writer.rewrite_scene(project, episode, req.scene_id, req.instruction.strip())
-            elif req.action == "fix":
-                job.report("Biên kịch đang sửa theo góp ý", .2)
+            elif req.action in ("fix", "polish"):
+                polish = req.action == "polish"
+                job.report("Trau chuốt lời thoại" if polish else "Biên kịch đang sửa theo góp ý", .2)
                 new = episode.model_copy(deep=True)
                 draft = project.model_copy(deep=True)
                 draft.episodes[project.episodes.index(episode)] = new
-                await writer.fix(draft, new)
-                job.report("Kiểm duyệt lại", .65)
-                new.review = await writer.review(draft, new)
+                await writer.improve(draft, new, .65, writer.polish if polish else None)
             elif req.action == "review":
                 job.report("Người kiểm duyệt đang đọc", .3)
                 new = await writer.review(project, episode)
@@ -146,7 +145,7 @@ class FilmManager:
 
             def put(p: FilmProject):
                 e = store.episode_of(p, episode_id)
-                if req.action in ("write", "fix"):
+                if req.action in ("write", "fix", "polish"):
                     e.title, e.idea, e.summary, e.scenes, e.review = new.title, new.idea, new.summary, new.scenes, new.review
                     e.minutes = new.minutes
                 elif req.action == "review":

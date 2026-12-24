@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { getBackupKeys } from "@/features/music/api";
 import { Sparkles, Music, FileText, Bug, Loader2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API_BASE_URL } from "@/constants/api";
@@ -583,7 +584,7 @@ export default function VideoTranslate() {
     formData.append("min_silence_duration_ms", minSilenceDurationMs.toString());
     formData.append("beam_size", beamSize.toString());
     if (geminiApiKey.trim()) {
-      formData.append("translation_api_key", geminiApiKey.trim());
+      formData.append("translation_api_key", [geminiApiKey.trim(), ...getBackupKeys()].join(","));
     }
     if (videoStartTime > 0) {
       formData.append("start_time", videoStartTime.toString());

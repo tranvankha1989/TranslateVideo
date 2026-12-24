@@ -13,7 +13,6 @@ nhận xét -> giám khảo chấm lại bản trước và sau khi sửa, giữ
 """
 import asyncio
 import json
-import os
 import re
 from contextvars import ContextVar
 from typing import Callable, Optional
@@ -22,6 +21,7 @@ import httpx
 
 from app.core.config import logger
 from app.schemas.music import MusicStyleSelection, SongLength, WriteLyricsResponse
+from app.services import gemini_keys
 from app.services.music.lyrics_judge import Candidate, judge_prompt, parse_reviews
 from app.services.music.style_builder import (
     catalog_for_prompt,
@@ -204,7 +204,7 @@ async def write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection
 
 async def _write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection,
                         draft_lyrics: str, api_key: Optional[str], careful: bool) -> WriteLyricsResponse:
-    api_key = (api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_AI_STUDIO_API_KEY") or "").strip()
+    api_key = gemini_keys.resolve(api_key)
     if not api_key:
         raise LyricsError("Chưa có Gemini API Key. Bấm nút Máy chủ ở trang Tạo nhạc để nhập key, "
                           "hoặc tự nhập lời ở tab Soạn nhạc.")
@@ -223,11 +223,10 @@ async def _write_lyrics(idea: str, length: SongLength, style: MusicStyleSelectio
         rules=RULES,
         catalog=catalog_for_prompt(),
     )
-    headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
     async with httpx.AsyncClient(timeout=90.0) as client:
         angles = ANGLES if careful else ("",)
         results = await asyncio.gather(
-            *(_ask_gemini(client, headers, f"{prompt}\n\n{angle}".strip(), temperature=0.9) for angle in angles),
+            *(_ask_gemini(client, api_key, f"{prompt}\n\n{angle}".strip(), temperature=0.9) for angle in angles),
             return_exceptions=True,
         )
         drafts: list[Candidate] = []
@@ -249,15 +248,15 @@ async def _write_lyrics(idea: str, length: SongLength, style: MusicStyleSelectio
 
         if careful:
             _report(step=2, label="Giám khảo chấm các bản lời")
-            await _judge(client, headers, idea, style, drafts)
+            await _judge(client, api_key, idea, style, drafts)
         first = min(drafts, key=Candidate.rank)
         _report(step=3 if careful else 2, label="Biên tập, sửa các câu chưa ổn")
-        best = await _revise(client, headers, idea, length, first)
+        best = await _revise(client, api_key, idea, length, first)
         if careful and best is not first:
             # Chấm lại bản trước và sau khi sửa trong cùng một lượt để điểm so được với nhau
             before = first.review
             _report(step=4, label="Giám khảo chấm lại và chốt bản cuối")
-            if await _judge(client, headers, idea, style, [first, best]):
+            if await _judge(client, api_key, idea, style, [first, best]):
                 best = min((best, first), key=Candidate.rank)
             else:
                 first.review = before
@@ -277,7 +276,7 @@ async def _write_lyrics(idea: str, length: SongLength, style: MusicStyleSelectio
     )
 
 
-async def _judge(client: httpx.AsyncClient, headers: dict[str, str], idea: str, style: MusicStyleSelection,
+async def _judge(client: httpx.AsyncClient, keys: str, idea: str, style: MusicStyleSelection,
                  candidates: list[Candidate]) -> bool:
     """Giám khảo chấm mù các bản, ghi điểm vào từng bản. Không chấm được thì trả về False (không chặn việc viết lời)."""
     prompt, order = judge_prompt(idea.strip(), describe_selection(style) or "tự chọn cho phù hợp với ý tưởng", candidates)
@@ -285,7 +284,7 @@ async def _judge(client: httpx.AsyncClient, headers: dict[str, str], idea: str, 
     # Ưu tiên model khác model đã viết để không tự chấm bài mình
     models = sorted(GEMINI_MODELS, key=lambda m: m in authors)
     try:
-        data, model = await _ask_gemini(client, headers, prompt, temperature=0.2, models=models,
+        data, model = await _ask_gemini(client, keys, prompt, temperature=0.2, models=models,
                                         check=lambda d: parse_reviews(d, order))
     except LyricsError as exc:
         logger.warning(f"🎼 [Lyrics] Giám khảo không chấm được: {exc}")
@@ -297,7 +296,7 @@ async def _judge(client: httpx.AsyncClient, headers: dict[str, str], idea: str, 
     return True
 
 
-async def _revise(client: httpx.AsyncClient, headers: dict[str, str], idea: str, length: SongLength,
+async def _revise(client: httpx.AsyncClient, keys: str, idea: str, length: SongLength,
                   best: Candidate) -> Candidate:
     """Biên tập: lần đầu luôn chạy (soát nghĩa, chữ đệm, hình ảnh mà code không đo được), các lần sau chỉ khi
     còn lỗi đo được. Đã có giám khảo thì chỉ sửa tiếp khi vẫn còn nhịp thơ."""
@@ -316,7 +315,7 @@ async def _revise(client: httpx.AsyncClient, headers: dict[str, str], idea: str,
             issues="\n".join(f"- {i}" for i in issues) or "- (không có lỗi đo được; vẫn soát kỹ nghĩa từng câu)",
         )
         try:
-            data, model = await _ask_gemini(client, headers, revise_prompt, temperature=0.6)
+            data, model = await _ask_gemini(client, keys, revise_prompt, temperature=0.6)
         except LyricsError as exc:
             logger.warning(f"🎼 [Lyrics] Bỏ qua bước biên tập lần {round_no}: {exc}")
             break
@@ -341,10 +340,10 @@ def _check_lyrics(data: dict) -> None:
         raise ValueError("Gemini trả về lời không đúng định dạng")
 
 
-async def _ask_gemini(client: httpx.AsyncClient, headers: dict[str, str], prompt: str,
+async def _ask_gemini(client: httpx.AsyncClient, keys: str, prompt: str,
                       temperature: float, models: Optional[list[str]] = None,
                       check: Callable[[dict], object] = _check_lyrics) -> tuple[dict, str]:
-    """Gọi Gemini (xoay vòng model, chờ khi quá tải). Trả về (JSON đạt `check`, model đã trả lời).
+    """Gọi Gemini (xoay vòng key và model, chờ khi quá tải). Trả về (JSON đạt `check`, model đã trả lời).
     `check` ném lỗi nếu JSON không đúng định dạng cần dùng: khi đó thử model kế tiếp."""
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -357,17 +356,19 @@ async def _ask_gemini(client: httpx.AsyncClient, headers: dict[str, str], prompt
             logger.info(f"🎼 [Lyrics] Gemini đang bận, chờ {wait} giây rồi thử lại (lần {attempt + 1})...")
             await asyncio.sleep(wait)
         busy = False
+        quota = overload = 0
         for model in models or GEMINI_MODELS:
             if model in dead_models:
                 continue
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             try:
-                resp = await client.post(url, headers=headers, json=payload)
+                resp = await gemini_keys.post(client, keys, model, payload)
                 if resp.status_code == 404:
                     dead_models.add(model)
                     continue
                 if resp.status_code in TRANSIENT_STATUS:
                     busy = True
+                    quota += resp.status_code == 429
+                    overload += resp.status_code != 429
                     last_error = f"{model} trả về HTTP {resp.status_code}"
                     _report(note="Gemini đang bận, đang thử lại")
                     logger.warning(f"🎼 [Lyrics] {last_error}, thử mô hình khác...")
@@ -386,6 +387,7 @@ async def _ask_gemini(client: httpx.AsyncClient, headers: dict[str, str], prompt
                 raise
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 busy = True
+                overload += 1
                 last_error = f"{model}: {type(exc).__name__}"
                 _report(note="Mạng chậm, đang thử lại")
                 logger.warning(f"🎼 [Lyrics] Lỗi mạng với {model}: {exc}")
@@ -395,5 +397,9 @@ async def _ask_gemini(client: httpx.AsyncClient, headers: dict[str, str], prompt
         if not busy:
             break  # lỗi không phải do quá tải: thử lại cũng vô ích
     else:
+        if quota and not overload:
+            many = len(gemini_keys.split_keys(keys))
+            raise LyricsError(("Tất cả Gemini API Key đều" if many > 1 else "Gemini API Key") + " đã hết lượt miễn phí. "
+                              "Đợi một lúc rồi thử lại, hoặc thêm key dự phòng ở trang Dịch Video, phần dịch bằng Gemini.")
         raise LyricsError("Máy chủ Gemini của Google đang quá tải. Đợi 1–2 phút rồi bấm lại nhé.")
     raise LyricsError(f"Không viết được lời ({last_error}). Thử lại sau ít phút.")

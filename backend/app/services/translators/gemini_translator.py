@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 
 from app.core.config import logger
+from app.services import gemini_keys
 from app.services.translation_memory_service import TranslationMemoryService
 from app.services.translators.cleaner import (
     get_language_name,
@@ -328,18 +329,16 @@ class GoogleAIStudioTranslator:
                 },
             }
 
-            headers = {"Content-Type": "application/json"}
             translated_ok = False
 
             for cur_model in candidate_models:
-                endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{cur_model}:generateContent?key={api_key}"
                 try:
                     async with httpx.AsyncClient(timeout=45.0) as client:
-                        resp = await client.post(endpoint, headers=headers, json=payload)
+                        resp = await gemini_keys.post(client, api_key, cur_model, payload)
                         if resp.status_code == 429:
                             logger.warning(f"Mô hình {cur_model} bị nghẽn tốc độ (429), đợi 2.5 giây và thử lại...")
                             await asyncio.sleep(2.5)
-                            resp = await client.post(endpoint, headers=headers, json=payload)
+                            resp = await gemini_keys.post(client, api_key, cur_model, payload)
 
                         if resp.status_code in [404, 503, 429]:
                             logger.warning(f"Mô hình {cur_model} trả về HTTP {resp.status_code}, thử mô hình tiếp theo...")

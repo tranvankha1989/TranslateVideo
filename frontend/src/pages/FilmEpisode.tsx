@@ -136,6 +136,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
         onWrite={(instruction, minutes) => start(() => filmApi.ai(projectId, episodeId, "write", { instruction, minutes }))}
         onReview={() => start(() => filmApi.ai(projectId, episodeId, "review"))}
         onFix={() => start(() => filmApi.ai(projectId, episodeId, "fix"))}
+        onPolish={() => start(() => filmApi.ai(projectId, episodeId, "polish"))}
         onCancel={() => aiJob && void filmApi.cancel(aiJob.id)}
         onAddScene={() => setScenes((list) => [...list, newScene()])}
       />

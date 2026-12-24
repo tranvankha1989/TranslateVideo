@@ -140,6 +140,8 @@ export interface ReviewNote {
   severity: "high" | "low";
   problem: string;
   fix: string;
+  /** Lỗi có sẵn từ trước, lần này mới thấy: không trừ điểm */
+  late?: boolean;
 }
 
 export interface FilmEpisode {
@@ -153,7 +155,7 @@ export interface FilmEpisode {
   title_card: boolean;
   subtitles: boolean;
   scenes: FilmScene[];
-  review: { score: number; verdict: string; notes: ReviewNote[] } | null;
+  review: { score: number; verdict: string; notes: ReviewNote[]; ruler?: number; change?: string } | null;
   output: { seconds: number; created_at: string } | null;
 }
 
@@ -268,4 +270,4 @@ export interface FilmJob {
   result: WrapUp | null;
 }
 
-export type AiAction = "write" | "rewrite_scene" | "fix" | "review" | "wrap_up";
+export type AiAction = "write" | "rewrite_scene" | "fix" | "polish" | "review" | "wrap_up";

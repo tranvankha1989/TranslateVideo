@@ -51,7 +51,7 @@ export function VoicePicker({ projectId, value, onChange, sample = "Ta đã tìm
             className="accent-primary h-8"
           />
         </Field>
-        <Field label={`Tốc độ nói: ${value.speed.toFixed(2)}`} hint="Người già nói chậm, trẻ con nói nhanh hơn.">
+        <Field label={`Tốc độ nói: ${value.speed.toFixed(2)}`} hint={value.speed > 1.2 ? "Nhanh quá, nghe như đọc vội và mất cảm xúc. Nên để 0,90–1,15." : "Người già nói chậm, trẻ con nói nhanh hơn."}>
           <input
             type="range" min={0.7} max={1.4} step={0.05} value={value.speed}
             onChange={(e) => onChange({ ...value, speed: Number(e.target.value) })}
