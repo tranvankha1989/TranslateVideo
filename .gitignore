@@ -53,3 +53,6 @@ tools/*.spec
 **/graphify-out/
 
 build_runtime_cpu/
+
+# So ghi key ban quyen da cap (ten khach + key): chi giu tren may
+tools/issued_licenses.json
