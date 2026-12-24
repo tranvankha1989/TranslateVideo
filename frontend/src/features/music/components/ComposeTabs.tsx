@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import type { CotMode } from "../types";
 import { estimateSongSeconds, genSeconds } from "../utils";
-import { CarefulToggle, LyricsCheckPanel } from "./LyricsCheck";
+import { CarefulToggle, LyricsCheckPanel, LyricsProgressBar } from "./LyricsCheck";
 import { LyricsEditor } from "./LyricsEditor";
 import { StylePanel } from "./StylePanel";
 import { StylePromptBox } from "./StylePromptBox";
@@ -211,6 +211,7 @@ export function IdeaTab() {
           {isWriting ? "AI đang phân tích và soạn lời..." : "Phân tích ý tưởng"}
         </PrimaryButton>
       </GenerationGate>
+      <LyricsProgressBar />
       <p className="text-[11px] text-on-surface-variant text-center -mt-2">
         AI soạn lời, đặt tên bài và chọn giọng hát, cảm xúc, nhịp độ phù hợp, rồi chuyển sang tab Soạn nhạc để bạn
         duyệt trước khi tạo.
@@ -301,6 +302,7 @@ export function CustomTab() {
           </button>
         </div>
         <LyricsEditor value={lyrics} onChange={(v) => setDraft({ lyrics: v })} disabled={isWriting} />
+        <LyricsProgressBar />
         <LyricsCheckPanel />
         <CarefulToggle disabled={isWriting} />
       </div>

@@ -126,8 +126,17 @@ class WriteLyricsRequest(BaseModel):
     draft_lyrics: str = Field(default="", max_length=6000)
     # Viết kỹ: 2 bản nháp + giám khảo chấm chéo (chậm hơn, tốn nhiều lượt Gemini hơn)
     careful: bool = True
+    # Giao diện tự đặt để hỏi bước đang chạy qua GET /lyrics/progress/{job_id}
+    job_id: Optional[str] = Field(default=None, pattern=r"^[a-z0-9]{6,40}$")
     # Key Gemini lưu ở trình duyệt (dùng chung với trang Dịch Video); bỏ trống = dùng GEMINI_API_KEY trong .env
     api_key: Optional[str] = Field(default=None, max_length=200)
+
+
+class LyricsProgress(BaseModel):
+    step: int = 0  # 0 = chưa bắt đầu hoặc đã xong
+    total: int = 0
+    label: str = ""
+    note: str = ""
 
 
 class LyricsProblem(BaseModel):

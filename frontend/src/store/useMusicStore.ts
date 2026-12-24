@@ -4,6 +4,7 @@ import { musicApi } from "@/features/music/api";
 import {
   EMPTY_STYLE,
   type CotMode,
+  type LyricsProgress,
   type LyricsReview,
   type MusicOptions,
   type MusicStyleSelection,
@@ -70,6 +71,8 @@ interface MusicState extends PersistedMusic {
   tracksLoaded: boolean;
   health: MusicWorkerHealth | null;
   isWritingLyrics: boolean;
+  /** Bước viết lời đang chạy và số giây đã chờ. */
+  lyricsProgress: (LyricsProgress & { seconds: number }) | null;
   isGenerating: boolean;
   /** Lời và phong cách ở tab Soạn nhạc vừa được AI soạn từ ý tưởng. */
   aiDrafted: boolean;
@@ -135,6 +138,7 @@ export const useMusicStore = create<MusicState>()(
       tracksLoaded: false,
       health: null,
       isWritingLyrics: false,
+      lyricsProgress: null,
       isGenerating: false,
       aiDrafted: false,
       lyricsCheck: null,
@@ -183,7 +187,17 @@ export const useMusicStore = create<MusicState>()(
 
       writeLyrics: async (useDraftLyrics) => {
         const { idea, length, style, lyrics, careful } = get();
-        set({ isWritingLyrics: true });
+        const jobId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+        const startedAt = Date.now();
+        let active = true;
+        set({ isWritingLyrics: true, lyricsProgress: { step: 0, total: 0, label: "", note: "", seconds: 0 } });
+        const timer = setInterval(async () => {
+          // Không hỏi được bước thì vẫn đếm giây, giữ bước đã biết
+          const next = await musicApi.lyricsProgress(jobId).catch(() => null);
+          if (!active) return;
+          const seconds = Math.round((Date.now() - startedAt) / 1000);
+          set((s) => ({ lyricsProgress: { ...(next?.step ? next : s.lyricsProgress!), seconds } }));
+        }, 1000);
         try {
           const result = await musicApi.writeLyrics(
             idea,
@@ -191,6 +205,7 @@ export const useMusicStore = create<MusicState>()(
             style,
             useDraftLyrics ? lyrics : "",
             careful,
+            jobId,
           );
           set({
             lyrics: result.lyrics,
@@ -205,7 +220,9 @@ export const useMusicStore = create<MusicState>()(
           });
           return result;
         } finally {
-          set({ isWritingLyrics: false });
+          active = false;
+          clearInterval(timer);
+          set({ isWritingLyrics: false, lyricsProgress: null });
         }
       },
 

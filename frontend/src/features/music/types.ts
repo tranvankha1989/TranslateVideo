@@ -115,6 +115,14 @@ export interface LyricsReview {
   comment: string;
 }
 
+/** Bước AI viết lời đang chạy; step = 0 là chưa bắt đầu hoặc đã xong. */
+export interface LyricsProgress {
+  step: number;
+  total: number;
+  label: string;
+  note: string;
+}
+
 export interface WriteLyricsResult {
   title: string;
   lyrics: string;

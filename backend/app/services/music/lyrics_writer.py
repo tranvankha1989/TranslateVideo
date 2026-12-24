@@ -15,6 +15,7 @@ import asyncio
 import json
 import os
 import re
+from contextvars import ContextVar
 from typing import Callable, Optional
 
 import httpx
@@ -149,6 +150,17 @@ class LyricsError(RuntimeError):
     pass
 
 
+# Bước đang chạy của từng lần viết lời, để giao diện hỏi định kỳ (job_id do giao diện đặt)
+PROGRESS: dict[str, dict] = {}
+_job: ContextVar[Optional[dict]] = ContextVar("lyrics_job", default=None)
+
+
+def _report(**fields) -> None:
+    job = _job.get()
+    if job is not None:
+        job.update(fields)
+
+
 def normalize_lyrics(text: str) -> str:
     """Chuẩn hóa thẻ đoạn về dạng YuE2 dùng ([Verse], [Chorus]...), bỏ số thứ tự, gọn dòng trống."""
     lines_out: list[str] = []
@@ -172,7 +184,22 @@ def normalize_lyrics(text: str) -> str:
 
 async def write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection,
                        draft_lyrics: str = "", api_key: Optional[str] = None,
-                       careful: bool = True) -> WriteLyricsResponse:
+                       careful: bool = True, job_id: Optional[str] = None) -> WriteLyricsResponse:
+    """Viết lời và báo bước đang chạy vào PROGRESS[job_id] (nếu có job_id)."""
+    if not job_id:
+        return await _write_lyrics(idea, length, style, draft_lyrics, api_key, careful)
+    token = _job.set(PROGRESS.setdefault(job_id, {}))
+    _report(step=1, total=4 if careful else 2, note="",
+            label="Dựng câu chuyện và viết 2 bản lời" if careful else "Dựng câu chuyện và viết lời")
+    try:
+        return await _write_lyrics(idea, length, style, draft_lyrics, api_key, careful)
+    finally:
+        _job.reset(token)
+        PROGRESS.pop(job_id, None)
+
+
+async def _write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection,
+                        draft_lyrics: str, api_key: Optional[str], careful: bool) -> WriteLyricsResponse:
     api_key = (api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_AI_STUDIO_API_KEY") or "").strip()
     if not api_key:
         raise LyricsError("Chưa có Gemini API Key. Bấm nút Máy chủ ở trang Tạo nhạc để nhập key, "
@@ -217,12 +244,15 @@ async def write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection
             raise results[0]
 
         if careful:
+            _report(step=2, label="Giám khảo chấm các bản lời")
             await _judge(client, headers, idea, style, drafts)
         first = min(drafts, key=Candidate.rank)
+        _report(step=3 if careful else 2, label="Biên tập, sửa các câu chưa ổn")
         best = await _revise(client, headers, idea, length, first)
         if careful and best is not first:
             # Chấm lại bản trước và sau khi sửa trong cùng một lượt để điểm so được với nhau
             before = first.review
+            _report(step=4, label="Giám khảo chấm lại và chốt bản cuối")
             if await _judge(client, headers, idea, style, [first, best]):
                 best = min((best, first), key=Candidate.rank)
             else:
@@ -272,6 +302,8 @@ async def _revise(client: httpx.AsyncClient, headers: dict[str, str], idea: str,
     for round_no in range(1, MAX_REVISIONS + 1):
         if round_no > 1 and not (best.poem if judged or round_no > 2 else best.issues):
             break
+        if round_no > 1:
+            _report(label=f"Biên tập lại lần {round_no}")
         issues = best.issues + notes
         revise_prompt = REVISE_PROMPT.format(
             idea=idea.strip(), style=describe_selection(best.style) or "tự chọn cho phù hợp với ý tưởng",
@@ -333,6 +365,7 @@ async def _ask_gemini(client: httpx.AsyncClient, headers: dict[str, str], prompt
                 if resp.status_code in TRANSIENT_STATUS:
                     busy = True
                     last_error = f"{model} trả về HTTP {resp.status_code}"
+                    _report(note="Gemini đang bận, đang thử lại")
                     logger.warning(f"🎼 [Lyrics] {last_error}, thử mô hình khác...")
                     continue
                 if resp.status_code in (400, 401, 403):
@@ -343,12 +376,14 @@ async def _ask_gemini(client: httpx.AsyncClient, headers: dict[str, str], prompt
                 match = re.search(r"\{.*\}", raw, re.DOTALL)
                 data = json.loads(match.group(0) if match else raw)
                 check(data)
+                _report(note="")
                 return data, model
             except LyricsError:
                 raise
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 busy = True
                 last_error = f"{model}: {type(exc).__name__}"
+                _report(note="Mạng chậm, đang thử lại")
                 logger.warning(f"🎼 [Lyrics] Lỗi mạng với {model}: {exc}")
             except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
                 last_error = f"{type(exc).__name__}: {exc}"

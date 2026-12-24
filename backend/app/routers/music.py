@@ -14,6 +14,7 @@ from app.schemas.music import (
     SaveSingerFromTrackRequest,
     GenerateMusicRequest,
     GenerateMusicResponse,
+    LyricsProgress,
     MusicOptionsResponse,
     MusicSettingsResponse,
     MusicTrack,
@@ -27,7 +28,7 @@ from app.schemas.music import (
     WriteLyricsRequest,
     WriteLyricsResponse,
 )
-from app.services.music.lyrics_writer import LyricsError, write_lyrics
+from app.services.music.lyrics_writer import PROGRESS, LyricsError, write_lyrics
 from app.services.music.music_manager import MUSIC_DIR, music_manager
 from app.services.music.singer_service import (
     create_singer_from_track,
@@ -163,9 +164,14 @@ async def music_worker_health(force: bool = False):
 async def music_write_lyrics(body: WriteLyricsRequest):
     try:
         return await write_lyrics(body.idea, body.length, body.style, body.draft_lyrics, body.api_key,
-                                  careful=body.careful)
+                                  careful=body.careful, job_id=body.job_id)
     except LyricsError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/lyrics/progress/{job_id}", response_model=LyricsProgress)
+async def music_lyrics_progress(job_id: str):
+    return LyricsProgress(**PROGRESS.get(job_id, {}))
 
 
 # ── Bài hát ─────────────────────────────────────────────────────────────────

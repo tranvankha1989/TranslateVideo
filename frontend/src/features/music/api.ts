@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/constants/api";
 import type {
+  LyricsProgress,
   SingerVoice,
   GenerateMusicPayload,
   MusicOptions,
@@ -59,6 +60,7 @@ export const musicApi = {
     style: MusicStyleSelection,
     draft_lyrics: string,
     careful: boolean,
+    job_id: string,
   ) =>
     request<WriteLyricsResult>("/lyrics", {
       method: "POST",
@@ -68,9 +70,11 @@ export const musicApi = {
         style,
         draft_lyrics,
         careful,
+        job_id,
         api_key: getGeminiKey() || null,
       }),
     }),
+  lyricsProgress: (jobId: string) => request<LyricsProgress>(`/lyrics/progress/${jobId}`),
   generate: (payload: GenerateMusicPayload) =>
     request<{ tracks: MusicTrack[] }>("/generate", {
       method: "POST",

@@ -36,6 +36,46 @@ export function CarefulToggle({ disabled }: { disabled?: boolean }) {
   );
 }
 
+/** Bước AI viết lời đang chạy, để người dùng biết app không bị treo. */
+export function LyricsProgressBar() {
+  const progress = useMusicStore((s) => s.lyricsProgress);
+  if (!progress) return null;
+  const { step, total, label, note, seconds } = progress;
+  return (
+    <div className="flex flex-col gap-2 text-xs">
+      <div className="flex items-baseline justify-between gap-3" role="status">
+        <span className="text-on-surface">
+          {step ? (
+            <>
+              <b className="text-primary">
+                Bước {step}/{total}
+              </b>{" "}
+              · {label}
+            </>
+          ) : (
+            "Đang gửi yêu cầu cho AI"
+          )}
+        </span>
+        <span className="shrink-0 tabular-nums text-on-surface-variant" aria-hidden>
+          {seconds} giây
+        </span>
+      </div>
+      <div className="flex gap-1" aria-hidden>
+        {Array.from({ length: total || 4 }, (_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "h-1 flex-1 rounded-full",
+              i + 1 < step ? "bg-primary" : i + 1 === step ? "bg-primary/60 animate-pulse" : "bg-white/10",
+            )}
+          />
+        ))}
+      </div>
+      {note && <p className="text-amber-400">{note}</p>}
+    </div>
+  );
+}
+
 /** Điểm và nhận xét của giám khảo cho bản lời đang hiện; người dùng sửa lời thì tự ẩn vì điểm không còn đúng. */
 export function LyricsCheckPanel() {
   const check = useMusicStore((s) => s.lyricsCheck);
