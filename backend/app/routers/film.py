@@ -23,14 +23,16 @@ from app.schemas.film import (
     ImportApplyRequest,
     ReadLineRequest,
     SaveVoicesRequest,
+    SaveWeaponsRequest,
     SceneIdsRequest,
     SceneMusic,
     UpdateEpisodeRequest,
     UpdateFilmRequest,
     VoiceSuggestRequest,
+    WeaponSuggestRequest,
     new_id,
 )
-from app.services.film import casting, importer, profiles, songs, store
+from app.services.film import armory, casting, importer, profiles, songs, store
 from app.services.film.engine import sheet
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
@@ -197,6 +199,19 @@ def save_voices(pid: str, req: SaveVoicesRequest):
 
     with friendly():
         return _overview(store.change(pid, put))
+
+
+@router.post("/projects/{pid}/weapons/suggest")
+async def suggest_weapons(pid: str, req: WeaponSuggestRequest):
+    """AI chọn vũ khí hợp từng người, chưa lưu gì."""
+    with friendly():
+        return {"weapons": await armory.suggest(store.load(pid), Writer(req.api_key or None, lambda *_: None))}
+
+
+@router.put("/projects/{pid}/weapons")
+def save_weapons(pid: str, req: SaveWeaponsRequest):
+    with friendly():
+        return _overview(store.change(pid, lambda p: armory.swap(p, {w.id: w.weapon for w in req.weapons})))
 
 
 @router.delete("/projects/{pid}/characters/{cid}")

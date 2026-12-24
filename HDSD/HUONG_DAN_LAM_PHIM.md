@@ -43,6 +43,8 @@ Nội dung đúng mẫu được đọc ngay, không cần Gemini API Key. Viế
 
 **Kho vũ khí:** bấm vào ô vũ khí để chọn trong 57 món có hình: kiếm, đao, thương, côn, ám khí, cung nỏ, pháp bảo và pháp khí của pháp sư (pháp trượng, nguyệt trượng, đũa phép, sách phép). Tinh thể trên pháp trượng sáng theo màu kỹ năng đầu tiên của nhân vật. Mỗi người có thế cầm riêng, giữ nguyên qua mọi cảnh.
 
+**Chọn vũ khí cho cả phim:** ở trang phim, phần Nhân vật, bấm **Chọn vũ khí**. Bảng hiện ra ghi từng người đang cầm gì. Bấm **AI chọn giúp** để AI chọn món hợp vai trò, tính cách và chiêu thức, có ghi lý do; hoặc bấm vào ô của từng người để tự chọn. Xem lại rồi mới bấm lưu. Khung **Nhận / cất vũ khí** nào đưa lại đúng món cũ cũng đổi theo. Nút AI cần Gemini API Key, tự chọn thì không cần.
+
 **Áo choàng bay:** đánh dấu mục này để app tự vẽ áo choàng bay theo gió. Áo choàng có sẵn trong hình của bạn sẽ được bỏ đi, vì áo vẽ liền vào người thì không cử động được.
 
 **Thức tỉnh và các hình thái:** dành cho nhân vật có nhiều kỹ năng, mỗi kỹ năng một vẻ khác nhau.

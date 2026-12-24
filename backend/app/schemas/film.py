@@ -311,6 +311,19 @@ class SaveVoicesRequest(_Model):
     voices: list[VoiceChoice] = Field(min_length=1, max_length=20)
 
 
+class WeaponSuggestRequest(_Model):
+    api_key: Optional[str] = None
+
+
+class WeaponChoice(_Model):
+    id: str = Field(max_length=40)
+    weapon: Weapon
+
+
+class SaveWeaponsRequest(_Model):
+    weapons: list[WeaponChoice] = Field(min_length=1, max_length=20)
+
+
 class ImportPlan(_Model):
     """Cách AI chia file kịch bản, chờ người dùng xem lại."""
     minutes: float = Field(default=2, ge=.5, le=8)

@@ -15,7 +15,7 @@ from uuid import uuid4
 from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
-from . import store
+from . import armory, store
 from .engine import arms
 from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
@@ -30,12 +30,8 @@ def give_magic(project: FilmProject) -> None:
     """Hồ sơ tả là cầm gậy phép mà kho cũ chỉ có gậy thường thì đổi sang đúng pháp khí."""
     for c in project.characters:
         kind = arms.find(c.appearance)
-        if kind not in arms.MAGIC or c.weapon != "staff":
-            continue
-        c.weapon = kind
-        for b in (b for e in project.episodes for s in e.scenes for b in s.beats):
-            if b.type == "get_weapon" and b.who == c.id and b.weapon == "staff":
-                b.weapon = kind
+        if kind in arms.MAGIC and c.weapon == "staff":
+            armory.swap(project, {c.id: kind})
 
 
 class Cancelled(Exception):

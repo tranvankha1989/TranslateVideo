@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, Genre, ImportPlan, Point, SceneMusic, VoiceSuggestion,
+  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, Genre, ImportPlan, Point, SceneMusic, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -42,6 +42,9 @@ export const filmApi = {
   suggestVoices: (pid: string, character?: FilmCharacter) =>
     request<{ voices: VoiceSuggestion[] }>(`/projects/${pid}/voices/suggest`, "POST", { character: character ?? null }),
   saveVoices: (pid: string, voices: { id: string; voice: FilmVoice }[]) => request<FilmOverview>(`/projects/${pid}/voices`, "PUT", { voices }),
+  suggestWeapons: (pid: string) =>
+    request<{ weapons: WeaponSuggestion[] }>(`/projects/${pid}/weapons/suggest`, "POST", { api_key: getGeminiKey() || null }),
+  saveWeapons: (pid: string, weapons: { id: string; weapon: Weapon }[]) => request<FilmOverview>(`/projects/${pid}/weapons`, "PUT", { weapons }),
   removeCharacter: (pid: string, cid: string) => request<FilmOverview>(`/projects/${pid}/characters/${cid}`, "DELETE"),
   readCharacters: (pid: string, from: File | string) => {
     const form = new FormData();

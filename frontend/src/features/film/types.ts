@@ -116,6 +116,12 @@ export interface VoiceSuggestion {
   own: boolean;
 }
 
+export interface WeaponSuggestion {
+  id: string;
+  weapon: Weapon;
+  why: string;
+}
+
 /** Hồ sơ đọc từ file; mục trống là file không nhắc tới. */
 export interface CharacterDraft {
   name: string;

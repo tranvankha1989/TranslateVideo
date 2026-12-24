@@ -8,6 +8,7 @@ import { ConditionBadges } from "@/features/film/components/ConditionBadge";
 import { FilmFrame } from "@/features/film/components/FilmFrame";
 import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
+import { ChooseWeapons } from "@/features/film/components/ChooseWeapons";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
 import { VoicePicker } from "@/features/film/components/VoicePicker";
 import { conditionOf, CONDITIONS, newCharacter, roleName, WEAPONS } from "@/features/film/options";
@@ -130,6 +131,7 @@ export default function FilmProject() {
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold text-on-surface mr-auto">Nhân vật</h2>
+          <ChooseWeapons film={film} onDone={setFilm} />
           <AutoVoices film={film} onDone={setFilm} />
           <ImportCharacters film={film} onDone={setFilm} />
           <Btn icon="person_add" onClick={() => setEditing({ character: newCharacter(film.characters.length), isNew: true })}>Thêm nhân vật</Btn>
