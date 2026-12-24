@@ -67,9 +67,25 @@ export interface FilmCharacter {
   status: string;
   /** Viết tự do. */
   role: string;
+  /** Để chọn giọng; trống thì app đoán. */
+  gender: "" | "male" | "female";
+  /** Trống thì tự nhận theo lời ghi ở status. */
+  condition: "" | Known;
   weapon: Weapon;
   look: FilmLook;
   voice: FilmVoice;
+  /** Người dùng tự chọn giọng này; null là phim làm từ bản cũ. */
+  own_voice: boolean | null;
+}
+
+export type Known = "alive" | "hurt" | "dead" | "missing";
+
+export interface VoiceSuggestion {
+  id: string;
+  voice: FilmVoice;
+  why: string;
+  /** Người này đang dùng giọng do người dùng tự chọn. */
+  own: boolean;
 }
 
 /** Hồ sơ đọc từ file; mục trống là file không nhắc tới. */
@@ -190,6 +206,8 @@ export interface EpisodeCard {
 
 export interface FilmOverview extends FilmBase {
   episodes: EpisodeCard[];
+  /** Mỗi nhân vật có mặt trong những tập số mấy. */
+  seen: Record<string, number[]>;
 }
 
 export interface PanelImage {
@@ -223,7 +241,7 @@ export interface EpisodeView {
 
 export interface WrapUp {
   summary: string;
-  characters: { id: string; status: string }[];
+  characters: { id: string; status: string; condition: "" | Known }[];
   threads: string[];
 }
 

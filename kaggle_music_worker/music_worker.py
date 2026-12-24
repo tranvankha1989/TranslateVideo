@@ -16,6 +16,7 @@ API (gửi header X-Worker-Key nếu có đặt MUSIC_WORKER_KEY):
   POST   /api/music/jobs/{id}/cancel       Hủy việc (đang chờ hoặc đang chạy)
   GET    /api/music/jobs/{id}/audio        Tải file FLAC 48 kHz stereo (?variant=original: bản giọng AI gốc)
   DELETE /api/music/jobs/{id}              Xóa việc + file (app gọi sau khi đã tải về)
+  *      /api/remote/...                   Đọc giọng, tách lời (dùng chung GPU): chuyển cho colab_worker.py chạy cạnh bên
 
 Biến môi trường:
   YUE2_MODEL / YUE2_VAE   Đường dẫn model cục bộ (bộ chuẩn bị sẵn) hoặc tên repo Hugging Face
@@ -25,6 +26,7 @@ Biến môi trường:
   WORKER_PORT             Cổng. Mặc định 8000
   MUSIC_JOBS_DIR          Thư mục lưu bài tạm. Mặc định /tmp/music_jobs
   ENABLE_VOICE_CLONE      1 = cài bộ đổi giọng hát (Seed-VC + BS-RoFormer) ở nền khi khởi động. Mặc định 1
+  ENABLE_TTS              1 = máy này nhận cả việc đọc giọng (OmniVoice), cài ở nền khi khởi động. Mặc định 1
   SVC_STEPS / SVC_CFG / SVC_FP16 / SVC_DEREVERB   Thông số đổi giọng (mặc định 30 / 0.7 / 0 / 1)
 
 Giọng hát clone: việc có voice_ref_b64 (WAV giọng đang hát) sẽ được đổi giọng sau khi YuE2 tạo xong:
@@ -52,7 +54,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-WORKER_VERSION = "1.2.0"
+WORKER_VERSION = "1.3.0"
 PORT = int(os.getenv("WORKER_PORT", "8000"))
 JOBS_DIR = Path(os.getenv("MUSIC_JOBS_DIR", "/tmp/music_jobs"))
 IDLE_MINUTES = float(os.getenv("IDLE_MINUTES", "30") or 0)
@@ -101,6 +103,18 @@ VOICE_SPANS = {
     "converting": (0.54, 0.97),
     "mixing": (0.97, 0.995),
 }
+
+# ── Đọc giọng (dùng chung GPU với tạo nhạc) ────────────────────────────────
+TTS_SERVER = Path(__file__).resolve().with_name("colab_worker.py")
+ENABLE_TTS = os.getenv("ENABLE_TTS", "1").strip().lower() not in ("0", "false", "no", "") and TTS_SERVER.is_file()
+TTS_DIR = Path(os.getenv("TTS_DIR", "/tmp/tts"))
+TTS_PY = TTS_DIR / "venv" / "bin" / "python"     # môi trường riêng: OmniVoice cần bản transformers khác YuE2
+TTS_READY = TTS_DIR / "ready"
+TTS_PORT = int(os.getenv("TTS_PORT", "8011"))
+TTS_TORCH = ["torch==2.8.0", "torchaudio==2.8.0", "--index-url", "https://download.pytorch.org/whl/cu128"]
+TTS_PKGS = ["omnivoice==0.2.1", "demucs", "faster-whisper>=1.0.0", "fastapi", "uvicorn[standard]", "python-multipart",
+            "soundfile", "scipy"]
+TTS_WAIT_SECONDS = 85  # chờ nạp giọng trong một yêu cầu; đường hầm Cloudflare cắt ở 100 giây
 
 INSTRUMENTAL_TAG = re.compile(r"^\[\s*(intro|outro|interlude|instrumental|inst|solo|break|bridge instrumental)", re.I)
 SECTION_TAG = re.compile(r"^\[[^\]]+\]\s*$")
@@ -181,6 +195,149 @@ def install_voice_tools() -> None:
         log.warning(f"⚠️ Chưa tải sẵn được model tách giọng: {str(exc)[-300:]}")
     SVC_READY.write_text("ok")
     log.info(f"✅ Bộ đổi giọng hát sẵn sàng sau {(time.time() - started) / 60:.1f} phút")
+
+
+def install_tts() -> None:
+    """Cài OmniVoice vào môi trường riêng (chạy ở luồng nền khi worker bật; máy Modal đã cài sẵn trong image)."""
+    if TTS_READY.exists():
+        return
+    import sys
+
+    log, started = logging.getLogger("tts"), time.time()
+    TTS_DIR.mkdir(parents=True, exist_ok=True)
+    uv = [sys.executable, "-m", "uv"]
+    if subprocess.run(uv + ["--version"], capture_output=True).returncode != 0:
+        _sh([sys.executable, "-m", "pip", "install", "-q", "uv"])
+    log.info("🗣️ Cài phần đọc giọng OmniVoice...")
+    if not TTS_PY.exists():
+        _sh(uv + ["venv", TTS_DIR / "venv", "--python", "3.12", "--seed"])
+    _sh(uv + ["pip", "install", "--python", TTS_PY] + TTS_TORCH)
+    _sh(uv + ["pip", "install", "--python", TTS_PY] + TTS_PKGS)
+    TTS_READY.write_text("ok")
+    log.info(f"✅ Phần đọc giọng đã cài xong sau {(time.time() - started) / 60:.1f} phút")
+
+
+class TtsBusy(RuntimeError):
+    """Chưa đọc giọng được lúc này; thử lại sau."""
+
+
+class Tts:
+    """Máy đọc giọng chạy cạnh máy tạo nhạc, trên card cuối cùng. Chỉ nạp khi có người gọi.
+    Card T4 không đủ chỗ cho cả hai cùng chạy, nên khi card này nhận một bài hát thì phần đọc giọng được tắt để nhường."""
+
+    def __init__(self, gateway: "Gateway") -> None:
+        self.gw = gateway
+        self.state = "disabled"   # disabled | installing | off | loading | ready | failed
+        self.error: str | None = None
+        self.proc: subprocess.Popen | None = None
+        self.active = 0           # số yêu cầu đang chạy
+        self.crashes = 0          # số lần tự tắt khi chưa kịp nạp xong
+
+    @property
+    def gpu(self) -> int:
+        return max(0, len(self.gw.gpus) - 1)
+
+    @property
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def install(self) -> None:
+        self.state = "installing"
+        try:
+            install_tts()
+            self.state = "off"
+        except Exception as exc:
+            self.state, self.error = "failed", f"{type(exc).__name__}: {str(exc)[-400:]}"
+            logger.error(f"❌ Không cài được phần đọc giọng:\n{traceback.format_exc()}")
+
+    def _song_first(self) -> bool:
+        """Card này đang tạo bài hát, hoặc có bài đang xếp hàng chờ nó (gọi khi đã giữ khóa)."""
+        gpus = self.gw.gpus
+        return bool(self.gw.pending) or bool(gpus and gpus[self.gpu]["job_id"])
+
+    def _ensure(self) -> None:
+        """Bật máy đọc giọng nếu chưa chạy (gọi khi đã giữ khóa)."""
+        if self.state == "disabled":
+            raise TtsBusy("Máy Nhạc AI này không bật phần đọc giọng.")
+        if self.state == "installing":
+            raise TtsBusy("Máy Nhạc AI đang cài phần đọc giọng, đợi vài phút rồi thử lại.")
+        if self.state == "failed":
+            raise TtsBusy(f"Máy Nhạc AI không cài được phần đọc giọng: {self.error}")
+        if self._song_first():
+            raise TtsBusy("Máy Nhạc AI đang tạo bài hát. Đợi bài xong rồi đọc giọng nhé.")
+        if self.alive:
+            return
+        if self.proc is not None and self.state == "loading":
+            self.crashes += 1
+            if self.crashes >= 3:
+                self.state, self.error = "failed", f"dừng đột ngột khi nạp (mã {self.proc.returncode}), xem log worker"
+                raise TtsBusy("Phần đọc giọng của máy Nhạc AI không khởi động được. Hãy bật lại máy Nhạc AI.")
+        self.state = "loading"
+        env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(self.gpu), PYTHONUNBUFFERED="1")
+        env.pop("MUSIC_WORKER_KEY", None)
+        self.proc = subprocess.Popen([str(TTS_PY), str(TTS_SERVER), "--host", "127.0.0.1", "--port", str(TTS_PORT)], env=env)
+
+    def wait_ready(self, seconds: float) -> None:
+        deadline = time.time() + seconds
+        while True:
+            with self.gw.lock:
+                self._ensure()
+                self.gw.last_activity = time.time()
+                if self.state == "ready":
+                    return
+            try:
+                if self.call("GET", "health", {}, None, 5)[0] == 200:
+                    with self.gw.lock:
+                        if self.alive:
+                            self.state, self.crashes = "ready", 0
+                    continue
+            except OSError:
+                pass
+            if time.time() > deadline:
+                raise TtsBusy("Phần đọc giọng đang khởi động, đợi khoảng một phút rồi thử lại.")
+            time.sleep(1)
+
+    def stop(self) -> None:
+        """Tắt để trả bộ nhớ card."""
+        if self.alive:
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(5)
+        self.proc = None
+        if self.state in ("loading", "ready"):
+            self.state = "off"
+
+    @staticmethod
+    def call(method: str, path: str, headers: dict, body: bytes | None, timeout: float) -> tuple[int, str, bytes]:
+        import http.client
+
+        conn = http.client.HTTPConnection("127.0.0.1", TTS_PORT, timeout=timeout)
+        try:
+            conn.request(method, f"/api/remote/{path}", body=body, headers=headers)
+            resp = conn.getresponse()
+            return resp.status, resp.getheader("content-type") or "application/octet-stream", resp.read()
+        except http.client.HTTPException as exc:
+            raise OSError(str(exc)) from exc
+        finally:
+            conn.close()
+
+    def run(self, method: str, path: str, headers: dict, body: bytes | None) -> tuple[int, str, bytes]:
+        self.wait_ready(TTS_WAIT_SECONDS)
+        with self.gw.lock:
+            self._ensure()  # một bài hát có thể vừa giành card
+            if self.state != "ready":
+                raise TtsBusy("Phần đọc giọng đang khởi động lại, thử lại sau một phút.")
+            self.active += 1
+        try:
+            return self.call(method, path, headers, body, 580)
+        finally:
+            with self.gw.lock:
+                self.active -= 1
+                self.gw.last_activity = time.time()
+                self.gw._dispatch()
 
 
 # Chạy trong sepvenv: tách giọng/nhạc nền bằng BS-RoFormer, rồi khử vang giọng. In 1 dòng RESULT {json}.
@@ -523,6 +680,7 @@ class Gateway:
         self.server = None  # uvicorn.Server, gán khi chạy
         self.voice_state = "disabled"   # disabled | installing | ready | failed
         self.voice_error: str | None = None
+        self.tts = Tts(self)
 
     # ── Vòng đời ────────────────────────────────────────────────────────────
     def start(self) -> None:
@@ -543,6 +701,8 @@ class Gateway:
         if ENABLE_VOICE_CLONE:
             self.voice_state = "installing"
             threading.Thread(target=self._install_voice, name="voice-install", daemon=True).start()
+        if ENABLE_TTS and count:
+            threading.Thread(target=self.tts.install, name="tts-install", daemon=True).start()
         logger.info(f"🚀 Music worker v{WORKER_VERSION}: {count} GPU | model={MODEL} | idle={IDLE_MINUTES} phút")
 
     def _install_voice(self) -> None:
@@ -580,6 +740,7 @@ class Gateway:
                 gpu["job_q"].put(None)
             except Exception:
                 pass
+        self.tts.stop()
         time.sleep(2)
         for gpu in self.gpus:
             proc = gpu.get("proc")
@@ -633,6 +794,10 @@ class Gateway:
                 return
             if gpu["state"] != "ready" or gpu["job_id"] is not None:
                 continue
+            if gpu["index"] == self.tts.gpu and self.tts.alive:
+                if self.tts.active:
+                    continue  # đợi câu đang đọc xong, rồi mới nhường card cho bài hát
+                self.tts.stop()
             job_id = self.pending.popleft()
             job = self.jobs.get(job_id)
             if job is None or job["status"] != "queued":
@@ -753,7 +918,7 @@ class Gateway:
                         self._spawn(gpu["index"])
                     else:
                         gpu.update(state="failed", error=message)
-                busy = bool(self.pending) or any(g["job_id"] for g in self.gpus)
+                busy = bool(self.pending) or any(g["job_id"] for g in self.gpus) or bool(self.tts.active)
                 if busy:
                     self.last_activity = time.time()
                 cutoff = time.time() - JOB_TTL_HOURS * 3600
@@ -814,6 +979,7 @@ class Gateway:
                 "idle_minutes": IDLE_MINUTES,
                 "idle_shutdown_in_seconds": idle_left,
                 "ready_gpus": sum(1 for g in self.gpus if g["state"] == "ready"),
+                "tts": {"state": self.tts.state, "error": self.tts.error},
                 "voice_clone": {"state": self.voice_state, "error": self.voice_error},
                 "gpus": [{k: g[k] for k in ("index", "state", "name", "backend", "job_id", "error", "load_seconds")}
                          for g in self.gpus],
@@ -827,9 +993,10 @@ class Gateway:
 # ═══════════════════════════════ API ═══════════════════════════════
 
 def create_app():
-    from fastapi import Depends, FastAPI, Header, HTTPException
+    from fastapi import Depends, FastAPI, Header, HTTPException, Request
+    from fastapi.concurrency import run_in_threadpool
     from fastapi.middleware.cors import CORSMiddleware
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
     from pydantic import BaseModel, Field
 
     gateway = Gateway()
@@ -926,6 +1093,37 @@ def create_app():
         get_job(job_id)
         gateway.delete(job_id)
         return {"ok": True}
+
+    # ── Đọc giọng dùng chung GPU ────────────────────────────────────────────
+    @app.get("/api/remote/health", dependencies=[Depends(require_key)])
+    def tts_health():
+        gpu = gateway.gpus[gateway.tts.gpu] if gateway.gpus else {}
+        info = {"status": "ok", "provider": "Máy Nhạc AI (dùng chung)", "gpu_name": gpu.get("name") or "GPU"}
+        with gateway.lock:
+            if gateway.tts.state in ("off", "ready") and gateway.tts._song_first():
+                return {**info, "busy": True}
+        try:
+            gateway.tts.wait_ready(25)
+            status, _, body = gateway.tts.call("GET", "health", {}, None, 15)
+            if status == 200:
+                import json
+
+                return {**json.loads(body), "provider": info["provider"]}
+        except (TtsBusy, OSError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail="Phần đọc giọng chưa sẵn sàng.")
+
+    @app.api_route("/api/remote/{path:path}", methods=["GET", "POST"], dependencies=[Depends(require_key)])
+    async def tts_proxy(path: str, request: Request):
+        body = await request.body()
+        headers = {k: request.headers[k] for k in ("content-type",) if k in request.headers}
+        try:
+            status, kind, data = await run_in_threadpool(gateway.tts.run, request.method, path, headers, body)
+        except TtsBusy as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(status_code=502, detail=f"Phần đọc giọng dừng đột ngột: {exc}") from exc
+        return Response(content=data, status_code=status, media_type=kind)
 
     return app
 

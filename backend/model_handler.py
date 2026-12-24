@@ -179,7 +179,23 @@ def normalize_remote_gpu_url(url: str | None) -> str:
     return cleaned.rstrip("/")
 
 
-def get_remote_gpu_url() -> str:
+def is_shared_gpu() -> bool:
+    """Đọc giọng bằng chính máy GPU của Nhạc AI (Cài đặt → Dùng chung với Nhạc AI)."""
+    _safe_reload_dotenv()
+    return os.getenv("REMOTE_GPU_SHARED", "").lower() in ("true", "1", "yes")
+
+
+def _shared_on_demand() -> bool:
+    """Máy chung trên Modal chỉ bật (và tính tiền) khi có yêu cầu: không được gọi thử lúc mở app."""
+    return is_shared_gpu() and _is_modal(get_remote_gpu_url())
+
+
+def _is_modal(url: str) -> bool:
+    return ".modal.run" in url.lower()
+
+
+def get_own_gpu_url() -> str:
+    """Địa chỉ máy GPU riêng đã lưu, kể cả khi đang dùng chung máy của Nhạc AI."""
     _safe_reload_dotenv()
     raw = (
         os.getenv("REMOTE_GPU_URL")
@@ -188,6 +204,13 @@ def get_remote_gpu_url() -> str:
         or ""
     )
     return normalize_remote_gpu_url(raw)
+
+
+def get_remote_gpu_url() -> str:
+    if is_shared_gpu():
+        from app.services.music.worker_client import get_worker_url
+        return get_worker_url()
+    return get_own_gpu_url()
 
 # Tương thích ngược
 USE_REMOTE_GPU = is_remote_gpu_enabled()
@@ -200,6 +223,8 @@ def _remote_url(endpoint: str) -> str:
     """Tạo URL chính xác cho Remote Worker (Hugging Face Spaces dùng prefix /gradio_api/remote/, Colab dùng /api/remote/)."""
     base = get_remote_gpu_url()
     endpoint = endpoint.strip("/")
+    if is_shared_gpu():
+        return f"{base}/api/remote/{endpoint}"
     if "/remote/" in base:
         return f"{base}/{endpoint}"
     if "hf.space" in base.lower():
@@ -213,15 +238,85 @@ def _remote_headers() -> dict[str, str]:
         "ngrok-skip-browser-warning": "1",
         "User-Agent": "OmniVoice/1.0",
     }
+    if is_shared_gpu():
+        return _shared_headers()
     hf_token = os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN")
     if hf_token and hf_token.strip():
         headers["Authorization"] = f"Bearer {hf_token.strip()}"
     return headers
 
 
+def _shared_headers() -> dict[str, str]:
+    """Cùng cách đăng nhập với phần tạo nhạc: mật khẩu worker, thêm token nếu là Space riêng tư."""
+    from app.services.music.worker_client import MusicWorkerClient
+    return MusicWorkerClient()._headers()
+
+
+SHARED_OLD_WORKER = ("Máy Nhạc AI đang chạy bản cũ, chưa biết đọc giọng. Hãy tạo lại máy: Modal thì vào Tạo nhạc → Máy chủ → Tạo GPU, "
+                     "Kaggle hoặc Colab thì mở notebook bản mới rồi chạy lại.")
+SHARED_OFF = "Máy Nhạc AI đang tắt hoặc mất kết nối. Hãy bật lại máy rồi thử lại."
+SHARED_STARTING = "đang khởi động"  # có trong câu trả lời của worker khi phần đọc giọng chưa nạp xong
+SHARED_START_SECONDS = 240
+
+
+def ping_shared_gpu() -> tuple[bool, str, dict]:
+    """Đánh thức máy Nhạc AI và chờ phần đọc giọng nạp xong. Trả về (được không, lý do, thông tin máy).
+    Gọi được cả khi người dùng chưa lưu lựa chọn "dùng chung" (nút Kiểm tra trong Cài đặt)."""
+    import httpx
+    from app.services.music.worker_client import get_worker_url
+    base = get_worker_url()
+    if not base:
+        return False, "Chưa có máy Nhạc AI. Vào Tạo nhạc → Máy chủ để thêm máy trước.", {}
+    deadline, error = time.time() + SHARED_START_SECONDS, ""
+    while time.time() < deadline:
+        try:
+            resp = httpx.get(f"{base}/api/remote/health", headers=_shared_headers(), follow_redirects=True,
+                             timeout=SHARED_START_SECONDS if _is_modal(base) else 100.0)
+        except Exception as exc:
+            return False, f"Không kết nối được máy Nhạc AI. Hãy kiểm tra máy đã bật chưa. ({type(exc).__name__})", {}
+        if resp.status_code == 200:
+            try:
+                return True, "", resp.json()
+            except ValueError:
+                return False, "Địa chỉ này không phải máy Nhạc AI.", {}
+        error = _shared_error(resp) or _remote_error(resp)
+        if resp.status_code != 503 or SHARED_STARTING not in error:
+            break
+        time.sleep(3)
+    return False, error, {}
+
+
+def _post_remote(endpoint: str, **kwargs):
+    """Gửi việc sang máy GPU. Máy dùng chung vừa nhường card cho bài hát thì phải nạp lại phần đọc giọng: chờ rồi gửi lại."""
+    import httpx
+    deadline = time.time() + SHARED_START_SECONDS
+    while True:
+        resp = httpx.post(_remote_url(endpoint), headers=_remote_headers(), timeout=300.0, follow_redirects=True, **kwargs)
+        if not (resp.status_code == 503 and is_shared_gpu() and SHARED_STARTING in _remote_error(resp) and time.time() < deadline):
+            return resp
+        time.sleep(3)
+
+
+def _shared_error(resp) -> str:
+    try:
+        detail = str(resp.json().get("detail") or "")
+    except Exception:
+        detail = ""
+    if resp.status_code == 401:
+        return "Sai mật khẩu máy Nhạc AI. Vào Tạo nhạc → Máy chủ để nhập lại."
+    if resp.status_code == 404:
+        # ngrok/cloudflared cũng trả 404 khi máy đã tắt; máy còn sống thì trả JSON có "detail"
+        return SHARED_OLD_WORKER if detail else SHARED_OFF
+    if resp.status_code == 503 and detail:
+        return detail
+    return SHARED_OFF if resp.status_code in (502, 503, 504, 530) else ""
+
+
 def _remote_error(resp) -> str:
     """Câu báo lỗi dễ hiểu từ phản hồi của máy GPU online."""
     body = (resp.text or "").strip()
+    if is_shared_gpu() and (known := _shared_error(resp)):
+        return known
     # Space ZeroGPU hết lượt chỉ trả về đúng dòng "Internal Server Error", không kèm lý do
     if "quota" in body.lower() or (resp.status_code == 500 and body == "Internal Server Error" and ".hf.space" in str(resp.request.url)):
         return ("Máy GPU miễn phí trên Hugging Face không nhận việc, thường là do đã dùng hết lượt trong ngày. "
@@ -238,6 +333,19 @@ REMOTE_STARTUP_ATTEMPTS = 6
 _remote_recheck_lock = threading.Lock()
 
 
+def _mark_remote_online() -> None:
+    global _is_remote_gpu_online
+    _is_remote_gpu_online = True
+    with _status_lock:
+        _model_status.update(state="ready", is_loaded=True, is_cached=True, percent=100.0, current_file="Cloud GPU Online", error_message=None)
+
+
+def forget_remote_gpu() -> None:
+    """Vừa đổi máy GPU trong Cài đặt: quên trạng thái của máy cũ, lần dùng tới sẽ kiểm tra máy mới."""
+    global _is_remote_gpu_online
+    _is_remote_gpu_online = False
+
+
 def _recheck_remote_gpu(timeout: float = REMOTE_HEALTH_TIMEOUT) -> bool:
     """Kiểm tra lại Cloud GPU khi đang bị đánh dấu mất kết nối (vd: Space ngủ lúc mở app, sau đó đã thức).
     Trả về True nếu Worker đang hoạt động."""
@@ -246,6 +354,12 @@ def _recheck_remote_gpu(timeout: float = REMOTE_HEALTH_TIMEOUT) -> bool:
         return True
     with _remote_recheck_lock:
         if _is_remote_gpu_online:
+            return True
+        if is_shared_gpu():
+            ok, error, _ = (True, "", {}) if _shared_on_demand() and get_remote_gpu_url() else ping_shared_gpu()
+            if not ok:
+                raise RuntimeError(error)
+            _mark_remote_online()
             return True
         try:
             # pyrefly: ignore [missing-import]
@@ -292,6 +406,8 @@ def load_model(force_local: bool = False) -> None:
 
     # ─── Chế độ Cloud GPU Worker (Hugging Face / Colab) ───────────────────────────
     if not force_local and is_remote_gpu_enabled() and get_remote_gpu_url():
+        if is_shared_gpu():
+            return  # _recheck_remote_gpu lo việc đánh thức máy chung
         target_health = _remote_url("health")
         logger.info(f"🌐 Đang kiểm tra kết nối Cloud GPU tại: {target_health} …")
         try:
@@ -424,6 +540,12 @@ def _background_model_loader() -> None:
 
     # 1. Kiểm tra Remote GPU nếu được bật
     if is_remote_gpu_enabled() and get_remote_gpu_url():
+        if is_shared_gpu():
+            # Máy chung có thể đang tắt vì chưa cần: không coi là lỗi, tới lúc đọc giọng mới gọi
+            with _status_lock:
+                _model_status.update(state="ready", is_loaded=True, percent=100.0, current_file="Máy Nhạc AI (dùng chung)", error_message=None)
+            logger.info("🌐 Đọc giọng dùng chung máy GPU của Nhạc AI, sẽ kết nối khi cần.")
+            return
         target_health = _remote_url("health")
         import httpx
         attempt = 0
@@ -604,20 +726,18 @@ def unload_model() -> None:
 
 def _create_voice_prompt_remote(ref_audio: str, ref_text: str | None = None) -> VoiceClonePrompt:
     """Gửi file audio tham chiếu sang Remote GPU (Hugging Face Spaces / Colab) để trích xuất VoiceClonePrompt."""
-    # pyrefly: ignore [missing-import]
-    import httpx
     import tempfile
 
     url = _remote_url("prompt")
     logger.info(f"⚡ [Remote GPU] Đang trích xuất VoiceClonePrompt từ {Path(ref_audio).name} qua {url}...")
 
     with open(ref_audio, "rb") as f:
-        files = {"audio_file": (Path(ref_audio).name, f, "audio/wav")}
+        files = {"audio_file": (Path(ref_audio).name, f.read(), "audio/wav")}
         data = {}
         if ref_text and ref_text.strip():
             data["ref_text"] = ref_text.strip()
 
-        resp = httpx.post(url, files=files, data=data, headers=_remote_headers(), timeout=180.0)
+        resp = _post_remote("prompt", files=files, data=data)
         if resp.status_code != 200:
             raise RuntimeError(_remote_error(resp))
 
@@ -906,12 +1026,9 @@ def _generate_audio_remote(
     enhance_audio: bool = True,
 ) -> None:
     """Gửi yêu cầu sinh âm thanh sang Remote GPU (Hugging Face Spaces A100 / Colab T4)."""
-    # pyrefly: ignore [missing-import]
-    import httpx
     import tempfile
     import io
 
-    url = _remote_url("generate")
     cleaned_full_text = clean_vietnamese_text(text)
     logger.info(
         f"⚡ [Remote GPU] Gửi yêu cầu sinh audio: Mode={mode} | num_step={num_step} | speed={speed} | Text: '{cleaned_full_text[:50]}…'"
@@ -948,7 +1065,7 @@ def _generate_audio_remote(
                     ref_audio_bytes = rf.read()
                 files["ref_audio_file"] = (Path(ref_audio).name, ref_audio_bytes, "audio/wav")
 
-        resp = httpx.post(url, data=data, files=files if files else None, headers=_remote_headers(), timeout=300.0)
+        resp = _post_remote("generate", data=data, files=files if files else None)
 
         if resp.status_code != 200:
             raise RuntimeError(_remote_error(resp))
@@ -1263,6 +1380,8 @@ def generate_audio(
             return
         except Exception as remote_err:
             logger.error(f"❌ [Cloud GPU] Gọi GPU Online thất bại: {remote_err}")
+            if is_shared_gpu():
+                raise RuntimeError(str(remote_err)) from remote_err  # câu báo của máy Nhạc AI đã đủ rõ
             raise RuntimeError(
                 f"Lỗi khi xử lý TTS trên Cloud GPU ({get_remote_gpu_url()}): {remote_err}"
             )

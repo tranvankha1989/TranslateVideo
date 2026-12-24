@@ -5,8 +5,9 @@ from typing import Optional
 
 from pydantic import ValidationError
 
-from app.schemas.film import MAX_FORMS, CharacterDraft, FilmCharacter, FilmForm, FilmLook, FilmProject, FilmVoice
+from app.schemas.film import MAX_FORMS, CharacterDraft, FilmCharacter, FilmForm, FilmLook, FilmProject
 
+from .casting import catalog, fill_missing
 from .engine.elements import COLORS as ELEMENT_COLORS
 from .store import FilmError, change
 
@@ -14,7 +15,6 @@ MAX_TEXT = 60_000
 MAX_CHARACTERS = 20
 LONG = {"role": 60, "personality": 600, "appearance": 600, "address": 600, "status": 600}
 COLORS = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"]
-PITCHES = [0, -2, 1.5, -3.5, 2.5, -1]
 LABELS = {
     "name": ("ten", "ten nhan vat", "ho ten", "ho va ten", "nhan vat"),
     "role": ("vai tro", "vai", "vai dien"),
@@ -239,13 +239,19 @@ def merge(old: FilmCharacter, new: CharacterDraft) -> None:
     for k in ("role", "personality", "appearance", "address", "status", "weapon"):
         if getattr(new, k):
             setattr(old, k, getattr(new, k))
+    if new.status:
+        old.condition = ""  # tình trạng vừa ghi lại, nhãn cũ không còn đúng
+    if new.gender:
+        old.gender = new.gender
     if new.size:
         old.look.size = new.size
     have = {(f.element, f.name.casefold()) for f in old.look.forms}
     old.look.forms += [f for f in new.forms if (f.element, f.name.casefold()) not in have][:MAX_FORMS - len(old.look.forms)]
 
 
-def apply(project_id: str, drafts: list[CharacterDraft], voices: tuple[str, str]) -> FilmProject:
+def apply(project_id: str, drafts: list[CharacterDraft]) -> FilmProject:
+    voices = catalog()
+
     def put(p: FilmProject):
         for d in drafts:
             old = next((c for c in p.characters if c.name.casefold() == d.name.casefold()), None)
@@ -255,9 +261,9 @@ def apply(project_id: str, drafts: list[CharacterDraft], voices: tuple[str, str]
             n = len(p.characters)
             if n >= MAX_CHARACTERS:
                 raise FilmError(f"Mỗi phim tối đa {MAX_CHARACTERS} nhân vật. Hãy bỏ chọn bớt.")
-            c = FilmCharacter(name=d.name, look=FilmLook(color=COLORS[n % len(COLORS)]),
-                              voice=FilmVoice(voice_id=voices[d.gender == "female"], pitch=3 if d.size == "child" else PITCHES[n % len(PITCHES)]))
+            c = FilmCharacter(name=d.name, look=FilmLook(color=COLORS[n % len(COLORS)]))
             merge(c, d)
             p.characters.append(c)
+        fill_missing(p, voices)
 
     return change(project_id, put)

@@ -27,6 +27,7 @@ import modal
 
 HERE = Path(__file__).resolve().parent
 WORKER_SRC = HERE.parent / "kaggle_music_worker" / "music_worker.py"
+TTS_SRC = HERE.parent / "backend" / "colab_worker.py"  # phần đọc giọng, dùng chung máy này
 
 # Tên app và tên Secret chứa mật khẩu trên Modal (hai tên giống nhau)
 APP_NAME = os.getenv("MUSIC_MODAL_APP", "yue2-music-worker")
@@ -49,9 +50,20 @@ image = (
     .pip_install("torch==2.10.0", "torchvision==0.25.0", "torchaudio==2.10.0",
                  index_url="https://download.pytorch.org/whl/cu128")
     .pip_install(YUE2_WHEEL, "fastapi", "uvicorn[standard]", "soundfile", "huggingface_hub")
-    .env({"PYTHONUNBUFFERED": "1", "MODELS_DIR": MODELS_DIR, "MUSIC_MODAL_APP": APP_NAME})
+    # Đọc giọng OmniVoice: môi trường riêng, cài sẵn trong image. Phiên bản phải khớp TTS_TORCH, TTS_PKGS trong music_worker.py
+    .pip_install("uv")
+    .run_commands(
+        "uv venv /opt/tts/venv --python 3.12 --seed",
+        "uv pip install --python /opt/tts/venv/bin/python torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128",
+        "uv pip install --python /opt/tts/venv/bin/python omnivoice==0.2.1 demucs 'faster-whisper>=1.0.0' fastapi 'uvicorn[standard]' "
+        "python-multipart soundfile scipy",
+        "touch /opt/tts/ready",
+    )
+    .env({"PYTHONUNBUFFERED": "1", "MODELS_DIR": MODELS_DIR, "MUSIC_MODAL_APP": APP_NAME,
+          "TTS_DIR": "/opt/tts", "HF_HOME": f"{MODELS_DIR}/hf"})
     .add_local_file(WORKER_SRC, "/root/music_worker.py")
     .add_local_file(HERE / "serve.py", "/root/serve.py")
+    .add_local_file(TTS_SRC, "/root/colab_worker.py")
 )
 
 app = modal.App(APP_NAME, image=image)
@@ -60,13 +72,15 @@ models = modal.Volume.from_name("yue2-models", create_if_missing=True)
 
 @app.function(volumes={MODELS_DIR: models}, timeout=3600)
 def download_models() -> None:
-    """Tải YuE2-3B + YuE2-Vae vào Volume "yue2-models" (chạy 1 lần; máy CPU nên gần như không tốn tiền)."""
+    """Tải YuE2-3B + YuE2-Vae + OmniVoice vào Volume "yue2-models" (chạy 1 lần; máy CPU nên gần như không tốn tiền)."""
     from huggingface_hub import snapshot_download
 
     for repo, folder in (("m-a-p/YuE2-3B", "YuE2-3B"), ("m-a-p/YuE2-Vae", "YuE2-Vae")):
         path = snapshot_download(repo, local_dir=f"{MODELS_DIR}/{folder}", allow_patterns=MODEL_FILES)
         size = sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file()) / 1e9
         print(f"✓ {repo} -> {path} ({size:.1f} GB)")
+    snapshot_download("k2-fsa/OmniVoice")  # vào HF_HOME, cũng nằm trong Volume
+    print("✓ k2-fsa/OmniVoice (đọc giọng)")
     models.commit()
 
 

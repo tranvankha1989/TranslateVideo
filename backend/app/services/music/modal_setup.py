@@ -84,7 +84,7 @@ class ModalSetup:
 
     def start(self, name: str, password: str, gpu: str, save: Callable[[dict[str, str]], None]) -> ModalSetupStatus:
         missing = [p.name for p in (WORKER_DIR / "app.py", WORKER_DIR / "serve.py", WORKER_DIR / "modal_cli.py",
-                                    MUSIC_WORKER) if not p.is_file()]
+                                    MUSIC_WORKER, BASE_DIR / "colab_worker.py") if not p.is_file()]
         if missing:
             raise ModalSetupError(f"Bản cài này thiếu file máy chủ nhạc ({', '.join(missing)}). Hãy cập nhật app.")
         with self._lock:

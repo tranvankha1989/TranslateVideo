@@ -55,6 +55,7 @@ QUY TẮC VIẾT:
 - Đánh nhau phải có lý do và làm thay đổi tình thế. Xen lời thoại giữa các hiệp đánh; không quá 2 bước đánh liền nhau.
 - Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối có móc nối sang tập sau.
 - Tiếp nối đúng tóm tắt các tập trước và tình trạng nhân vật. Không để chuyện dang dở biến mất vô cớ.
+- Người đã chết chỉ được có mặt trong hồi ức hoặc lời kể, không sống lại vô cớ. Người mất tích chỉ xuất hiện khi truyện cho tìm thấy họ hoặc cho họ trở về.
 - Chỉ tả những gì các bước ở trên làm được. Không viết hành động mà máy không dựng được vào text.
 - Không dùng nhân vật, chiêu thức, tên riêng của truyện hay phim đã có.
 """
@@ -64,6 +65,7 @@ ROLES = {"main": "nhân vật chính", "ally": "đồng đội của nhân vật
 ELEMENTS = {"lightning": "lôi", "fire": "hoả", "wind": "phong", "water": "thuỷ", "earth": "thổ",
             "ice": "băng", "poison": "độc", "light": "quang (ánh sáng)", "dark": "ám (bóng tối)", "custom": "riêng"}
 
+CONDITIONS = {"alive": "còn sống", "hurt": "đang bị thương", "dead": "ĐÃ CHẾT", "missing": "đang mất tích"}
 MOVES = {"beam": "phóng luồng chưởng thẳng", "bolt": "phóng tia giật liên hồi", "ball": "ném quả cầu lớn rồi nổ", "bind": "trồi lên từ đất trói chân đối thủ",
          "sky": "giáng đòn từ trên trời", "rain": "mưa mảnh nhọn rơi xuống", "spikes": "gai đâm lên từ đất chạy tới đối thủ", "tornado": "lốc xoáy cuốn đối thủ lên",
          "wave": "sóng lớn tràn tới", "slash": "các nhát chém bay liên tiếp"}
@@ -75,6 +77,7 @@ def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
         w = (weapons or {}).get(c.id, c.weapon)
         rows.append({"id": c.id, "tên": c.name, "tính cách": c.personality, "xưng hô": c.address, "tình trạng": c.status,
                      "vóc dáng": "trẻ em" if c.look.size == "child" else "người lớn", "đang cầm": w,
+                     **({"hiện trạng": CONDITIONS[c.condition]} if c.condition else {}),
                      **({"vai trò": ROLES.get(c.role, c.role)} if c.role else {}),
                      **({"các hình thái": [{"id": m.id, "tên": m.name or ELEMENTS[m.element], "hệ": ELEMENTS[m.element], "cách ra chiêu": MOVES[move_of(m.element, m.style, m.move)],
                                                **({"diễn giải": m.describe} if m.describe else {})} for m in c.look.forms]} if c.look.forms else {}),
@@ -320,10 +323,11 @@ class Writer:
         data = await self._ask(
             "Bạn là thư ký trường quay. Đọc tập phim và ghi lại để tập sau không bị sai.\n"
             f"{_story(project, episode)}\nTẬP NÀY:\n{_script(episode.scenes)}\n"
-            'Trả về JSON: {"summary": "tóm tắt 3–5 câu", "characters": [{"id", "status": "tình trạng hiện tại: sống hay chết, bị thương, '
+            'Trả về JSON: {"summary": "tóm tắt 3–5 câu", "characters": [{"id", "condition": "alive|hurt|dead|missing (còn sống|bị thương|đã chết|mất tích) sau tập này", "status": "tình trạng hiện tại: sống hay chết, bị thương, '
             'cầm gì, biết điều gì"}], "threads": ["những chuyện còn dang dở sau tập này, bỏ chuyện đã giải quyết"]}',
             .2, lambda d: (str(d["summary"]), list(d["characters"]), list(d["threads"])))
         return {"summary": str(data["summary"])[:1500],
-                "characters": [{"id": c["id"], "status": str(c.get("status") or "")[:400]} for c in data["characters"]
+                "characters": [{"id": c["id"], "status": str(c.get("status") or "")[:400],
+                                "condition": c.get("condition") if c.get("condition") in CONDITIONS else ""} for c in data["characters"]
                                if isinstance(c, dict) and c.get("id") in ids],
                 "threads": [str(t)[:300] for t in data["threads"] if str(t).strip()][:12]}

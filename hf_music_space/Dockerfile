@@ -21,7 +21,7 @@ ENV HOME=/home/user \
     PORT=7860
 WORKDIR /home/user/app
 
-COPY --chown=user music_worker.py app.py ./
+COPY --chown=user music_worker.py colab_worker.py app.py ./
 
 EXPOSE 7860
 CMD ["python", "-u", "app.py"]

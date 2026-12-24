@@ -1,4 +1,4 @@
-import type { Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Move, MusicCue, Weapon } from "./types";
+import type { Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Known, Move, MusicCue, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -35,6 +35,20 @@ export const WEAPONS: Record<Weapon, string> = {
   staff: "Gậy",
   guns: "Hai súng",
 };
+
+export const CONDITIONS: Record<Known, string> = { alive: "Còn sống", hurt: "Bị thương", dead: "Đã chết", missing: "Mất tích" };
+const SAID: [Known, RegExp][] = [
+  ["dead", /^(chết|qua đời|hy sinh|hi sinh|tử trận|bỏ mạng|bị giết|không còn sống|mất$|mất (rồi|từ|trong|ở|vì))/],
+  ["missing", /^(mất tích|thất lạc|không rõ tung tích|biệt tích|không ai biết ở đâu)/],
+  ["hurt", /^(trọng thương|bị (trọng )?thương|thương nặng)/],
+];
+/** Hiện trạng của nhân vật: theo mục người dùng chọn, chưa chọn thì nhận theo lời ghi ở ô Tình trạng. */
+export function conditionOf(c: Pick<FilmCharacter, "condition" | "status">): Known {
+  if (c.condition) return c.condition;
+  // Chỉ xét chữ mở đầu mỗi vế, để "biết sư phụ đã chết" không bị hiểu là chính người này chết
+  const parts = c.status.normalize("NFC").toLowerCase().split(/[,.;:\n]/).map((p) => p.trim().replace(/^((đã|đang|hiện|vừa|và)\s+)+/, ""));
+  return SAID.find(([, words]) => parts.some((p) => words.test(p)))?.[0] ?? "alive";
+}
 
 /** Gợi ý vai trò; người dùng gõ vai khác cũng được. */
 export const ROLE_IDEAS = [
@@ -110,6 +124,8 @@ export function fillCharacter(c: FilmCharacter, d: CharacterDraft): FilmCharacte
     appearance: d.appearance || c.appearance,
     address: d.address || c.address,
     status: d.status || c.status,
+    condition: d.status ? "" : c.condition,
+    gender: d.gender || c.gender,
     weapon: d.weapon ?? c.weapon,
     look: {
       ...c.look,
@@ -271,16 +287,18 @@ export function newScene(after?: FilmScene): FilmScene {
   };
 }
 
-export function newCharacter(voiceId: string, index: number): FilmCharacter {
+/** Để trống giọng: app tự chọn giọng hợp với nhân vật lúc lưu. */
+export function newCharacter(index: number): FilmCharacter {
   const colors = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"];
   return {
-    id: newId("nv"), name: "", personality: "", appearance: "", address: "", status: "", role: "", weapon: "none",
+    id: newId("nv"), name: "", personality: "", appearance: "", address: "", status: "", role: "", gender: "", condition: "", weapon: "none",
     look: {
       mode: "design", size: "adult", color: colors[index % colors.length], hat: false, hair: "none", hair_color: "#dedee6",
       beard: false, scarf: null, head_image: null, body_image: null,
       cape: null, awake_image: null, forms: [], joints: {}, faces: {},
     },
-    voice: { voice_id: voiceId, pitch: 0, speed: 1 },
+    voice: { voice_id: "", pitch: 0, speed: 1 },
+    own_voice: false,
   };
 }
 

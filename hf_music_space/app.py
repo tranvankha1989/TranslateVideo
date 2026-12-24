@@ -43,6 +43,7 @@ os.environ.setdefault("WORKER_PORT", os.getenv("PORT", "7860"))
 os.environ.setdefault("MUSIC_JOBS_DIR", "/tmp/music_jobs")
 os.environ.setdefault("IDLE_MINUTES", "30")
 os.environ.setdefault("SVC_DIR", str(STORE / "svc"))
+os.environ.setdefault("TTS_DIR", str(STORE / "tts"))
 # uv tải Python 3.10 cho Seed-VC: để cạnh venv, nếu không venv trên /data sẽ hỏng sau khi khởi động lại
 os.environ.setdefault("UV_PYTHON_INSTALL_DIR", str(STORE / "uv-python"))
 os.environ.setdefault("HF_HOME", str(STORE / "hf"))

@@ -32,11 +32,12 @@ export interface SystemSlice {
   updateHardwareSettings: (data: {
     use_remote_gpu: boolean;
     remote_gpu_url: string;
+    remote_gpu_shared?: boolean;
     remote_concurrency?: number;
     /** undefined = giữ token cũ; "" = xóa; chuỗi = token mới */
     hf_token?: string;
   }) => Promise<boolean>;
-  testRemoteGpuConnection: (url: string) => Promise<TestGpuResult>;
+  testRemoteGpuConnection: (url: string | null) => Promise<TestGpuResult>;
   openEnvFile: () => Promise<{ ok: boolean; message?: string }>;
   reloadBackend: () => Promise<{ ok: boolean; message?: string }>;
   appVersionInfo: AppVersionInfo | null;
@@ -239,12 +240,12 @@ export const createSystemSlice: StateCreator<TTSState, [], [], SystemSlice> = (
     }
   },
 
-  testRemoteGpuConnection: async (url: string) => {
+  testRemoteGpuConnection: async (url) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/settings/hardware/test`, {
+      const res = await fetch(`${API_BASE_URL}/api/settings/hardware/${url === null ? "test-shared" : "test"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ remote_gpu_url: url }),
+        body: JSON.stringify({ remote_gpu_url: url ?? "" }),
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => null);

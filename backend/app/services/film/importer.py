@@ -12,8 +12,9 @@ from typing import Optional
 from pydantic import ValidationError
 
 from app.core.config import logger
-from app.schemas.film import MAX_SOURCE, FilmCharacter, FilmEpisode, FilmLook, FilmProject, FilmVoice, ImportApplyRequest, ImportPlan
+from app.schemas.film import MAX_SOURCE, FilmCharacter, FilmEpisode, FilmLook, FilmProject, ImportApplyRequest, ImportPlan
 
+from .casting import catalog, fill_missing
 from .store import FilmError, change, load, project_dir
 
 MAX_TEXT = 600_000        # chừng 120.000 từ
@@ -24,7 +25,6 @@ CHARS_PER_MINUTE = {"full": 1000, "short": 4000}  # giữ sát kịch bản / r�
 HEADINGS = ("tập", "chương", "hồi", "phần", "episode", "chapter")
 NUMBER = r"(?:\d+|[ivxlc]+|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười|nhất|nhị|tam|cuối)"
 COLORS = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"]
-PITCHES = [0, -2, 1.5, -3.5, 2.5, -1]
 
 
 # ── Đọc và cắt chữ (không cần AI) ───────────────────────────────────────────
@@ -238,8 +238,10 @@ def drop_plan(project_id: str) -> None:
     _path(project_id).unlink(missing_ok=True)
 
 
-def apply_plan(project_id: str, req: ImportApplyRequest, voices: tuple[str, str]) -> FilmProject:
+def apply_plan(project_id: str, req: ImportApplyRequest) -> FilmProject:
     """Tạo nhân vật và các tập theo bản chia người dùng đã xem, đã sửa."""
+    voices = catalog()
+
     def put(p: FilmProject):
         plan = load_plan(project_id)
         if not plan:
@@ -256,11 +258,10 @@ def apply_plan(project_id: str, req: ImportApplyRequest, voices: tuple[str, str]
             c, n = plan.characters[k], len(p.characters)
             if n >= MAX_CHARACTERS:
                 raise FilmError(f"Mỗi phim tối đa {MAX_CHARACTERS} nhân vật. Hãy bỏ chọn bớt.")
-            pitch = 3 if c.size == "child" else PITCHES[n % len(PITCHES)]
             p.characters.append(FilmCharacter(
-                name=c.name, personality=c.personality, address=c.address, weapon=c.weapon,
-                look=FilmLook(size=c.size, color=COLORS[n % len(COLORS)], hair=c.hair, hat=c.hat, beard=c.beard),
-                voice=FilmVoice(voice_id=voices[c.gender == "female"], pitch=pitch)))
+                name=c.name, gender=c.gender, personality=c.personality, address=c.address, weapon=c.weapon,
+                look=FilmLook(size=c.size, color=COLORS[n % len(COLORS)], hair=c.hair, hat=c.hat, beard=c.beard)))
+        fill_missing(p, voices)
         for e in req.episodes:
             rows = [plan.episodes[k] for k in e.parts]
             source = "\n".join(r.source for r in rows)

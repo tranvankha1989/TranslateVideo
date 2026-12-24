@@ -31,12 +31,16 @@ function announce(job: FilmJob) {
   }
 }
 
+let asking = false; // máy chủ trả lời chậm thì đợi, hỏi chồng lên nhau sẽ báo "xong" nhiều lần
+
 export const useFilmStore = create<FilmStore>()((set, get) => ({
   jobs: [],
   track: (job) => set((s) => ({ jobs: [...s.jobs.filter((j) => j.id !== job.id), job] })),
   refresh: async () => {
+    if (asking) return;
+    asking = true;
     const before = new Set(get().jobs.filter(isJobActive).map((j) => j.id));
-    const jobs = await filmApi.jobs();
+    const jobs = await filmApi.jobs().finally(() => { asking = false; });
     set({ jobs });
     for (const j of jobs) if (before.has(j.id) && !isJobActive(j)) announce(j);
   },

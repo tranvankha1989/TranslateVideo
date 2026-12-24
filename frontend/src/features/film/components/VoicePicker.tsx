@@ -35,7 +35,7 @@ export function VoicePicker({ projectId, value, onChange, sample = "Ta đã tìm
 
   const options = voices.map((v) => ({ value: v.id, label: `${v.name}${v.type === "custom" ? " (giọng của bạn)" : ""}` }));
   if (!voices.some((v) => v.id === value.voice_id)) {
-    options.unshift({ value: value.voice_id, label: value.voice_id ? "Giọng cũ không còn trong máy" : "Chọn giọng" });
+    options.unshift({ value: value.voice_id, label: value.voice_id ? "Giọng cũ không còn trong máy" : "Để app tự chọn khi lưu" });
   }
 
   return (

@@ -1,4 +1,4 @@
-import { BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, WEAPONS } from "../options";
+import { CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, WEAPONS } from "../options";
 import type { BeatType, FilmBeat, FilmCharacter } from "../types";
 import { Check, Field, Select } from "./ui";
 
@@ -11,7 +11,7 @@ interface BeatFormProps {
 const TYPES = Object.fromEntries(Object.entries(BEATS).map(([k, v]) => [k, v.label])) as Record<BeatType, string>;
 
 export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
-  const people = characters.map((c) => ({ value: c.id, label: c.name }));
+  const people = characters.map((c) => ({ value: c.id, label: conditionOf(c) === "dead" || conditionOf(c) === "missing" ? `${c.name} (${CONDITIONS[conditionOf(c)].toLowerCase()})` : c.name }));
   const pick = (v: string | null) => (v ? people : [{ value: "", label: "Chọn…" }, ...people]);
   const t = beat.type;
 

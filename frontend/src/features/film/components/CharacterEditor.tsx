@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { EFFECT_STYLES, ELEMENTS, fillCharacter, formName, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName, WEAPONS } from "../options";
+import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName, WEAPONS } from "../options";
 import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview, Move } from "../types";
 import { CharacterSheet } from "./CharacterSheet";
 import { CharacterReader } from "./ImportCharacters";
@@ -116,6 +116,19 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
     }
   };
 
+  const autoVoice = async () => {
+    setBusy("voice");
+    try {
+      const { voices } = await filmApi.suggestVoices(projectId, { ...c, name: c.name.trim() || "Nhân vật mới" });
+      set({ voice: voices[0].voice, own_voice: false });
+      toast.success(voices[0].why ? `Đã chọn giọng (${voices[0].why}). Bấm Nghe thử nhé.` : "Đã chọn giọng. Bấm Nghe thử nhé.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+
   const pickAwake = (id: string) => {
     awakeFor.current = id;
     awakeFile.current?.click();
@@ -210,6 +223,13 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
               <input className={inputClass} list="vai-tro" value={roleName(c.role)} maxLength={60} placeholder="Ví dụ: Nhân vật chính" onChange={(e) => set({ role: e.target.value })} />
               <datalist id="vai-tro">{ROLE_IDEAS.map((r) => <option key={r} value={r} />)}</datalist>
             </Field>
+            <Field label="Giới tính" hint="Dùng để chọn giọng đọc.">
+              <Select
+                value={c.gender}
+                options={[{ value: "", label: "Để app tự đoán" }, { value: "male", label: "Nam" }, { value: "female", label: "Nữ" }]}
+                onChange={(v) => set({ gender: v as FilmCharacter["gender"] })}
+              />
+            </Field>
             <Field label="Tính cách">
               <textarea rows={3} className={inputClass} value={c.personality} maxLength={600} placeholder="Ví dụ: nóng nảy, giữ lời" onChange={(e) => set({ personality: e.target.value })} />
             </Field>
@@ -219,8 +239,15 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
             <Field label="Cách xưng hô" hint="Biên kịch AI dựa vào đây để không gọi lẫn lộn giữa các tập.">
               <textarea rows={3} className={inputClass} value={c.address} maxLength={600} placeholder="Ví dụ: xưng ta, gọi sư phụ xưng con" onChange={(e) => set({ address: e.target.value })} />
             </Field>
+            <Field label="Trạng thái" hint="Hiện thành nhãn trên thẻ nhân vật. Biên kịch AI không cho người đã chết sống lại vô cớ.">
+              <Select
+                value={c.condition}
+                options={[{ value: "", label: `Tự nhận theo lời ghi bên dưới (${CONDITIONS[conditionOf({ ...c, condition: "" })].toLowerCase()})` }, ...Object.entries(CONDITIONS).map(([value, label]) => ({ value, label }))]}
+                onChange={(v) => set({ condition: v as FilmCharacter["condition"] })}
+              />
+            </Field>
             <Field label="Tình trạng hiện tại">
-              <textarea rows={3} className={inputClass} value={c.status} maxLength={600} placeholder="Ví dụ: còn sống, bị thương ở tay" onChange={(e) => set({ status: e.target.value })} />
+              <textarea rows={3} className={inputClass} value={c.status} maxLength={600} placeholder="Ví dụ: còn sống, bị thương ở tay" onChange={(e) => set({ status: e.target.value, ...(conditionOf({ condition: "", status: e.target.value }) !== "alive" && { condition: "" }) })} />
             </Field>
           </section>
 
@@ -376,8 +403,11 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
           </section>
 
           <section className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-on-surface">Lồng tiếng</h3>
-            <VoicePicker projectId={projectId} value={c.voice} onChange={(voice) => set({ voice })} />
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-on-surface mr-auto">Lồng tiếng</h3>
+              <Btn icon="auto_awesome" busy={busy === "voice"} onClick={autoVoice}>Tự chọn giọng</Btn>
+            </div>
+            <VoicePicker projectId={projectId} value={c.voice} onChange={(voice) => set({ voice, own_voice: true })} />
             <p className="text-xs text-on-surface-variant leading-relaxed">
               Mỗi nhân vật một giọng riêng nghe thật hơn hẳn. Bạn có thể thêm giọng ở trang Tạo giọng mới.
             </p>

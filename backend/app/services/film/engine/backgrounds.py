@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+from uuid import uuid4
 
 import cv2
 import numpy as np
@@ -380,7 +381,9 @@ def _paint(key):
 
 
 def _write(path: Path, layers: dict) -> None:
-    tmp = path.with_suffix(".tmp.npz")
+    """Cất vào đĩa cho lần sau. Hai cảnh vẽ cùng lúc có thể cùng cất một nền, nên mỗi tiến trình một file tạm;
+    người kia cất trước rồi (hoặc đang đọc) thì thôi, vì nội dung như nhau."""
+    tmp = path.with_suffix(f".{os.getpid()}_{uuid4().hex[:6]}.tmp.npz")
     arrays, meta = {}, {}
     for k, v in layers.items():
         if v is None:
@@ -391,8 +394,16 @@ def _write(path: Path, layers: dict) -> None:
         if a is not None:
             arrays[k + "_a"] = a
         meta[k] = [list(o), p]
-    np.savez(tmp, meta=np.array(json.dumps(meta)), **arrays)
-    os.replace(tmp, path)
+    try:
+        np.savez(tmp, meta=np.array(json.dumps(meta)), **arrays)
+        os.replace(tmp, path)
+    except OSError:
+        pass  # cảnh khác vừa cất xong nền này: vẫn dùng bản trong bộ nhớ, không cần báo
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _read(path: Path) -> dict:
@@ -425,8 +436,8 @@ def load_background(key: str, cache_dir: Path, image: Path | None = None) -> dic
     if path.exists():
         try:
             return _read(path)
-        except Exception:
-            path.unlink(missing_ok=True)
+        except Exception:  # file hỏng: vẽ lại rồi cất đè lên
+            pass
     cache_dir.mkdir(parents=True, exist_ok=True)
     layers = _paint(key)
     _write(path, layers)

@@ -220,7 +220,12 @@ export interface PerformUpdateResult {
 
 export interface HardwareConfig {
   use_remote_gpu: boolean;
+  /** Địa chỉ máy GPU riêng đã lưu (kể cả khi đang dùng chung) */
   remote_gpu_url: string;
+  /** Đọc giọng bằng máy GPU của Nhạc AI thay vì máy riêng */
+  remote_gpu_shared?: boolean;
+  /** Địa chỉ máy Nhạc AI đã lưu ở Tạo nhạc → Máy chủ */
+  music_worker_url?: string;
   remote_concurrency: number;
   local_device: string;
   cuda_available: boolean;
@@ -337,11 +342,13 @@ export interface TTSState {
   updateHardwareSettings: (data: {
     use_remote_gpu: boolean;
     remote_gpu_url: string;
+    remote_gpu_shared?: boolean;
     remote_concurrency?: number;
     /** undefined = giữ token cũ; "" = xóa; chuỗi = token mới */
     hf_token?: string;
   }) => Promise<boolean>;
-  testRemoteGpuConnection: (url: string) => Promise<TestGpuResult>;
+  /** null = thử máy của Nhạc AI */
+  testRemoteGpuConnection: (url: string | null) => Promise<TestGpuResult>;
   openEnvFile: () => Promise<{ ok: boolean; message?: string }>;
   reloadBackend: () => Promise<{ ok: boolean; message?: string }>;
   appVersionInfo: AppVersionInfo | null;

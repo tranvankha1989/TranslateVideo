@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 
 import model_handler
 from app.core.config import logger
+from app.services.music.worker_client import get_worker_url
 from app.routers.settings.env_helper import ENV_FILE, update_env_file
 
 router = APIRouter()
@@ -23,6 +24,9 @@ router = APIRouter()
 class HardwareSettingsResponse(BaseModel):
     use_remote_gpu: bool
     remote_gpu_url: str
+    # Đọc giọng dùng chung máy GPU của Nhạc AI; remote_gpu_url vẫn là địa chỉ máy riêng đã lưu
+    remote_gpu_shared: bool = False
+    music_worker_url: str = ""
     remote_concurrency: int = 2
     local_device: str
     cuda_available: bool
@@ -36,6 +40,7 @@ class HardwareSettingsResponse(BaseModel):
 class UpdateHardwareSettingsRequest(BaseModel):
     use_remote_gpu: bool
     remote_gpu_url: str
+    remote_gpu_shared: Optional[bool] = None  # None = giữ nguyên
     remote_concurrency: Optional[int] = 2
     # None = giữ token cũ; "" = xóa token; chuỗi khác = đặt token mới
     hf_token: Optional[str] = None
@@ -62,7 +67,7 @@ class CheckHfTokenResponse(BaseModel):
 
 
 class TestRemoteGpuRequest(BaseModel):
-    remote_gpu_url: str
+    remote_gpu_url: str = ""
 
 
 class TestRemoteGpuResponse(BaseModel):
@@ -109,7 +114,7 @@ def clean_gpu_url(url: str | None) -> str:
 async def get_hardware_settings():
     load_dotenv(ENV_FILE, override=True)
     use_remote = model_handler.is_remote_gpu_enabled()
-    remote_url = model_handler.get_remote_gpu_url()
+    remote_url = model_handler.get_own_gpu_url()
     remote_concurrency = int(os.getenv("REMOTE_CONCURRENCY", "2"))
 
     import torch
@@ -122,6 +127,8 @@ async def get_hardware_settings():
     return HardwareSettingsResponse(
         use_remote_gpu=use_remote,
         remote_gpu_url=remote_url,
+        remote_gpu_shared=model_handler.is_shared_gpu(),
+        music_worker_url=get_worker_url(),
         remote_concurrency=remote_concurrency,
         local_device=local_dev,
         cuda_available=cuda_ok,
@@ -140,14 +147,17 @@ async def update_hardware_settings(req: UpdateHardwareSettingsRequest):
         "REMOTE_GPU_URL": url_cleaned,
         "REMOTE_CONCURRENCY": str(req.remote_concurrency or 2),
     }
+    if req.remote_gpu_shared is not None:
+        updates["REMOTE_GPU_SHARED"] = "true" if req.remote_gpu_shared else "false"
+    before = (model_handler.is_shared_gpu(), model_handler.get_remote_gpu_url())
     # Token Hugging Face của người dùng: GPU Online (ZeroGPU) tính theo hạn mức tài khoản này thay vì khách ẩn danh
     if req.hf_token is not None:
         updates["HF_TOKEN"] = req.hf_token.strip()
 
     try:
         update_env_file(updates)
-        model_handler.is_remote_gpu_enabled()
-        model_handler.get_remote_gpu_url()
+        if (model_handler.is_shared_gpu(), model_handler.get_remote_gpu_url()) != before:
+            model_handler.forget_remote_gpu()
         logger.info(f"⚙️ Đã cập nhật cấu hình GPU: USE_REMOTE_GPU={req.use_remote_gpu}, URL='{url_cleaned}'")
         if req.hf_token is not None:
             logger.info("⚙️ Đã " + ("lưu" if req.hf_token.strip() else "xóa") + " Hugging Face Token (không ghi token vào log).")
@@ -174,6 +184,15 @@ async def check_hf_token(req: CheckHfTokenRequest):
         return CheckHfTokenResponse(ok=False, error=f"Hugging Face trả lỗi HTTP {resp.status_code}.")
     except Exception as e:
         return CheckHfTokenResponse(ok=False, error=f"Không kết nối được Hugging Face: {e}")
+
+
+@router.post("/hardware/test-shared", response_model=TestRemoteGpuResponse, summary="Thử đọc giọng trên máy GPU của Nhạc AI")
+def test_shared_gpu():
+    """Đánh thức máy Nhạc AI (có thể mất vài phút) và xem phần đọc giọng dùng được chưa. Dùng cấu hình đã lưu."""
+    started = time.time()
+    ok, error, info = model_handler.ping_shared_gpu()
+    return TestRemoteGpuResponse(ok=ok, error=error or None, gpu_name=info.get("gpu_name"), vram_total_gb=info.get("vram_total_gb"),
+                                 provider=info.get("provider"), ping_ms=int((time.time() - started) * 1000))
 
 
 @router.post("/hardware/test", response_model=TestRemoteGpuResponse, summary="Kiểm tra kết nối tới Cloud GPU Worker")

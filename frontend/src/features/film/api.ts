@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point,
+  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point, VoiceSuggestion,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -39,6 +39,9 @@ export const filmApi = {
   remove: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, "DELETE"),
 
   saveCharacter: (pid: string, c: FilmCharacter) => request<FilmOverview>(`/projects/${pid}/characters`, "PUT", c),
+  suggestVoices: (pid: string, character?: FilmCharacter) =>
+    request<{ voices: VoiceSuggestion[] }>(`/projects/${pid}/voices/suggest`, "POST", { character: character ?? null }),
+  saveVoices: (pid: string, voices: { id: string; voice: FilmVoice }[]) => request<FilmOverview>(`/projects/${pid}/voices`, "PUT", { voices }),
   removeCharacter: (pid: string, cid: string) => request<FilmOverview>(`/projects/${pid}/characters/${cid}`, "DELETE"),
   readCharacters: (pid: string, from: File | string) => {
     const form = new FormData();

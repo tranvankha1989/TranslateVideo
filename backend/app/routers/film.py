@@ -22,12 +22,14 @@ from app.schemas.film import (
     FilmVoice,
     ImportApplyRequest,
     ReadLineRequest,
+    SaveVoicesRequest,
     SceneIdsRequest,
     UpdateEpisodeRequest,
     UpdateFilmRequest,
+    VoiceSuggestRequest,
     new_id,
 )
-from app.services.film import importer, profiles, store
+from app.services.film import casting, importer, profiles, store
 from app.services.film.engine import sheet
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
@@ -70,7 +72,8 @@ def _overview(p: FilmProject) -> dict:
                          "approved": sum(s["approved"] for s in states), "rendered": sum(bool(s["video_url"]) for s in states),
                          "has_source": bool(e.source.strip()),
                          "output_url": store.url(out) if out and out.is_file() else None})
-    return {**p.model_dump(exclude={"episodes"}), "episodes": episodes}
+    seen = {c.id: [k + 1 for k, e in enumerate(p.episodes) if any(c.id in store.cast_ids(s) for s in e.scenes)] for c in p.characters}
+    return {**p.model_dump(exclude={"episodes"}), "episodes": episodes, "seen": seen}
 
 
 # ── Dự án ───────────────────────────────────────────────────────────────────
@@ -120,15 +123,19 @@ def delete_film(pid: str):
 # ── Nhân vật ────────────────────────────────────────────────────────────────
 @router.put("/projects/{pid}/characters")
 def save_character(pid: str, character: FilmCharacter):
-    """Thêm mới hoặc cập nhật (theo id)."""
+    """Thêm mới hoặc cập nhật (theo id). Chưa có giọng thì chọn giúp."""
+    voices = [] if character.voice.voice_id else casting.catalog()
+
     def put(p: FilmProject):
-        for k, c in enumerate(p.characters):
-            if c.id == character.id:
-                p.characters[k] = character
-                return
-        if len(p.characters) >= 20:
+        k = next((k for k, c in enumerate(p.characters) if c.id == character.id), None)
+        if k is not None:
+            p.characters[k] = character
+        elif len(p.characters) >= 20:
             raise FilmError("Mỗi phim tối đa 20 nhân vật.")
-        p.characters.append(character)
+        else:
+            p.characters.append(character)
+        if voices:
+            casting.fill_missing(p, voices)
 
     with friendly():
         return _overview(store.change(pid, put))
@@ -152,7 +159,42 @@ async def read_characters(pid: str, file: Optional[UploadFile] = File(None), tex
 def import_characters(pid: str, req: CharacterDraftsRequest):
     """Thêm nhân vật mới và điền vào nhân vật trùng tên."""
     with friendly():
-        return _overview(profiles.apply(pid, req.characters, default_voices()))
+        return _overview(profiles.apply(pid, req.characters))
+
+
+@router.post("/projects/{pid}/voices/suggest")
+def suggest_voices(pid: str, req: VoiceSuggestRequest):
+    """Đề xuất giọng, chưa lưu gì. Người đã tự chọn giọng thì giữ, trừ khi người dùng bảo đổi."""
+    with friendly():
+        p = store.load(pid)
+    voices = casting.catalog()
+    if req.character:
+        p.characters = [c for c in p.characters if c.id != req.character.id] + [req.character]
+        rows = casting.suggest(p, {req.character.id}, voices)
+        own: set[str] = set()
+    else:
+        defaults = default_voices()
+        own = {c.id for c in p.characters if casting.is_own(c, p, defaults)}
+        rows = casting.suggest(p, {c.id for c in p.characters} - own, voices)
+        for c in p.characters:  # vẫn đưa sẵn đề xuất cho người đã tự chọn, phòng khi muốn đổi
+            if c.id in own:
+                others = [v for k, (v, _) in rows.items() if k != c.id] + [o.voice for o in p.characters if o.id in own and o.id not in rows and o.id != c.id]
+                rows[c.id] = casting.choose(c, others, p.narrator.voice_id, voices)
+    return {"voices": [{"id": c.id, "voice": rows[c.id][0].model_dump(), "why": rows[c.id][1], "own": c.id in own} for c in p.characters if c.id in rows]}
+
+
+@router.put("/projects/{pid}/voices")
+def save_voices(pid: str, req: SaveVoicesRequest):
+    """Lưu các giọng app đề xuất mà người dùng đã đồng ý."""
+    new = {v.id: v.voice for v in req.voices}
+
+    def put(p: FilmProject):
+        for c in p.characters:
+            if c.id in new:
+                c.voice, c.own_voice = new[c.id], False
+
+    with friendly():
+        return _overview(store.change(pid, put))
 
 
 @router.delete("/projects/{pid}/characters/{cid}")
@@ -282,7 +324,7 @@ def get_import(pid: str):
 @router.post("/projects/{pid}/import/apply")
 def apply_import(pid: str, req: ImportApplyRequest):
     with friendly():
-        return _overview(importer.apply_plan(pid, req, default_voices()))
+        return _overview(importer.apply_plan(pid, req))
 
 
 @router.delete("/projects/{pid}/import")

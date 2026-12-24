@@ -113,6 +113,7 @@ def main() -> None:
     print("⬆️  Đẩy code lên Space...")
     operations = [CommitOperationAdd(path_in_repo=name, path_or_fileobj=str(HERE / name)) for name in SPACE_FILES]
     operations.append(CommitOperationAdd(path_in_repo="music_worker.py", path_or_fileobj=str(WORKER)))
+    operations.append(CommitOperationAdd(path_in_repo="colab_worker.py", path_or_fileobj=str(ROOT / "backend" / "colab_worker.py")))
     api.create_commit(space, repo_type="space", operations=operations,
                       commit_message="Cập nhật YuE2 Music Worker")
     print("   ✓ Xong. HF đang build image (~5–10 phút), sau đó tải model (~10 GB) và nạp lên GPU.")

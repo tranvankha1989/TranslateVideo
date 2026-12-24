@@ -159,6 +159,25 @@ Muốn quay lại Kaggle thì dán lại địa chỉ ngrok và mật khẩu c�
 
 ---
 
+## 2e. Dùng chung máy Nhạc AI để đọc giọng
+
+Máy tạo nhạc (Modal, Kaggle, Colab hoặc Space Hugging Face trả phí) có thể kiêm luôn việc đọc giọng, bóc phụ đề và tách nhạc nền. Khi đó bạn không cần bật thêm máy OmniVoice riêng.
+
+**Bật:** vào **Cài đặt → Cloud GPU Từ Xa → Dùng chung với Nhạc AI**, bấm **Kiểm tra kết nối**, rồi bấm **Lưu**. Địa chỉ và mật khẩu lấy từ **Tạo nhạc → Máy chủ**.
+
+**Máy Nhạc AI tạo từ bản app cũ phải cập nhật một lần:**
+- **Modal:** vào **Máy chủ → Modal → Tạo GPU**, dùng đúng tên GPU cũ.
+- **Kaggle hoặc Colab:** dùng notebook Worker bản mới trong thư mục `notebooks`.
+- **Hugging Face:** chạy lại lệnh `deploy.py` ở mục 2b kèm `--no-hardware`.
+
+**Cần biết:**
+- Bài hát được ưu tiên. Máy một GPU thì phải đợi bài hát xong mới đọc giọng được. Máy Kaggle hai GPU chỉ phải đợi khi cả hai cùng tạo nhạc.
+- Lần đọc đầu tiên phải chờ máy khởi động, có thể mất vài phút. Kaggle và Colab còn phải cài thêm phần đọc giọng mỗi lần bật máy.
+- Modal tính tiền cả lúc đọc giọng, vì máy chạy theo thời gian.
+- Muốn vừa tạo nhạc vừa đọc giọng cùng lúc thì chọn **GPU riêng**.
+
+---
+
 ## 3. Cách dùng trang Tạo nhạc
 
 Trang có hai tab, dùng theo trường hợp:

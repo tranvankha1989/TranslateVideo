@@ -68,7 +68,7 @@ def read_line(project_id: str, text: str, voice: FilmVoice, emotion: str = "norm
     if not voice.voice_id:
         raise FilmError("Nhân vật chưa được chọn giọng đọc.")
     from app.services.license_service import assert_tts_character_limit
-    from model_handler import generate_audio
+    from model_handler import generate_audio, is_shared_gpu
 
     assert_tts_character_limit(text)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -85,7 +85,11 @@ def read_line(project_id: str, text: str, voice: FilmVoice, emotion: str = "norm
                                    seed=42 + take * 17, audio_format="wav", enhance_audio=False, **reference)
                     break
                 except Exception as exc:
+                    if "đang tạo bài hát" in str(exc):  # máy dùng chung đang bận: đợi vài giây không ích gì
+                        raise FilmError(str(exc)) from exc
                     if wait is None:
+                        if is_shared_gpu():
+                            raise FilmError(str(exc)) from exc
                         raise FilmError("Máy đọc giọng đang lỗi hoặc đã hết lượt GPU miễn phí hôm nay. Đợi một lát rồi thử lại, hoặc đổi máy GPU trong Cài đặt.") from exc
                     logger.warning(f"🎬 [Phim] Đọc giọng lỗi, thử lại sau {wait} giây: {exc}")
                     time.sleep(wait)

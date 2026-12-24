@@ -2,14 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { filmApi } from "@/features/film/api";
+import { AutoVoices } from "@/features/film/components/AutoVoices";
 import { CharacterEditor } from "@/features/film/components/CharacterEditor";
+import { ConditionBadges } from "@/features/film/components/ConditionBadge";
 import { FilmFrame } from "@/features/film/components/FilmFrame";
 import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
 import { VoicePicker } from "@/features/film/components/VoicePicker";
-import { newCharacter, roleName, WEAPONS } from "@/features/film/options";
-import type { EpisodeCard, FilmBase, FilmCharacter, FilmOverview } from "@/features/film/types";
+import { conditionOf, CONDITIONS, newCharacter, roleName, WEAPONS } from "@/features/film/options";
+import { cn } from "@/lib/utils";
+import type { EpisodeCard, FilmBase, FilmCharacter, FilmOverview, Known } from "@/features/film/types";
 
 export default function FilmProject() {
   const { projectId = "" } = useParams();
@@ -127,20 +130,24 @@ export default function FilmProject() {
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold text-on-surface mr-auto">Nhân vật</h2>
+          <AutoVoices film={film} onDone={setFilm} />
           <ImportCharacters film={film} onDone={setFilm} />
-          <Btn icon="person_add" onClick={() => setEditing({ character: newCharacter(film.narrator.voice_id, film.characters.length), isNew: true })}>Thêm nhân vật</Btn>
+          <Btn icon="person_add" onClick={() => setEditing({ character: newCharacter(film.characters.length), isNew: true })}>Thêm nhân vật</Btn>
         </div>
+        {!!film.characters.length && <p className="text-sm text-on-surface-variant">{tally(film)}</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {film.characters.map((c) => (
             <article key={c.id} className="glass-card rounded-2xl border border-white/5 overflow-hidden flex flex-col">
               <button type="button" onClick={() => setEditing({ character: c, isNew: false })} className="text-left cursor-pointer flex-1 flex flex-col justify-start focus-visible:outline-2 focus-visible:outline-primary">
-                <div className="w-full aspect-[1280/600] bg-surface-dim">
-                  {faces[c.id] && <img src={faces[c.id]} alt={`Hình ${c.name}`} className="size-full object-cover" />}
+                <div className="relative w-full aspect-[1280/600] bg-surface-dim">
+                  {faces[c.id] && <img src={faces[c.id]} alt={`Hình ${c.name}`} className={cn("size-full object-cover", conditionOf(c) === "dead" && "grayscale opacity-60")} />}
+                  <ConditionBadges character={c} unseen={!film.seen[c.id]?.length} className="absolute left-2 top-2 right-2" />
                 </div>
                 <div className="p-4 flex flex-col gap-1">
                   <h3 className="font-semibold text-on-surface">{c.name}</h3>
                   <p className="text-xs text-on-surface-variant line-clamp-2">{c.personality || "Chưa ghi tính cách"}</p>
                   <p className="text-xs text-on-surface-variant line-clamp-2">{c.role && `${roleName(c.role)} · `}{WEAPONS[c.weapon]}{c.status && ` · ${c.status}`}</p>
+                  {!!film.seen[c.id]?.length && <p className="text-xs text-on-surface-variant">Có mặt trong tập {film.seen[c.id].join(", ")}</p>}
                 </div>
               </button>
               <div className="flex justify-between px-2 pb-2">
@@ -199,6 +206,18 @@ export default function FilmProject() {
       )}
     </div>
   );
+}
+
+/** Đếm nhanh: còn sống mấy người, ai đã chết, mất tích, chưa xuất hiện. */
+function tally(film: FilmOverview): string {
+  const names = (list: FilmCharacter[]) => list.map((c) => c.name).join(", ");
+  const of = (k: Known) => film.characters.filter((c) => conditionOf(c) === k);
+  const unseen = film.characters.filter((c) => !film.seen[c.id]?.length);
+  return [
+    `${CONDITIONS.alive}: ${of("alive").length} người`,
+    ...(["hurt", "dead", "missing"] as const).filter((k) => of(k).length).map((k) => `${CONDITIONS[k]}: ${names(of(k))}`),
+    ...(unseen.length ? [`Chưa xuất hiện: ${unseen.length === film.characters.length ? "tất cả" : names(unseen)}`] : []),
+  ].join(" · ");
 }
 
 function Narrator({ film, onSave }: { film: FilmOverview; onSave: (v: FilmBase["narrator"]) => Promise<void> }) {

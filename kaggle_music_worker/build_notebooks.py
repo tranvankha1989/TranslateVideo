@@ -169,6 +169,7 @@ MUSIC_WORKER_KEY = ""  # Secret: MUSIC_WORKER_KEY (để trống = tự sinh m�
 IDLE_MINUTES = 30      # Tự tắt sau N phút không có việc để tiết kiệm quota (0 = không tự tắt)
 MAX_GPUS = 2           # Số card dùng song song (T4 x2 -> 2 bài cùng lúc)
 VOICE_CLONE = True     # Giọng hát clone: cài bộ đổi giọng (Seed-VC + BS-RoFormer) ở nền, mất thêm ~10 phút lần đầu
+VOICE_READER = True    # Đọc giọng: app dùng chung máy này để đọc lời thoại, lồng tiếng (cài ở nền, thêm vài phút)
 """
 
 WORKER_MAIN = r"""
@@ -264,11 +265,13 @@ print("\n🚀 [4/5] Bật máy chủ tạo nhạc và nạp YuE2 lên GPU...")
 subprocess.run("pkill -f music_worker.py", shell=True)
 worker_file = Path("/kaggle/working/music_worker.py")
 worker_file.write_bytes(base64.b64decode("__WORKER_B64__"))
+worker_file.with_name("colab_worker.py").write_bytes(base64.b64decode("__TTS_B64__"))
 env = dict(os.environ,
            MUSIC_WORKER_KEY=MUSIC_WORKER_KEY,
            IDLE_MINUTES=str(IDLE_MINUTES),
            MAX_GPUS=str(MAX_GPUS),
            ENABLE_VOICE_CLONE="1" if VOICE_CLONE else "0",
+           ENABLE_TTS="1" if VOICE_READER else "0",
            WORKER_PORT=str(PORT),
            PYTHONUNBUFFERED="1")
 if KIT:
@@ -431,12 +434,14 @@ print("🛑 Worker đã tắt.\n" + log_tail(8))
 
 def build_worker_main() -> str:
     worker_b64 = base64.b64encode((HERE / "music_worker.py").read_bytes()).decode()
+    tts_b64 = base64.b64encode((ROOT / "backend" / "colab_worker.py").read_bytes()).decode()
     return (WORKER_MAIN
             .replace("__TORCH_PINS__", TORCH_PINS)
             .replace("__YUE2_WHEEL__", YUE2_WHEEL)
             .replace("__SERVER_PKGS__", SERVER_PKGS)
             .replace("__TORCH_INDEX__", TORCH_INDEX)
-            .replace("__WORKER_B64__", worker_b64))
+            .replace("__WORKER_B64__", worker_b64)
+            .replace("__TTS_B64__", tts_b64))
 
 
 # ─────────────────────────────── Notebook Colab (dự phòng khi Kaggle kẹt hàng đợi) ───────────────────────────────
@@ -473,6 +478,7 @@ MUSIC_WORKER_KEY = ""  # Secret: MUSIC_WORKER_KEY (để trống = tự sinh m�
 IDLE_MINUTES = 30      # Tự tắt (và ngắt runtime) sau N phút không có việc (0 = không tự tắt)
 MAX_GPUS = 1           # Colab miễn phí chỉ có 1 card T4
 VOICE_CLONE = True     # Giọng hát clone: cài bộ đổi giọng ở nền, mất thêm ~10 phút
+VOICE_READER = True    # Đọc giọng: app dùng chung máy này để đọc lời thoại, lồng tiếng (cài ở nền, thêm vài phút)
 """
 
 COLAB_HEAD = r"""

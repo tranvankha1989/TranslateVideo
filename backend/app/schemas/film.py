@@ -17,6 +17,8 @@ Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
 Face = Literal["normal", "talk", "closed", "angry", "angry_talk", "sad", "sad_talk", "scared", "surprised"]
 Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash"]
+Gender = Literal["", "male", "female"]
+Condition = Literal["", "alive", "hurt", "dead", "missing"]
 HEX = r"^#[0-9a-fA-F]{6}$"
 MAX_FORMS = 20
 MAX_SOURCE = 60_000  # ký tự nguyên văn tối đa của một tập
@@ -76,9 +78,12 @@ class FilmCharacter(_Model):
     address: str = Field(default="", max_length=600)  # cách xưng hô
     status: str = Field(default="", max_length=600)   # tình trạng tới tập gần nhất
     role: str = Field(default="", max_length=60)  # viết tự do; bản cũ lưu main, ally, villain, side
+    gender: Gender = ""                                # để chọn giọng; trống thì đoán theo tên, vai trò
+    condition: Condition = ""                          # trống thì giao diện tự nhận theo lời ghi ở status
     weapon: Weapon = "none"                            # vũ khí lúc bắt đầu phim
     look: FilmLook = Field(default_factory=FilmLook)
     voice: FilmVoice = Field(default_factory=FilmVoice)
+    own_voice: Optional[bool] = None  # người dùng tự chọn giọng; None là phim làm từ bản cũ, chưa ghi lại
 
 
 class FilmBeat(_Model):
@@ -227,7 +232,7 @@ class CharacterDraft(_Model):
     """Hồ sơ đọc từ file, chờ người dùng xem; mục để trống là file không nhắc tới."""
     name: str = Field(min_length=1, max_length=60)
     role: str = Field(default="", max_length=60)  # viết tự do; bản cũ lưu main, ally, villain, side
-    gender: Literal["", "male", "female"] = ""
+    gender: Gender = ""
     size: Literal["", "adult", "child"] = ""
     personality: str = Field(default="", max_length=600)
     appearance: str = Field(default="", max_length=600)
@@ -239,6 +244,19 @@ class CharacterDraft(_Model):
 
 class CharacterDraftsRequest(_Model):
     characters: list[CharacterDraft] = Field(min_length=1, max_length=20)
+
+
+class VoiceSuggestRequest(_Model):
+    character: Optional[FilmCharacter] = None  # nhân vật đang sửa, chưa lưu; trống là cả phim
+
+
+class VoiceChoice(_Model):
+    id: str = Field(max_length=40)
+    voice: FilmVoice
+
+
+class SaveVoicesRequest(_Model):
+    voices: list[VoiceChoice] = Field(min_length=1, max_length=20)
 
 
 class ImportPlan(_Model):

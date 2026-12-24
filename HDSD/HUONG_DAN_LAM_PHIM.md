@@ -54,7 +54,15 @@ Trong khung **Tung chưởng**, chọn **Chiêu** để ra đúng kỹ năng mì
 
 Sau đó vũ khí và khung **Tung chưởng** tự mang hiệu ứng của hệ đang dùng. Nhân vật giữ hình thái qua các cảnh và tập sau, tới khi có khung **Hết thức tỉnh**.
 
-Phần **Lồng tiếng**: khung **Lời thoại** do chính nhân vật nói bằng giọng này, khung **Người kể chuyện** dùng giọng người kể. Nên chọn cho mỗi người một giọng khác nhau, rồi chỉnh trầm bổng và tốc độ. Bấm **Nghe thử** trước khi lưu. Muốn thêm giọng thì vào trang Tạo giọng mới.
+Phần **Lồng tiếng**: khung **Lời thoại** do chính nhân vật nói bằng giọng này, khung **Người kể chuyện** dùng giọng người kể. App tự chọn giọng cho nhân vật mới theo giới tính, tuổi, vai trò và tính cách: sư phụ trầm và chậm, trùm cuối trầm lạnh, trẻ em cao và nhanh, người nóng nảy nói nhanh. Mỗi người một giọng, hết giọng mới dùng lại và đổi độ trầm bổng.
+
+- Phim đã có nhân vật: bấm **Tự chọn giọng cho cả phim**, nghe từng giọng đề xuất, bỏ dấu người nào không muốn đổi rồi lưu. Người bạn đã tự chọn giọng thì app không đánh dấu sẵn. Đổi giọng xong, cảnh đã dựng có người đó phải dựng lại.
+- Một người: mở nhân vật, bấm **Tự chọn giọng**, hoặc chọn tay rồi chỉnh trầm bổng và tốc độ. Bấm **Nghe thử** trước khi lưu.
+- Càng nhiều giọng thì các nhân vật càng khác nhau. Muốn thêm giọng thì vào trang Tạo giọng mới.
+
+### Trạng thái nhân vật
+
+Trên thẻ mỗi nhân vật có nhãn: **Còn sống**, **Bị thương**, **Đã chết**, **Mất tích**, **Chưa xuất hiện**, kèm các tập có mặt. App nhận theo chữ bạn ghi ở ô Tình trạng (ví dụ "Đã chết ở tập 2"); muốn chắc thì chọn ở ô **Trạng thái**. Khi **chốt tập**, AI đề xuất trạng thái mới của từng người để bạn xem lại. Biên kịch AI được dặn người đã chết chỉ có mặt trong hồi ức.
 
 ## 2. Viết và kiểm duyệt kịch bản
 
@@ -89,7 +97,7 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 2. Xem từng cảnh. Cảnh nào sửa thì chỉ cảnh đó phải dựng lại.
 3. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
 
-Dựng video dùng CPU của máy, không tốn tiền GPU. Riêng giọng đọc dùng máy GPU đã cài trong Cài đặt.
+Dựng video dùng CPU của máy, không tốn tiền GPU. Riêng giọng đọc dùng máy GPU đã chọn trong Cài đặt: GPU riêng, hoặc dùng chung với máy Nhạc AI.
 
 ## 5. Để tập sau không quên chuyện cũ
 
@@ -102,5 +110,6 @@ Vũ khí được nhớ tự động: kiếm đã gãy thì các cảnh và tậ
 | Báo lỗi | Cách xử lý |
 | :--- | :--- |
 | Máy đọc giọng đang lỗi hoặc đã hết lượt GPU | Đợi rồi thử lại, hoặc đổi máy GPU trong Cài đặt. Câu đã đọc được giữ lại |
+| Máy Nhạc AI đang tạo bài hát | Bạn đang dùng chung máy với Nhạc AI. Đợi bài hát xong rồi bấm lại, hoặc chọn GPU riêng trong Cài đặt |
 | Chưa có Gemini API Key | Nhập key ở trang Dịch Video, phần dịch bằng Gemini |
 | Hình trống hoặc nền không tách được | Dùng hình PNG nền trong suốt, hoặc nền một màu |

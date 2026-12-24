@@ -49,12 +49,12 @@ def _sync_env_file(env_path: Path, example_path: Path) -> None:
     block_has_missing_key = False
 
     for line in example_lines:
-        current_block.append(line)
         key_match = re.match(r"^([A-Za-z0-9_]+)=", line)
+        if key_match and key_match.group(1) in existing_keys:
+            continue  # chép lại dòng này xuống cuối file sẽ xóa mất giá trị người dùng đã đặt
+        current_block.append(line)
         if key_match:
-            k = key_match.group(1)
-            if k not in existing_keys:
-                block_has_missing_key = True
+            block_has_missing_key = True
 
         if not line.strip():
             if block_has_missing_key:

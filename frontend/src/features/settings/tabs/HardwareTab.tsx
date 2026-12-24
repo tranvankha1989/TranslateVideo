@@ -7,6 +7,7 @@ import {
   Wifi,
   ExternalLink,
   Layers,
+  Music,
   Cloud,
   HardDrive,
   Folder,
@@ -41,6 +42,7 @@ export const HardwareTab: React.FC = () => {
   } = useTTSStore();
 
   const [useRemoteGpu, setUseRemoteGpu] = useState(false);
+  const [isShared, setIsShared] = useState(false); // đọc giọng bằng máy của Nhạc AI
   const [remoteUrl, setRemoteUrl] = useState("");
   const [concurrency, setConcurrency] = useState(2);
   const [hfToken, setHfToken] = useState("");
@@ -92,6 +94,7 @@ export const HardwareTab: React.FC = () => {
   const [savedCloudForm, setSavedCloudForm] = useState<string | null>(null);
   const isDirty =
     useRemoteGpu !== hardwareConfig.use_remote_gpu ||
+    isShared !== !!hardwareConfig.remote_gpu_shared ||
     remoteUrl.trim() !== (hardwareConfig.remote_gpu_url || "") ||
     concurrency !== (hardwareConfig.remote_concurrency || 2) ||
     !!hfToken.trim() ||
@@ -148,14 +151,15 @@ export const HardwareTab: React.FC = () => {
   useEffect(() => {
     if (hardwareConfig) {
       setUseRemoteGpu(hardwareConfig.use_remote_gpu);
+      setIsShared(!!hardwareConfig.remote_gpu_shared);
       setRemoteUrl(hardwareConfig.remote_gpu_url || "");
       setConcurrency(hardwareConfig.remote_concurrency || 2);
     }
   }, [hardwareConfig]);
 
   const handleRunPingTest = async () => {
-    const trimmed = remoteUrl.trim();
-    if (!trimmed) {
+    const trimmed = isShared ? null : remoteUrl.trim();
+    if (trimmed === "") {
       toast.error("Vui lòng nhập đường dẫn Cloud GPU URL trước khi kiểm tra!");
       return;
     }
@@ -349,6 +353,7 @@ export const HardwareTab: React.FC = () => {
     const ok = await updateHardwareSettings({
       use_remote_gpu: useRemoteGpu,
       remote_gpu_url: remoteUrl.trim(),
+      remote_gpu_shared: isShared,
       remote_concurrency: concurrency,
       hf_token: "",
     });
@@ -362,7 +367,11 @@ export const HardwareTab: React.FC = () => {
   };
 
   const handleSaveHardware = async () => {
-    if (useRemoteGpu && !remoteUrl.trim()) {
+    if (useRemoteGpu && isShared && !hardwareConfig.music_worker_url) {
+      toast.error("Chưa có máy Nhạc AI. Vào Tạo nhạc, bấm Máy chủ để thêm máy trước!");
+      return;
+    }
+    if (useRemoteGpu && !isShared && !remoteUrl.trim()) {
       toast.error("Vui lòng nhập đường dẫn URL của Cloud GPU Worker!");
       return;
     }
@@ -378,6 +387,7 @@ export const HardwareTab: React.FC = () => {
       const hwSuccess = await updateHardwareSettings({
         use_remote_gpu: useRemoteGpu,
         remote_gpu_url: remoteUrl.trim(),
+        remote_gpu_shared: isShared,
         remote_concurrency: concurrency,
         hf_token: hfToken.trim() ? hfToken.trim() : undefined,
       });
@@ -563,27 +573,69 @@ export const HardwareTab: React.FC = () => {
           <div>
             <h3 className="text-sm font-bold text-on-surface flex items-center gap-2">
               <Wifi className="w-4 h-4 text-primary" />
-              Cấu Hình Đường Dẫn Cloud GPU Worker (Public URL)
+              Máy GPU Để Đọc Giọng
             </h3>
             <p className="text-xs text-on-surface-variant mt-0.5">
-              Nhập đường link Ngrok Static Domain, Cloudflare Tunnel hoặc
-              Hugging Face Space của bạn.
+              Dùng cho đọc giọng, bóc phụ đề và tách nhạc nền.
             </p>
+          </div>
+
+          <div role="radiogroup" aria-label="Máy GPU để đọc giọng" className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {[
+              { shared: false, icon: Server, title: "GPU riêng", text: "Dùng Hugging Face hoặc Google Colab, tùy bạn chọn. Tạo nhạc và đọc giọng chạy cùng lúc được." },
+              { shared: true, icon: Music, title: "Dùng chung với Nhạc AI", text: "Đọc giọng bằng chính máy GPU đang tạo nhạc, không cần bật thêm máy." },
+            ].map(({ shared, icon: Icon, title, text }) => (
+              <button
+                key={title}
+                type="button"
+                role="radio"
+                aria-checked={isShared === shared}
+                onClick={() => {
+                  setIsShared(shared);
+                  setTestResult(null);
+                }}
+                className={cn(
+                  "p-4 rounded-2xl border text-left flex items-start gap-3 transition-colors cursor-pointer",
+                  isShared === shared
+                    ? "bg-primary/10 border-primary/50 ring-1 ring-primary/25"
+                    : "bg-surface-variant/20 hover:bg-surface-variant/40 border-white/5",
+                )}
+              >
+                <span
+                  className={cn(
+                    "w-8 h-8 rounded-xl flex items-center justify-center shrink-0",
+                    isShared === shared ? "bg-primary text-black" : "bg-white/10 text-on-surface",
+                  )}
+                >
+                  <Icon className="w-4 h-4" />
+                </span>
+                <span className="space-y-1">
+                  <span className="block font-bold text-sm text-on-surface">{title}</span>
+                  <span className="block text-xs text-on-surface-variant leading-relaxed">{text}</span>
+                </span>
+              </button>
+            ))}
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
-              value={remoteUrl}
+              value={isShared ? hardwareConfig.music_worker_url || "" : remoteUrl}
               onChange={(e) => setRemoteUrl(e.target.value)}
-              placeholder="https://tipper-semantic-dropper.ngrok-free.dev"
+              readOnly={isShared}
+              aria-label={isShared ? "Địa chỉ máy Nhạc AI" : "Địa chỉ máy GPU riêng"}
+              placeholder={
+                isShared
+                  ? "Chưa có máy Nhạc AI: vào Tạo nhạc, bấm Máy chủ để thêm"
+                  : "Dán link Hugging Face Space, ngrok hoặc Cloudflare"
+              }
               className="flex-1 bg-surface-container-lowest/80 border border-white/10 rounded-2xl px-4 py-3 text-xs sm:text-sm text-on-surface font-mono placeholder:text-on-surface-variant/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-all"
             />
 
             <button
               type="button"
               onClick={handleRunPingTest}
-              disabled={isTesting || !remoteUrl.trim()}
+              disabled={isTesting || !(isShared ? hardwareConfig.music_worker_url : remoteUrl.trim())}
               className="px-6 py-3 rounded-2xl bg-primary/20 hover:bg-primary/30 border border-primary/40 text-primary font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shrink-0 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-md"
             >
               {isTesting ? (
@@ -600,7 +652,22 @@ export const HardwareTab: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center justify-between text-xs pt-1">
+          {isShared && (
+            <ul className="text-xs text-on-surface-variant leading-relaxed space-y-1 list-disc pl-4">
+              <li>Địa chỉ và mật khẩu lấy từ Tạo nhạc → Máy chủ, muốn đổi thì đổi ở đó.</li>
+              <li>
+                Bài hát được ưu tiên: máy có một GPU thì phải đợi bài hát xong mới đọc giọng được. Máy có hai GPU
+                (Kaggle T4 x2) chỉ phải đợi khi cả hai cùng tạo nhạc.
+              </li>
+              <li>
+                Máy Nhạc AI tạo từ bản app cũ chưa biết đọc giọng. Với Modal, vào Máy chủ bấm Tạo GPU lại một lần; với
+                Kaggle hoặc Colab, chạy notebook bản mới; với Hugging Face, cài lại Space.
+              </li>
+              <li>Lần đọc đầu tiên phải chờ máy khởi động, có thể mất vài phút. Máy Modal tính tiền theo thời gian chạy.</li>
+            </ul>
+          )}
+
+          {!isShared && <div className="flex items-center justify-between text-xs pt-1">
             <a
               href="https://colab.research.google.com/github/tranvankha1989/VoxCPM-TTS/blob/main/notebooks/OmniVoice_Colab_T4.ipynb"
               target="_blank"
@@ -615,10 +682,10 @@ export const HardwareTab: React.FC = () => {
               💡 Nhớ bấm <strong>Play (Run)</strong> trên Google Colab trước khi
               kiểm tra
             </span>
-          </div>
+          </div>}
 
           {/* Hugging Face Token của người dùng: GPU Online (ZeroGPU) tính theo hạn mức tài khoản này thay vì khách ẩn danh */}
-          <div className="space-y-2.5 pt-1">
+          {!isShared && <div className="space-y-2.5 pt-1">
             <div>
               <h4 className="text-xs font-bold text-on-surface flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-primary" />
@@ -683,7 +750,7 @@ export const HardwareTab: React.FC = () => {
                   : hfCheck.error}
               </p>
             )}
-          </div>
+          </div>}
 
           {/* Kết nối thành công chỉ báo bằng thông báo nhỏ ở góc (toast); khung này chỉ hiện khi lỗi */}
           {testResult && !testResult.ok && (

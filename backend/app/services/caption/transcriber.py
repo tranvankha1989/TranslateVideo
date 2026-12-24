@@ -50,6 +50,9 @@ def transcribe_with_remote_or_local(
         get_remote_gpu_url,
         _remote_url,
         _remote_headers,
+        _remote_error,
+        is_shared_gpu,
+        ping_shared_gpu,
     )
 
     target_size = model_size or WHISPER_MODEL_SIZE
@@ -118,6 +121,10 @@ def transcribe_with_remote_or_local(
         remote_error = None
         try:
             import httpx
+            if is_shared_gpu():  # máy Nhạc AI có thể đang ngủ hoặc bận bài hát: đánh thức trước khi gửi file nặng
+                ready, reason, _ = ping_shared_gpu()
+                if not ready:
+                    raise RuntimeError(reason)
             with open(upload_path, "rb") as af:
                 files = {"audio_file": (upload_path.name, af, upload_mime)}
                 data = {
@@ -131,7 +138,7 @@ def transcribe_with_remote_or_local(
                     "speech_pad_ms": str(speech_pad_ms),
                     "beam_size": str(beam_size),
                 }
-                with httpx.Client(timeout=600.0) as client:
+                with httpx.Client(timeout=600.0, follow_redirects=True) as client:
                     resp = client.post(endpoint, files=files, data=data, headers=headers)
                     # Nếu endpoint transcribe_with_demucs trả về 404 (worker cũ chưa cập nhật), fallback về /transcribe
                     if resp.status_code == 404:
@@ -158,7 +165,7 @@ def transcribe_with_remote_or_local(
                     )
                     logger.info(f"📥 [Remote BGM] Đang tải nhạc nền tách bởi Demucs từ worker: {download_endpoint}...")
                     try:
-                        with httpx.Client(timeout=180.0) as dl_client:
+                        with httpx.Client(timeout=180.0, follow_redirects=True) as dl_client:
                             bgm_resp = dl_client.get(download_endpoint, headers=headers)
                             if bgm_resp.status_code == 200 and len(bgm_resp.content) > 1000:
                                 with open(bgm_local_path, "wb") as bf:
@@ -195,7 +202,7 @@ def transcribe_with_remote_or_local(
                 )
                 return segments, detected_lang, bgm_path
             else:
-                remote_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
+                remote_error = _remote_error(resp) if is_shared_gpu() else f"HTTP {resp.status_code}: {resp.text[:200]}"
                 logger.error(f"❌ [Remote STT] Cloud GPU Worker ({endpoint}) trả về lỗi: {remote_error}")
         except Exception as e:
             remote_error = str(e)
