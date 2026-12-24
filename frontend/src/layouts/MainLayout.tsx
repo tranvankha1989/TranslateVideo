@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useTTSStore } from "@/store/useTTSStore";
 import { LicenseBadge } from "@/components/GlobalLicenseGuard";
 import { ModelStatusBanner } from "@/components/ModelStatusBanner";
+import { RestartNotice } from "@/components/RestartNotice";
 import { useTaskWatcher } from "@/hooks/useTaskWatcher";
 
 const NAV_ITEMS = [
@@ -426,6 +427,7 @@ export function MainLayout() {
           </Link>
         </div>
       </nav>
+      <RestartNotice />
     </div>
   );
 }

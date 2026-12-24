@@ -398,7 +398,7 @@ export function AppUpdateModal({ isOpen, onClose }: AppUpdateModalProps) {
                 className="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center gap-2 transition-transform active:scale-95"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Tải lại ứng dụng ngay (F5)</span>
+                <span>Hoàn tất cập nhật</span>
               </button>
             </div>
           )}

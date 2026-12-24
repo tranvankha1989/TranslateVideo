@@ -330,7 +330,7 @@ export function MusicWorkerSettings({ onSaved, className }: MusicWorkerSettingsP
           className="px-5 py-2 rounded-xl bg-primary text-black font-semibold text-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
         >
           <span className="material-symbols-outlined text-[18px]">save</span>
-          Lưu
+          Lưu máy chủ nhạc
         </button>
       </div>
     </div>

@@ -84,6 +84,19 @@ export const HardwareTab: React.FC = () => {
   const [isActionSyncLoading, setIsActionSyncLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Có thay đổi chưa lưu thì hiện thanh nhắc: trang có nhiều nút Lưu, dễ bấm nhầm nút của phần khác
+  const cloudForm = JSON.stringify([
+    isCloudSyncEnabled, mongoUri.trim(), mongoDbName.trim() || "omnivoice", r2AccountId.trim(),
+    r2AccessKeyId.trim(), r2SecretAccessKey.trim(), r2BucketName.trim(), r2PublicUrl.trim(),
+  ]);
+  const [savedCloudForm, setSavedCloudForm] = useState<string | null>(null);
+  const isDirty =
+    useRemoteGpu !== hardwareConfig.use_remote_gpu ||
+    remoteUrl.trim() !== (hardwareConfig.remote_gpu_url || "") ||
+    concurrency !== (hardwareConfig.remote_concurrency || 2) ||
+    !!hfToken.trim() ||
+    (savedCloudForm !== null && cloudForm !== savedCloudForm);
+
   const fetchOutputDirInfo = async () => {
     try {
       const res = await fetch(
@@ -115,6 +128,10 @@ export const HardwareTab: React.FC = () => {
         setR2SecretAccessKey(data.r2_secret_access_key || "");
         setR2BucketName(data.r2_bucket_name || "");
         setR2PublicUrl(data.r2_public_url || "");
+        setSavedCloudForm(JSON.stringify([
+          Boolean(data.enabled), data.mongodb_uri || "", data.mongodb_db_name || "omnivoice", data.r2_account_id || "",
+          data.r2_access_key_id || "", data.r2_secret_access_key || "", data.r2_bucket_name || "", data.r2_public_url || "",
+        ]));
       }
     } catch (e) {
       console.warn("Lỗi khi tải cấu hình cloud sync:", e);
@@ -384,6 +401,7 @@ export const HardwareTab: React.FC = () => {
         },
       );
 
+      if (syncRes.ok) setSavedCloudForm(cloudForm);
       if (hwSuccess && syncRes.ok) {
         const syncData = await syncRes.json().catch(() => ({}));
         await checkStorageStatus();
@@ -1284,6 +1302,20 @@ export const HardwareTab: React.FC = () => {
           </div>
         )}
       </div>
+
+      {isDirty && (
+        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-40 flex items-center gap-4 rounded-2xl border border-primary/40 bg-[#0d1322] shadow-2xl px-4 py-3">
+          <span className="text-sm text-on-surface">Bạn có thay đổi chưa lưu</span>
+          <button
+            type="button"
+            onClick={handleSaveHardware}
+            disabled={isSaving}
+            className="px-4 min-h-10 rounded-lg bg-primary text-black font-semibold text-sm hover:brightness-110 disabled:opacity-50 cursor-pointer"
+          >
+            {isSaving ? "Đang lưu..." : "Lưu ngay"}
+          </button>
+        </div>
+      )}
 
       {/* Nút Lưu & Áp Dụng */}
       <div className="flex items-center justify-between pt-4 border-t border-white/10">

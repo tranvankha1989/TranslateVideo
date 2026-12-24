@@ -219,6 +219,16 @@ def _remote_headers() -> dict[str, str]:
     return headers
 
 
+def _remote_error(resp) -> str:
+    """Câu báo lỗi dễ hiểu từ phản hồi của máy GPU online."""
+    body = (resp.text or "").strip()
+    # Space ZeroGPU hết lượt chỉ trả về đúng dòng "Internal Server Error", không kèm lý do
+    if "quota" in body.lower() or (resp.status_code == 500 and body == "Internal Server Error" and ".hf.space" in str(resp.request.url)):
+        return ("Máy GPU miễn phí trên Hugging Face không nhận việc, thường là do đã dùng hết lượt trong ngày. "
+                "Hãy thử lại sau vài giờ, hoặc đổi sang máy GPU khác (Kaggle, Colab) trong Cài đặt.")
+    return f"Lỗi từ Remote GPU Worker ({resp.status_code}): {body[:500]}"
+
+
 _has_warmed_up = False
 _is_remote_gpu_online = False
 
@@ -609,7 +619,7 @@ def _create_voice_prompt_remote(ref_audio: str, ref_text: str | None = None) -> 
 
         resp = httpx.post(url, files=files, data=data, headers=_remote_headers(), timeout=180.0)
         if resp.status_code != 200:
-            raise RuntimeError(f"Lỗi từ Remote GPU Worker ({resp.status_code}): {resp.text}")
+            raise RuntimeError(_remote_error(resp))
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pt") as tmp_pt:
         tmp_pt.write(resp.content)
@@ -941,7 +951,7 @@ def _generate_audio_remote(
         resp = httpx.post(url, data=data, files=files if files else None, headers=_remote_headers(), timeout=300.0)
 
         if resp.status_code != 200:
-            raise RuntimeError(f"Lỗi từ Remote GPU Worker ({resp.status_code}): {resp.text}")
+            raise RuntimeError(_remote_error(resp))
 
         # Đọc dữ liệu âm thanh 24kHz từ bộ nhớ đệm WAV
         audio_np, sr = sf.read(io.BytesIO(resp.content), dtype="float32")
