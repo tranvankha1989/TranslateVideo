@@ -1,6 +1,6 @@
 {
-  "version": "3.18.0",
+  "version": "3.18.1",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-24",
-  "description": "Lam phim: nhan vat co nhieu hinh thai va nhap kich ban tu file txt"
+  "description": "Lam phim: dien nhanh nhan vat tu cau tra loi cua AI hoac file"
 }
