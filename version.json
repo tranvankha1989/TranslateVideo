@@ -1,6 +1,6 @@
 {
-  "version": "3.17.0",
+  "version": "3.18.0",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-24",
-  "description": "Them tab Lam phim (kich ban, truyen tranh, dung tung canh), tao GPU Modal ngay trong app"
+  "description": "Lam phim: nhan vat co nhieu hinh thai va nhap kich ban tu file txt"
 }
