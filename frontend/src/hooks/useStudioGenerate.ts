@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { notifyTask } from "@/utils/taskNotify";
 
 import { useTTSStore, applyPronunciationDictionary, type ScriptBlock } from "../store/useTTSStore";
 import { API_BASE_URL } from "../constants/api";
@@ -252,6 +253,7 @@ export function useStudioGenerate() {
         // Báo xong để nút Dừng tô kín 100% trước khi trở lại nút Tạo giọng nói
         useTTSStore.getState().setGenerationProgress({ current: 1, total: 1 });
         toast.success("Thành công! Đã tạo âm thanh mới.", { id: toastId });
+        notifyTask("Giọng đọc đã tạo xong", "Âm thanh mới đã sẵn sàng để nghe.");
       } else {
         // ── Batch (multi-sentence) mode ────────────────────────────────────
         toast.loading(`Đang xử lý ${sentences.length} phân đoạn câu...`, { id: toastId });
@@ -423,11 +425,13 @@ export function useStudioGenerate() {
               `Đã tạo xong và ghép nối ${readyBlocks.length} phân đoạn!`,
               { id: toastId },
             );
+            notifyTask("Giọng đọc đã tạo xong", `Đã ghép nối ${readyBlocks.length} phân đoạn.`);
           } else {
             toast.warning(
               "Đã tạo xong các phân đoạn nhưng chưa thể tự ghép file master.",
               { id: toastId },
             );
+            notifyTask("Chưa ghép được giọng đọc", "Các phân đoạn đã tạo xong nhưng chưa ghép thành một file.", "attention");
           }
         } else {
           // Hiện lý do lỗi của đoạn đầu tiên (vd. GPU Online lỗi) thay vì chỉ báo chung chung
@@ -438,6 +442,7 @@ export function useStudioGenerate() {
               : "Không có phân đoạn nào render thành công.",
             { id: toastId },
           );
+          notifyTask("Tạo giọng đọc gặp lỗi", firstError || "Không có phân đoạn nào thành công.", "attention");
         }
       }
     } catch (err: any) {
@@ -445,6 +450,7 @@ export function useStudioGenerate() {
         return;
       }
       toast.error(`Tổng hợp thất bại: ${err.message}`, { id: toastId });
+      notifyTask("Tạo giọng đọc gặp lỗi", err.message, "attention");
     } finally {
       // Lượt đã bị Dừng thì nút Dừng đã dọn xong; không tắt trạng thái đang tạo của lượt mới
       if (abortControllerRef.current === runController) {

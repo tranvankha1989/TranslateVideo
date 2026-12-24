@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { notifyTask } from "@/utils/taskNotify";
 import {
   useTTSStore,
   applyPronunciationDictionary,
@@ -377,6 +378,11 @@ export default function ProjectDetail() {
 
     setIsRenderingAll(false);
     toast.success("Hoàn thành tiến trình render kịch bản!");
+    if (!cancelRenderRef.current) {
+      const failed = currentList.filter((b) => b.status === "error").length;
+      if (failed > 0) notifyTask("Render kịch bản có lỗi", `${failed} phân đoạn chưa tạo được.`, "attention");
+      else notifyTask("Kịch bản đã render xong", "Tất cả phân đoạn đã sẵn sàng.");
+    }
   };
 
   const handleCancelRenderAll = () => {

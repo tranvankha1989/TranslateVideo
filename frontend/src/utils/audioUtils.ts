@@ -102,10 +102,9 @@ export const requestNotificationPermission = async () => {
 
 /**
  * Phát âm thanh chuông thông báo hoàn thành tác vụ (Success Chime) cực rõ,
- * hoạt động đáng tin cậy cả khi trình duyệt bị thu nhỏ hoặc ở tab nền,
- * đồng thời hiển thị thông báo Desktop nếu được cấp quyền.
+ * hoạt động đáng tin cậy cả khi trình duyệt bị thu nhỏ hoặc ở tab nền.
  */
-export const playCompletionSound = (customMessage?: string) => {
+export const playCompletionSound = () => {
   try {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     if (AudioCtx) {
@@ -122,6 +121,7 @@ export const playCompletionSound = (customMessage?: string) => {
         { freq: 1567.98, start: 0.36, dur: 0.85, vol: 0.45 },
       ];
 
+      setTimeout(() => ctx.close().catch(() => {}), 2000);
       notes.forEach(({ freq, start, dur, vol }) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -143,23 +143,6 @@ export const playCompletionSound = (customMessage?: string) => {
   } catch (err) {
     console.debug("Không thể phát âm thanh hoàn tất:", err);
   }
-
-  // Hiển thị thông báo Desktop nếu người dùng ở tab khác hoặc thu nhỏ trình duyệt
-  try {
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      const title = "🎉 VoiceSync AI: Tác vụ đã hoàn tất!";
-      const body = customMessage || "Video của bạn đã được dịch và lồng tiếng hoàn tất. Nhấp để xem ngay!";
-      const notif = new Notification(title, {
-        body,
-        icon: "/favicon.ico",
-        requireInteraction: false,
-      });
-      notif.onclick = () => {
-        window.focus();
-        notif.close();
-      };
-    }
-  } catch {}
 };
 
 /**
@@ -179,6 +162,7 @@ export const playNotificationSound = () => {
       { freq: 1318.51, start: 0.10, dur: 0.45, vol: 0.30 }, // E6
     ];
 
+    setTimeout(() => ctx.close().catch(() => {}), 2000);
     notes.forEach(({ freq, start, dur, vol }) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

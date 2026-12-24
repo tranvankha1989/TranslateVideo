@@ -17,6 +17,7 @@ import { APP_VERSION } from "@/constants/version";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { FeedbackModal } from "@/components/FeedbackModal";
 import { GlassToggle } from "@/components/GlassToggle";
+import { TaskNotifySettings } from "@/components/TaskNotifySettings";
 import { MusicWorkerSettings } from "@/features/music/components/MusicWorkerSettings";
 import {
   HardwareTab,
@@ -227,6 +228,7 @@ export default function Settings() {
         <>
           <HardwareTab />
           <MusicWorkerSettings />
+          <TaskNotifySettings />
         </>
       )}
       {activeTab === "filter" && <AdFilterTab />}

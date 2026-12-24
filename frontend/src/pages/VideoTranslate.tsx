@@ -21,10 +21,9 @@ import {
   VideoPlayerOutput,
 } from "@/features/video-translate";
 import {
-  playCompletionSound,
-  playNotificationSound,
   requestNotificationPermission,
 } from "@/utils/audioUtils";
+import { announceVideoTask } from "@/hooks/useTaskWatcher";
 
 export default function VideoTranslate() {
   const [isExpandedPlayer, setIsExpandedPlayer] = React.useState(false);
@@ -440,23 +439,19 @@ export default function VideoTranslate() {
         if (data.status === "completed") {
           setIsProcessing(false);
           setIsRedubbing(false);
-          playCompletionSound();
-          toast.success("🎉 Video đã hoàn tất dịch & lồng tiếng!");
+          announceVideoTask(data.status);
           if (resultVideoRef.current) {
             resultVideoRef.current.load();
           }
         } else if (data.status === "waiting_manual_translation") {
           setIsProcessing(false);
           setIsRedubbing(false);
-          playNotificationSound();
-          toast.success(
-            "✅ Đã tạo phụ đề gốc thành công! Tự động chuyển sang Bước 2 để dịch kịch bản.",
-          );
+          announceVideoTask(data.status);
           switchManualStep(2);
         } else if (data.status === "failed") {
           setIsProcessing(false);
           setIsRedubbing(false);
-          toast.error(data.error || "Quá trình dịch video gặp sự cố");
+          announceVideoTask(data.status, data.error);
         }
       } catch (e) {
         console.error("Lỗi polling status:", e);

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useTTSStore } from "@/store/useTTSStore";
 import { LicenseBadge } from "@/components/GlobalLicenseGuard";
 import { ModelStatusBanner } from "@/components/ModelStatusBanner";
+import { useTaskWatcher } from "@/hooks/useTaskWatcher";
 
 const NAV_ITEMS = [
   { path: "/", label: "Phòng thu", icon: "graphic_eq" },
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
 
 export function MainLayout() {
   const location = useLocation();
+  useTaskWatcher();
   const checkStorageStatus = useTTSStore((state) => state.checkStorageStatus);
   const hardwareConfig = useTTSStore((state) => state.hardwareConfig);
   const fetchHardwareSettings = useTTSStore(

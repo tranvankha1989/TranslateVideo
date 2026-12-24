@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useTTSStore } from "../store/useTTSStore";
 import { toast } from "sonner";
+import { notifyTask } from "@/utils/taskNotify";
 import { convertToWav } from "../utils/audioUtils";
 import { globalAudio } from "../utils/audioCoordinator";
 import { audioSrc, musicApi } from "@/features/music/api";
@@ -409,6 +410,7 @@ export default function CloningVoice() {
 
       const resData = await res.json();
       toast.success(resData.message || "Khởi tạo giọng đọc đa mẫu thành công!", { id: toastId });
+      notifyTask("Giọng mới đã sẵn sàng", resData.message || "Đã tạo giọng xong.");
       if (singing) {
         loadSingers();
       }

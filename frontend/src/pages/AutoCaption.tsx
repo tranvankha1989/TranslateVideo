@@ -6,6 +6,7 @@ import React, {
   useMemo,
 } from "react";
 import { toast } from "sonner";
+import { notifyTask } from "@/utils/taskNotify";
 import {
   Upload,
   RotateCcw,
@@ -360,9 +361,11 @@ export default function AutoCaption() {
         toast.success(
           `✨ Hoàn tất! Bóc tách được ${cleanSegs.length} câu có mốc thời gian chi tiết khớp với kịch bản.`,
         );
+        notifyTask("Đã nhận diện xong phụ đề", `Bóc tách được ${cleanSegs.length} câu.`);
       }
     } catch (err: any) {
       toast.error(err.message || "Lỗi khi nhận diện video");
+      notifyTask("Nhận diện phụ đề gặp lỗi", err.message || "Lỗi khi nhận diện video", "attention");
     } finally {
       setIsTranscribing(false);
     }
@@ -849,8 +852,10 @@ export default function AutoCaption() {
       } else {
         toast.success("✨ Đã render video xong!");
       }
+      notifyTask("Video phụ đề đã render xong", "Video đã sẵn sàng.");
     } catch (err: any) {
       toast.error(err.message || "Lỗi khi xuất video");
+      notifyTask("Xuất video gặp lỗi", err.message || "Lỗi khi xuất video", "attention");
     } finally {
       setIsExporting(false);
     }

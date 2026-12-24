@@ -6,6 +6,9 @@ const { spawn, execSync } = require("child_process");
 const http = require("http");
 const { bootSplashHtml, createBootOverlay } = require("./boot_splash.cjs");
 
+// Cửa sổ thu nhỏ quá 5 phút: Chromium chỉ cho hẹn giờ chạy 1 lần/phút, làm thông báo "đã xong" đến trễ
+app.commandLine.appendSwitch("disable-features", "IntensiveWakeUpThrottling");
+
 let mainWindow = null;
 let pythonProcess = null;
 let isQuitting = false;

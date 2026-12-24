@@ -76,18 +76,6 @@ export default function MusicStudio() {
     return () => clearInterval(id);
   }, [hasActive]);
 
-  // Báo khi một bài đang tạo (đã thấy trên trang này) chuyển sang hoàn tất
-  const seenActive = useRef(new Set<string>());
-  useEffect(() => {
-    for (const t of tracks) {
-      if (isActive(t.status)) {
-        seenActive.current.add(t.id);
-      } else if (seenActive.current.delete(t.id) && t.status === "completed") {
-        toast.success(`Bài "${t.title}" đã tạo xong!`);
-      }
-    }
-  }, [tracks]);
-
   const visible = useMemo(
     () => (filter === "favorite" ? tracks.filter((t) => t.favorite) : tracks),
     [tracks, filter],
