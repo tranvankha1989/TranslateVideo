@@ -189,7 +189,7 @@ class FilmManager:
         code = f"import sys; sys.path.insert(0, {str(BASE_DIR)!r}); from app.services.film.engine.worker import main; main()"
         cmd = [sys.executable, "-c", code, str(path)] + ([str(part)] if part is not None else [])
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                             creationflags=NO_WINDOW, cwd=str(BASE_DIR), env={**os.environ, "OPENBLAS_NUM_THREADS": "2", "PYTHONUTF8": "1"})
+                             creationflags=NO_WINDOW, cwd=str(BASE_DIR), env={**os.environ, "OPENBLAS_NUM_THREADS": "2", "PYTHONUTF8": "1", "FILM_TALL": "1" if spec.get("tall") else "0"})
         if job:
             job.procs.append(p)
             if job.cancel.is_set():
@@ -214,7 +214,7 @@ class FilmManager:
         cast = set(store.cast_ids(scene))
         return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
-                "ffmpeg": FFMPEG, "subtitles": episode.subtitles, **more}
+                "ffmpeg": FFMPEG, "subtitles": episode.subtitles, "tall": project.aspect == "portrait", **more}
 
     @staticmethod
     def _fresh(folder: Path) -> Path:
@@ -233,21 +233,22 @@ class FilmManager:
             if old != folder:
                 shutil.rmtree(old, ignore_errors=True)
 
-    def character_preview(self, project_id: str, character: FilmCharacter, form: str = "") -> str:
+    def character_preview(self, project_id: str, character: FilmCharacter, form: str = "", act: bool = False) -> str:
         files = store.files_dir(project_id)
-        key = digest(store.ENGINE_VERSION, character.look.model_dump(), character.weapon, form)
-        out = files / f"xem_{key}.jpg"
+        key = digest(store.ENGINE_VERSION, character.look.model_dump(), character.weapon, form, act)
+        name = "xem.webp" if act else "xem.jpg"
+        out = files / name.replace("xem", f"xem_{key}")
         if not out.is_file():
             store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
             tmp = files / f"tam_{uuid4().hex[:8]}"  # hai yêu cầu cùng lúc không giẫm lên nhau
             tmp.mkdir(exist_ok=True)
             try:
-                self._worker(None, {"kind": "character", "character": character.model_dump(), "form": form, "files_dir": str(files),
-                                    "cache_dir": str(store.CACHE_DIR), "out": str(tmp / "xem.jpg")}, tmp)
-                os.replace(tmp / "xem.jpg", out)
+                self._worker(None, {"kind": "skill" if act else "character", "character": character.model_dump(), "form": form, "files_dir": str(files),
+                                    "cache_dir": str(store.CACHE_DIR), "out": str(tmp / name)}, tmp)
+                os.replace(tmp / name, out)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
-            for old in sorted(files.glob("xem_*.jpg"), key=lambda f: f.stat().st_mtime)[:-40]:
+            for old in sorted(files.glob("xem_*"), key=lambda f: f.stat().st_mtime)[:-40]:
                 old.unlink(missing_ok=True)
         return store.url(out)
 
@@ -412,9 +413,9 @@ class FilmManager:
                        for s in episode.scenes]
             if episode.title_card:
                 title = {"title": project.name, "subtitle": f"Tập {number}" + (f": {episode.title}" if episode.title else "")}
-                folder = scene_dir(project_id, f"the_{episode_id}") / f"phim-{digest(store.ENGINE_VERSION, title)}"
+                folder = scene_dir(project_id, f"the_{episode_id}") / f"phim-{digest(store.ENGINE_VERSION, title, *store.shape(project))}"
                 if not (folder / "scene.mp4").is_file():
-                    await self._film(job, {"card": title, "ffmpeg": FFMPEG}, folder, "Thẻ tên tập", lambda a: .5 * a)
+                    await self._film(job, {"card": title, "ffmpeg": FFMPEG, "tall": project.aspect == "portrait"}, folder, "Thẻ tên tập", lambda a: .5 * a)
                 folders.insert(0, (folder, episode.scenes[0].music))
             job.report("Ghép nhạc nền", .55)
             work_dir = self._fresh(project_dir(project_id) / f"ghep-{episode_id}")
@@ -425,6 +426,9 @@ class FilmManager:
                 job.report("Nối các cảnh", .85)
                 name = f"tap{number}_{final[:8]}.mp4"
                 await asyncio.to_thread(self._mux_episode, work_dir, [f for f, _ in folders], [i["frames"] for i in items])
+                if project.logo:
+                    job.report("Gắn logo", .9)
+                    await asyncio.to_thread(self._stamp, job, work_dir, project)
                 os.replace(work_dir / "tap.mp4", project_dir(project_id) / name)
             finally:
                 shutil.rmtree(work_dir, ignore_errors=True)
@@ -452,6 +456,24 @@ class FilmManager:
         self._ffmpeg("-f", "concat", "-safe", "0", "-i", d / "list.txt", "-i", d / "mix.wav", "-map", "0:v", "-map", "1:a",
                      "-c:v", "copy", "-af", f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.72:level=false,aresample=44100",
                      "-c:a", "aac", "-b:a", "320k", "-shortest", "-movflags", "+faststart", d / "tap.mp4")
+
+    def _stamp(self, job: Job, d: Path, project: FilmProject):
+        """In logo bản quyền lên cả tập, hình được nén lại một lần, tiếng giữ nguyên."""
+        logo = project.logo
+        image = store.files_dir(project.id) / logo.file
+        if not image.is_file():
+            raise FilmError("Không thấy file logo. Hãy tải logo lên lại ở trang phim.")
+        w, h = (1080, 1920) if project.aspect == "portrait" else (1920, 1080)
+        gap, size = round(w * .03), round(w * logo.size / 100)
+        x = gap if logo.corner in ("tl", "bl") else f"W-w-{gap}"
+        y = gap if logo.corner in ("tl", "tr") else f"H-h-{gap}"
+        graph = (f"[1:v]scale={size}:{round(h * .3)}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,colorchannelmixer=aa={logo.opacity:.2f}[l];"
+                 f"[0:v][l]overlay={x}:{y}:format=auto,format=yuv420p[v]")
+        self._ffmpeg("-i", d / "tap.mp4", "-i", image, "-filter_complex", graph, "-map", "[v]", "-map", "0:a", "-c:v", "libx264",
+                     "-preset", "veryfast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", d / "logo.mp4")
+        if job.cancel.is_set():
+            raise Cancelled
+        os.replace(d / "logo.mp4", d / "tap.mp4")
 
 
 film_manager = FilmManager()

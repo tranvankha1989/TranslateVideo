@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { CHARACTER_PROMPT, formName, roleName, WEAPONS } from "../options";
+import { CHARACTER_PROMPT, formName, moveOf, MOVES, roleName, WEAPONS } from "../options";
 import type { CharacterDraft, FilmOverview } from "../types";
 import { Btn, Icon, inputClass, Modal } from "./ui";
 
@@ -119,9 +119,10 @@ function Review({ film, found, onClose, onDone }: {
                 </span>
                 {!!tags.length && <span>{tags.join(" · ")}</span>}
                 {c.personality && <span><b>Tính cách:</b> {c.personality}</span>}
+                {c.appearance && <span><b>Ngoại hình:</b> {c.appearance}</span>}
                 {c.address && <span><b>Xưng hô:</b> {c.address}</span>}
                 {c.status && <span><b>Tình trạng:</b> {c.status}</span>}
-                {!!c.forms.length && <span><b>Kỹ năng:</b> {c.forms.map(formName).join(", ")}</span>}
+                {!!c.forms.length && <span><b>Kỹ năng:</b> {c.forms.map((f) => `${formName(f)} (${MOVES[moveOf(f)].split(" (")[0].toLowerCase()})`).join(", ")}</span>}
               </span>
             </label>
           );

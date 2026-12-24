@@ -63,9 +63,20 @@ export function BeatForm({ beat, characters, onChange }: BeatFormProps) {
         </>
       )}
       {t === "special" && (
-        <Field label="Kết quả">
-          <Select value={beat.result === "block" ? "block" : "hit"} options={{ hit: "Trúng, đối thủ ngã", block: "Đối thủ đỡ được" }} onChange={(result) => onChange({ result })} />
-        </Field>
+        <>
+          {!!forms.length && (
+            <Field label="Chiêu">
+              <Select
+                value={forms.find((f) => f.id === beat.form)?.id ?? ""}
+                options={[{ value: "", label: "Theo hình thái đang mang" }, ...forms.map((f) => ({ value: f.id, label: formName(f) }))]}
+                onChange={(form) => onChange({ form: form || null })}
+              />
+            </Field>
+          )}
+          <Field label="Kết quả">
+            <Select value={beat.result === "block" ? "block" : "hit"} options={{ hit: "Trúng, đối thủ ngã", block: "Đối thủ đỡ được" }} onChange={(result) => onChange({ result })} />
+          </Field>
+        </>
       )}
       {(t === "enter" || t === "leave") && (
         <>

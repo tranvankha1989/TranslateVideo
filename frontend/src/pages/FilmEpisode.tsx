@@ -125,7 +125,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             </div>
           </div>
           {view.output_stale && <p className="text-sm text-amber-200">Có cảnh đã đổi sau lần ghép này. Ghép lại để cập nhật phim.</p>}
-          <video src={view.output_url} controls className="w-full max-w-5xl rounded-xl bg-black aspect-video" />
+          <video src={view.output_url} controls className={cn("rounded-xl bg-black", view.project.aspect === "portrait" ? "aspect-[9/16] h-[80vh] max-w-full" : "w-full max-w-5xl aspect-video")} />
         </section>
       )}
 

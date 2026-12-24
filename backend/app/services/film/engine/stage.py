@@ -5,7 +5,7 @@ import numpy as np
 
 from . import draw as D
 from . import elements
-from .draw import RR, U, W, Ht, bgr, circ, limb, line, poly
+from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, HEAD, HIP, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, ss
 from .puppet import draw_head, draw_puppet
 
@@ -31,6 +31,7 @@ class NV(Actor):
         s.hats = [(0, look.get("hat", False))]
         s.wpn = [(0, weapon)]
         s.eye = [(0, "normal")]
+        s.mood = [(0, "normal")]  # cảm xúc câu đang nói, chỉ dùng cho nhân vật có bộ khuôn mặt
         s.hair = [(0, look.get("hair"))]
         s.aims = []
         s.hot = []
@@ -373,6 +374,28 @@ def body(im, v, c, p, q, w, col, col2, k, ghost=False, extra=0):
     return leg, near
 
 
+INSTEAD = {"angry_talk": ("talk", "angry"), "sad_talk": ("talk", "sad"), "scared": ("surprised",), "surprised": ("scared",)}
+
+
+def expression(c, i, q0, mouth):
+    """Hình nét mặt hợp với lúc này; thiếu nét nào thì lấy nét gần nhất, không có thì giữ khuôn mặt trong hình toàn thân."""
+    faces = c.look.get("faces")
+    if not faces:
+        return None
+    ey, mood = last(c.eye, q0), last(c.mood, q0)
+    if ey == "closed":
+        want = "closed"
+    elif mood in ("scared", "surprised") or ey == "wide":
+        want = "scared" if mood == "scared" else "surprised"
+    elif mood == "sad" or ey == "angry":
+        want = ("sad" if mood == "sad" else "angry") + ("_talk" if mouth > .15 else "")
+    elif mouth > .15:
+        want = "talk"
+    else:
+        want = "closed" if (i % 97) < 4 else "normal"
+    return next((faces[k] for k in (want, *INSTEAD.get(want, ()), "normal") if k in faces), None)
+
+
 def man(im, v, c, p, i, q0, mono=None, mouth=0):
     k = c.k
     z = v.z * k
@@ -384,7 +407,8 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         draw_cape(im, v, c, i, mono)
     form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
-        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"))
+        face = None if form or mono else expression(c, i, q0, mouth)
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face)
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -559,7 +583,9 @@ def nen(key, v, A):
     if "image" in A:
         c, _, (ox, oy), p = A["image"]
         zl = 1 + (v.z - 1) * p**0.5
-        M = np.float32([[zl, 0, 960 - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, 610 + v.cy * v.z + v.dy - oy * zl]])
+        if TALL:  # khổ dọc cao hơn: phóng ảnh lên và nhấc mặt đất để phủ kín
+            zl, oy = zl * 1.28, int(c.shape[0] * 0.66)
+        M = np.float32([[zl, 0, OX - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, OY + v.cy * v.z + v.dy - oy * zl]])
         return cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REFLECT_101)
     if "b1" not in A:
         return D.bg(v, A)
@@ -567,10 +593,10 @@ def nen(key, v, A):
     for k in ("sky", "b1", "b2", "b3", "gnd"):
         c, a, (ox, oy), p = A[k]
         zl = 1 + (v.z - 1) * p**0.5
-        base = 610 - (45 * (k != "gnd") - v.cy) * v.z + v.dy
+        base = OY - (45 * (k != "gnd") - v.cy) * v.z + v.dy
         if k == "sky":
-            base = 880
-        M = np.float32([[zl, 0, 960 - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, base - oy * zl]])
+            base = OY + 270
+        M = np.float32([[zl, 0, OX - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, base - oy * zl]])
         I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE)
         if a is None:
             f = I
@@ -584,8 +610,9 @@ def rain(f, i, den, wind=-0.22):
     for k in range(int(240 * den)):
         r = RR[(k * 7) % 6000]
         sp = 34 + 34 * r[2]
-        y = (r[0] * 900 + i * sp) % 900 - 150
-        x = (r[1] * 1200 + i * sp * wind * -0 + y * wind) % 1100 - 60
+        high, wide = Ht // 2 + 360, W // 2 + 140
+        y = (r[0] * high + i * sp) % high - 150
+        x = (r[1] * (wide + 100) + y * wind) % wide - 60
         L = 20 + 42 * r[2]
         cv2.line(M, (int(x), int(y)), (int(x + L * wind), int(y + L)), int(70 + 110 * r[3]), 1, 16)
     return D.over(f, (255, 236, 214), cv2.convertScaleAbs(cv2.resize(M, (W, Ht)), alpha=150 / 255))
@@ -814,7 +841,7 @@ def frame(S, i):
         if t <= q:
             p0 = S.bar[k - 1][1] if k else o
             b = p0 + (o - p0) * min(1, (q - t) / 14)
-    b = int(84 * b)
+    b = 0 if TALL else int(84 * b)  # phim dọc xem trên điện thoại: dùng hết khung hình
     if b:
         f[:b] = 0
         f[-b:] = 0
@@ -822,7 +849,7 @@ def frame(S, i):
         r0 = S.real(t)
         n = S.vd.get(k, 2.0) * 30 + 8
         if 0 <= i - r0 + 2 < n + 2 and sb and S.phude:
-            D.text(f, sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 962, 48)
+            D.text(f, sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 1540 if TALL else 962, 56 if TALL else 48)
     for t0, t1, tx, y, sz, col in S.txt:
         if t0 <= q < t1:
             D.text(f, tx, min(1, (q - t0) / 14, (t1 - q) / 12), y, sz, col)

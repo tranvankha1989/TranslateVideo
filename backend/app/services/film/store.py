@@ -142,9 +142,10 @@ def _cast(project: FilmProject, scene: FilmScene, voices: bool) -> list:
     keep = {"id", "look"} | ({"voice"} if voices else set())
     out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
     for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
-        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "forms", "awake_image")}
+        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "forms", "awake_image", "faces")}
         for f in c["look"].get("forms", []):
-            for k in ("style", "icon"):
+            f.pop("describe")  # lời tả chỉ để biên kịch và người dùng đọc
+            for k in ("style", "icon", "move"):
                 if f[k] is None:
                     f.pop(k)
     return out
@@ -161,7 +162,12 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
     for b in data["beats"]:  # lời thoại nằm trong bong bóng, đổi chữ không phải vẽ lại
         b.update(text=bool(b["text"].strip()), take=0)
     ids = cast_ids(scene)
-    return digest(ENGINE_VERSION, data, _cast(project, scene, False), _carried(weapons, ids))
+    return digest(ENGINE_VERSION, data, _cast(project, scene, False), _carried(weapons, ids), *shape(project))
+
+
+def shape(project: FilmProject) -> list:
+    """Khổ dọc thì cảnh phải dựng khác; khổ ngang bỏ trống để cảnh dựng từ bản cũ vẫn dùng được."""
+    return ["portrait"] if project.aspect == "portrait" else []
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> str:
@@ -170,7 +176,7 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
         data.pop(k)
     ids = cast_ids(scene)
     narrator = project.narrator.model_dump() if any(b.type == "narrate" for b in scene.beats) else None
-    return digest(ENGINE_VERSION, data, _cast(project, scene, True), _carried(weapons, ids), narrator, episode.subtitles)
+    return digest(ENGINE_VERSION, data, _cast(project, scene, True), _carried(weapons, ids), narrator, episode.subtitles, *shape(project))
 
 
 def scene_dir(project_id: str, scene_id: str) -> Path:
@@ -208,7 +214,8 @@ def episode_hash(project: FilmProject, episode: FilmEpisode) -> str:
     weapons = start_weapons(project, episode.id)
     number = project.episodes.index(episode) + 1
     return digest([[video_hash(project, episode, s, weapons[s.id]), s.music] for s in episode.scenes],
-                  [project.name, episode.title, number] if episode.title_card else None)
+                  [project.name, episode.title, number] if episode.title_card else None,
+                  *([project.logo.model_dump()] if project.logo else []))
 
 
 def script_hash(episode: FilmEpisode) -> str:

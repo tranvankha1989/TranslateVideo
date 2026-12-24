@@ -5,6 +5,7 @@ python -c "from app.services.film.engine.worker import main; main()" <việc.jso
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -40,6 +41,7 @@ def _load_scene(job, stills=False):
 
 def render_stills(job):
     """Khung truyện tranh: mỗi bước một hình, kèm vị trí đầu người nói để đặt bong bóng."""
+    from .draw import Ht, W
     from .motion import HEAD
     from .stage import V2, frame, last
 
@@ -50,24 +52,25 @@ def render_stills(job):
     for beat, q in marks.items():
         i = min(S.N - 1, S.real(q))
         q = S.CLK[i]
-        img = cv2.resize(frame(S, i), (1280, 720), interpolation=cv2.INTER_AREA)
+        img = cv2.resize(frame(S, i), (W * 2 // 3, Ht * 2 // 3), interpolation=cv2.INTER_AREA)
         ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 86])
         (out / f"{beat}.jpg").write_bytes(buf.tobytes())
         dx, dy = S.shake(i)
         v = V2(*S.CAM[i], dx, dy)
-        info[beat] = {c.id: [round(k, 3) for k in (np.array(v.p(*c.at(q)[HEAD])) / (1920, 1080)).tolist()] for c in S.nv if last(c.vis, q)}
+        info[beat] = {c.id: [round(k, 3) for k in (np.array(v.p(*c.at(q)[HEAD])) / (W, Ht)).tolist()] for c in S.nv if last(c.vis, q)}
         print("PANEL", beat, flush=True)
     (out / "panels.json").write_text(json.dumps(info), encoding="utf-8")
 
 
 def render_part(job, k):
+    from .draw import Ht, W
     from .stage import frame
 
     S, _, _ = _load_scene(job)
     n = job["parts"]
     a, b = S.N * k // n, S.N * (k + 1) // n
     out = Path(job["out_dir"]) / f"part{k}.mp4"
-    cmd = [job["ffmpeg"], "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "30", "-i", "-",
+    cmd = [job["ffmpeg"], "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{Ht}", "-r", "30", "-i", "-",
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-threads", "2", str(out)]
     pipe = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     try:
@@ -108,6 +111,8 @@ def render_character(job):
         a.play(-60, *seg)
         a.hot = [(-99, 99)] if x == 0 else []
         a.awake = [(0, form_of(look, job.get("form")) if x > 0 and look["forms"] else None)]  # người bên phải: hình thái đang xem
+        if look.get("faces"):
+            a.eye = [(0, "angry" if x == 0 else "normal")]
         S.add(a)
     S.cams, S.end, S.bar, S.fin = [(0, "cat", (0, 160, 1.35))], 6, [(0, 0)], 0
     S.end = 40 if look.get("cape") else 6  # áo choàng cần vài nhịp để rũ xuống tự nhiên
@@ -117,6 +122,24 @@ def render_character(job):
     img = cv2.resize(frame(S, S.N - 2 if look.get("cape") else 2), (1280, 720), interpolation=cv2.INTER_AREA)[60:660]
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 88])
     Path(job["out"]).write_bytes(buf.tobytes())
+
+
+def render_skill(job):
+    """Đoạn phim ngắn không tiếng: nhân vật tung một chiêu vào người tập."""
+    from PIL import Image
+
+    from .stage import frame
+
+    dummy = {"id": "nguoi_tap", "look": {"mode": "design", "color": "#5a1430"}}
+    scene = {"id": "thu", "background": "night", "beats": [
+        {"id": "b1", "type": "special", "who": job["character"]["id"], "target": dummy["id"], "result": "hit", "form": job["form"]}]}
+    S, _, _ = _load_scene({**job, "scene": scene, "characters": [job["character"], dummy],
+                           "weapons": {job["character"]["id"]: job["character"].get("weapon") or "none"}, "subtitles": False})
+    S.bar, S.fin, S.fout = [(0, 0)], 0, 0
+    shot = lambda i: Image.fromarray(cv2.resize(frame(S, i), (640, 360), interpolation=cv2.INTER_AREA)[..., ::-1])
+    with ThreadPoolExecutor(4) as pool:
+        shots = list(pool.map(shot, range(34, S.N - 14, 4)))
+    shots[0].save(job["out"], save_all=True, append_images=shots[1:], duration=133, loop=0, quality=70, method=0)
 
 
 def join_audio(job):
@@ -134,7 +157,7 @@ def main():
     if kind == "part":
         render_part(job, int(sys.argv[2]))
     else:
-        {"stills": render_stills, "audio": render_audio, "character": render_character, "join": join_audio}[kind](job)
+        {"stills": render_stills, "audio": render_audio, "character": render_character, "skill": render_skill, "join": join_audio}[kind](job)
 
 
 if __name__ == "__main__":

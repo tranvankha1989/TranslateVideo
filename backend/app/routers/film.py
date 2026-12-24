@@ -28,6 +28,7 @@ from app.schemas.film import (
     new_id,
 )
 from app.services.film import importer, profiles, store
+from app.services.film.engine import sheet
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
 from app.services.film.sample import sample_project
@@ -87,6 +88,7 @@ def create_film(req: CreateFilmRequest):
         if not req.name.strip():
             raise HTTPException(400, "Hãy đặt tên cho phim.")
         project = FilmProject(name=req.name.strip(), story=req.story, narrator=FilmVoice(voice_id=male))
+    project.aspect = req.aspect
     return _overview(store.save(project))
 
 
@@ -100,7 +102,7 @@ def get_film(pid: str):
 def update_film(pid: str, req: UpdateFilmRequest):
     def put(p: FilmProject):
         for k in req.model_fields_set:
-            if getattr(req, k) is not None:
+            if getattr(req, k) is not None or k == "logo":
                 setattr(p, k, getattr(req, k))
 
     with friendly():
@@ -170,7 +172,7 @@ async def preview_character(pid: str, req: CharacterPreviewRequest):
     with friendly():
         store.load(pid)
         try:
-            return {"url": await asyncio.to_thread(film_manager.character_preview, pid, req.character, req.form)}
+            return {"url": await asyncio.to_thread(film_manager.character_preview, pid, req.character, req.form, req.act)}
         except RuntimeError as exc:
             raise HTTPException(500, f"Không vẽ được nhân vật: {exc}") from exc
 
@@ -181,8 +183,8 @@ def default_joints():
 
 
 @router.post("/projects/{pid}/images")
-async def upload_image(pid: str, kind: Literal["head", "body", "icon", "background"] = Form(...), file: UploadFile = File(...)):
-    """Hình khuôn mặt / hình vẽ toàn thân / biểu tượng kỹ năng (tự bỏ nền) hoặc ảnh bối cảnh."""
+async def upload_image(pid: str, kind: Literal["head", "body", "icon", "logo", "background"] = Form(...), keep: bool = Form(False), file: UploadFile = File(...)):
+    """Hình khuôn mặt / hình vẽ toàn thân / biểu tượng kỹ năng, logo (tự bỏ nền, keep = giữ nền) hoặc ảnh bối cảnh."""
     data = await file.read(MAX_IMAGE + 1)
     if len(data) > MAX_IMAGE:
         raise HTTPException(400, "Hình lớn quá 15 MB.")
@@ -191,9 +193,9 @@ async def upload_image(pid: str, kind: Literal["head", "body", "icon", "backgrou
         folder = store.files_dir(pid)
 
     def work():
-        name = f"{new_id({'head': 'mat', 'body': 'nguoi', 'icon': 'bieutuong', 'background': 'nen'}[kind])}"
+        name = f"{new_id({'head': 'mat', 'body': 'nguoi', 'icon': 'bieutuong', 'logo': 'logo', 'background': 'nen'}[kind])}"
         if kind != "background":
-            w, h = save_clean_png(data, folder / f"{name}.png")
+            w, h = save_clean_png(data, folder / f"{name}.png", keep)
             return f"{name}.png", w, h
         import cv2
         import numpy as np
@@ -211,6 +213,29 @@ async def upload_image(pid: str, kind: Literal["head", "body", "icon", "backgrou
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"file": name, "width": w, "height": h}
+
+
+@router.post("/projects/{pid}/sheet")
+async def cut_sheet(pid: str, file: UploadFile = File(...)):
+    """Cắt tấm hình AI vẽ thành dáng đứng (mảnh đầu), các khuôn mặt và biểu tượng, kèm khớp xương đoán sẵn."""
+    data = await file.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE:
+        raise HTTPException(400, "Hình lớn quá 15 MB.")
+    with friendly():
+        store.load(pid)
+        folder = store.files_dir(pid)
+
+    def work():
+        pieces, joints = sheet.cut(data)
+        names = [f"{new_id('manh')}.png" for _ in pieces]
+        for name, piece in zip(names, pieces):
+            (folder / name).write_bytes(sheet.encode(piece))
+        return {"files": names, "joints": joints}
+
+    try:
+        return await asyncio.to_thread(work)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/projects/{pid}/read")

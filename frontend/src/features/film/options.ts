@@ -1,4 +1,4 @@
-import type { Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, FilmBeat, FilmCharacter, FilmForm, FilmScene, MusicCue, Weapon } from "./types";
+import type { Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Move, MusicCue, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -64,6 +64,25 @@ export const EFFECT_STYLES: Record<EffectStyle, string> = {
   water: "Dòng chảy",
   earth: "Mảnh bay",
 };
+/** Cách tung chiêu: mỗi cách là một màn ra đòn khác hẳn nhau. */
+export const MOVES: Record<Move, string> = {
+  bolt: "Phóng tia (giật liên hồi)",
+  ball: "Ném cầu (bay tới rồi nổ)",
+  bind: "Trói chân (trồi lên từ đất)",
+  sky: "Giáng từ trời",
+  rain: "Mưa rơi (nhiều mảnh nhọn)",
+  spikes: "Gai đâm lên từ đất",
+  tornado: "Lốc cuốn lên cao",
+  wave: "Sóng tràn tới",
+  slash: "Chém bay",
+  beam: "Luồng chưởng thẳng",
+};
+const MOVE_OF: Record<Element, Move | null> = {
+  lightning: "bolt", fire: "ball", wind: "tornado", water: "wave", earth: "bind", ice: "spikes", poison: "rain", light: "sky", dark: "slash", custom: null,
+};
+const STYLE_MOVE: Record<EffectStyle, Move> = { lightning: "bolt", fire: "ball", wind: "tornado", water: "wave", earth: "rain" };
+/** Cách tung chiêu thật sự dùng khi người dùng chưa chọn; khớp với lúc dựng phim. */
+export const moveOf = (f: FilmForm): Move => f.move ?? MOVE_OF[f.element] ?? (f.style ? STYLE_MOVE[f.style] : "beam");
 export const MAX_FORMS = 20;
 
 const shortElement = (e: Element) => ELEMENTS[e].label.split(" (")[0];
@@ -77,7 +96,7 @@ export function formNameOf(c: FilmCharacter | undefined, id: string | null | und
 
 export function newForm(have: FilmForm[]): FilmForm {
   const element = (Object.keys(ELEMENTS) as Element[]).find((e) => !have.some((f) => f.element === e)) ?? "custom";
-  return { id: newId("ht"), name: "", element, style: element === "custom" ? "lightning" : null, color: ELEMENTS[element].color, image: null, icon: null };
+  return { id: newId("ht"), name: "", element, style: element === "custom" ? "lightning" : null, color: ELEMENTS[element].color, image: null, move: null, describe: "", icon: null };
 }
 
 /** Điền mục có trong file vào nhân vật đang sửa; mục file không nhắc tới giữ nguyên. */
@@ -88,6 +107,7 @@ export function fillCharacter(c: FilmCharacter, d: CharacterDraft): FilmCharacte
     name: d.name,
     role: d.role || c.role,
     personality: d.personality || c.personality,
+    appearance: d.appearance || c.appearance,
     address: d.address || c.address,
     status: d.status || c.status,
     weapon: d.weapon ?? c.weapon,
@@ -111,14 +131,21 @@ Vai trò: (vài chữ, ví dụ: Nhân vật chính, Đồng đội, Phản di�
 Giới tính: (Nam / Nữ)
 Vóc dáng: (Người lớn / Trẻ em)
 Tính cách: (1–2 câu, tối đa 600 ký tự)
+Ngoại hình: (màu da hoặc màu thân, tóc, trang phục, phụ kiện, tối đa 600 ký tự, để vẽ hình)
 Cách xưng hô: (với từng người, tối đa 600 ký tự)
 Tình trạng hiện tại: (lúc đầu phim, tối đa 600 ký tự)
 Vũ khí: (chọn một: Tay không / Kiếm / Kiếm gãy / Gậy / Hai súng)
-Kỹ năng: (mỗi kỹ năng một dòng, theo thứ tự: Hệ - Tên gọi - Kiểu hiệu ứng - Màu. Không có thì ghi Không)
+Kỹ năng: (mỗi kỹ năng một dòng, theo thứ tự: Hệ - Tên gọi - Cách tung chiêu - Kiểu hiệu ứng - Màu - Diễn giải. Không có thì ghi Không)
   Hệ: Lôi, Hỏa, Phong, Thủy, Thổ, Băng, Độc, Quang, Ám, hoặc hệ mới do bạn nghĩ ra (Hoa, Máu, Âm Thanh…).
   Tên gọi: tên chiêu nghe hay, hợp tính cách và cốt truyện, tối đa 40 ký tự.
+  Cách tung chiêu: chọn một trong
+    Phóng tia (bắn tia giật liên hồi vào đối thủ) / Ném cầu (quả cầu lớn bay tới rồi nổ) / Trói chân (trồi lên từ đất, siết chân đối thủ) /
+    Giáng từ trời (đòn đánh từ trên mây xuống) / Mưa rơi (hàng loạt mảnh nhọn trút xuống) / Gai đâm lên (gai mọc từ đất chạy tới đối thủ) /
+    Lốc cuốn (lốc xoáy nhấc đối thủ lên) / Sóng tràn (đợt sóng lớn ập tới) / Chém bay (các nhát chém bay liên tiếp) / Luồng chưởng (luồng sáng thẳng).
+    Các kỹ năng của một người phải dùng cách tung chiêu KHÁC NHAU và hợp với hệ.
   Kiểu hiệu ứng: chọn một trong Tia chớp / Bốc cháy / Vòng xoáy / Dòng chảy / Mảnh bay.
   Màu: mã màu dạng #rrggbb, mỗi kỹ năng một màu khác nhau.
+  Diễn giải: 1 câu, tối đa 300 ký tự, tả chiêu tung ra như thế nào và đối thủ bị gì, khớp với cách tung chiêu đã chọn.
   Thiết kế 2–5 kỹ năng cho nhân vật chính và phản diện chính, vai phụ thì 0–2.
 
 Ví dụ:
@@ -128,14 +155,70 @@ Vai trò: Nhân vật chính
 Giới tính: Nam
 Vóc dáng: Người lớn
 Tính cách: Chính trực, lì lợm, thương sư phụ, trọng bạn bè.
+Ngoại hình: Thân xanh đen, băng trán trắng có hai dải bay phía sau, khăn quàng xám ngắn ở cổ.
 Cách xưng hô: Gọi Kiếm Tôn Vô Danh là sư phụ, xưng con. Với Tiểu Hỏa: xưng tôi, gọi cậu.
 Tình trạng hiện tại: Khỏe mạnh, đang luyện kiếm trên đảo cùng sư phụ, chưa thức tỉnh.
 Vũ khí: Kiếm
 Kỹ năng:
-Lôi - Lôi Long Trảm - Tia chớp - #35e0ff
-Phong - Phong Ảnh Bộ - Vòng xoáy - #8cf0b4
-Hoa - Vạn Hoa Kiếm Vũ - Mảnh bay - #ff8ac8
+Lôi - Lôi Long Trảm - Phóng tia - Tia chớp - #35e0ff - Dồn sét vào tay rồi bắn những tia sét giật liên hồi, đối thủ tê cứng.
+Hỏa - Liệt Dương Cầu - Ném cầu - Bốc cháy - #ff7a1e - Tụ cục lửa lớn trên đầu, ném tới đối thủ rồi nổ tung.
+Thổ - Địa Phược - Trói chân - Mảnh bay - #d0964a - Đập tay xuống đất, đá trồi lên siết chặt chân đối thủ rồi vỡ ra.
+Hoa - Vạn Hoa Kiếm Vũ - Mưa rơi - Mảnh bay - #ff8ac8 - Cánh hoa sắc như kiếm trút xuống đối thủ như mưa.
 `;
+
+/** Thứ tự các khuôn mặt trong tấm hình AI vẽ, từ trái sang phải, trên xuống dưới. */
+export const FACES: Record<Face, { label: string; draw: string }> = {
+  normal: { label: "Bình thường", draw: "bình thường, miệng khép" },
+  talk: { label: "Đang nói", draw: "bình thường, miệng đang mở để nói" },
+  closed: { label: "Nhắm mắt", draw: "nhắm cả hai mắt, miệng khép" },
+  angry: { label: "Giận", draw: "tức giận, mày cau, miệng mím" },
+  angry_talk: { label: "Hét giận", draw: "tức giận và hét to, miệng mở rộng" },
+  sad: { label: "Buồn", draw: "buồn, mày xếch xuống, miệng khép" },
+  sad_talk: { label: "Buồn, đang nói", draw: "buồn, miệng đang mở để nói" },
+  scared: { label: "Sợ hãi", draw: "sợ hãi, mắt mở to, miệng méo" },
+  surprised: { label: "Ngạc nhiên", draw: "ngạc nhiên, mắt tròn xoe, miệng tròn" },
+};
+export const FACE_ORDER = Object.keys(FACES) as Face[];
+/** Số biểu tượng kỹ năng vẽ trong một tấm; nhiều hơn thì AI hay vẽ lẫn. */
+export const MAX_EMBLEMS = 5;
+
+const isGreen = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return g > r + 30 && g > b + 30;
+};
+
+/** Câu lệnh để AI vẽ một tấm hình có đủ mọi thứ phim cần cho nhân vật này. */
+export function drawingPrompt(c: FilmCharacter): string {
+  const forms = c.look.forms.slice(0, MAX_EMBLEMS);
+  const green = forms.some((f) => isGreen(f.color)) || /xanh (lá|lục|ngọc)|lục/i.test(c.appearance);
+  const back = green ? "hồng cánh sen rực #FF00FF" : "xanh lá rực #00FF00";
+  const about = [
+    `Tên: ${c.name.trim() || "nhân vật"}`,
+    c.role && `Vai trò: ${roleName(c.role)}`,
+    c.look.size === "child" ? "Vóc dáng: trẻ em, người thấp, đầu to" : "Vóc dáng: người lớn",
+    c.personality && `Tính cách: ${c.personality}`,
+    c.appearance ? `Ngoại hình: ${c.appearance}` : "Ngoại hình: bạn tự thiết kế cho hợp vai trò và tính cách, dễ nhận ra, không giống nhân vật có sẵn nào",
+    forms.length > 0 && `Kỹ năng: ${forms.map((f) => formName(f) + (f.describe ? ` (${f.describe})` : "")).join("; ")}`,
+  ].filter(Boolean);
+  const rows = [0, 3, 6].map((i, n) => `Hàng ${n + 1}: ${FACE_ORDER.slice(i, i + 3).map((k) => FACES[k].draw).join(" | ")}.`);
+  return `Vẽ MỘT tấm hình ngang tỉ lệ 3:2 làm bộ hình cho nhân vật phim người que của tôi.
+
+NHÂN VẬT
+${about.join("\n")}
+
+PHONG CÁCH: người que hoạt hình 2D, đầu tròn to, thân và tay chân thon gọn, viền đậm sắc nét, màu phẳng, ít bóng. Cả người và khuôn mặt quay chếch sang PHẢI.
+
+BỐ CỤC
+1) Một phần ba bên TRÁI: đúng MỘT hình toàn thân từ đầu tới chân, cao gần hết tấm hình, đứng thẳng, hai tay dang chéo xuống khoảng 45 độ không chạm thân, hai chân đứng tách nhau, vẻ mặt bình thường. Tay không, không vũ khí, không áo choàng, không hiệu ứng sức mạnh.
+2) Phần còn lại bên PHẢI: 9 cái đầu của CÙNG nhân vật, xếp 3 hàng, mỗi hàng 3 cái, cùng kích thước, cùng góc quay, cùng tóc và phụ kiện, chỉ khác nét mặt. Mỗi cái chỉ có đầu, không có cổ và vai. Từ trái sang phải:
+${rows.join("\n")}
+${forms.length ? `3) Hàng dưới cùng bên PHẢI, dưới 9 cái đầu: ${forms.length} biểu tượng kỹ năng đơn giản, mỗi cái một khối liền, theo đúng thứ tự:\n${forms.map((f, i) => `${i + 1}. ${formName(f)}: biểu tượng ${f.element === "custom" ? `hợp với tên "${formName(f)}"` : `hệ ${shortElement(f.element)}`}, màu chính ${f.color}.`).join("\n")}\n` : ""}
+BẮT BUỘC
+- Nền phẳng một màu ${back} trên toàn tấm hình, không chuyển màu, không hoa văn. Không dùng màu nền này trên nhân vật.
+- Mọi hình nằm rời nhau, cách nhau một khoảng trống rõ ràng, không chạm nhau, không bị cắt ở mép.
+- Không chữ, không số, không khung, không đường kẻ, không bóng đổ, không hào quang.
+`;
+}
 
 export const EMOTIONS: Record<Emotion, string> = {
   normal: "Bình thường",
@@ -191,11 +274,11 @@ export function newScene(after?: FilmScene): FilmScene {
 export function newCharacter(voiceId: string, index: number): FilmCharacter {
   const colors = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"];
   return {
-    id: newId("nv"), name: "", personality: "", address: "", status: "", role: "", weapon: "none",
+    id: newId("nv"), name: "", personality: "", appearance: "", address: "", status: "", role: "", weapon: "none",
     look: {
       mode: "design", size: "adult", color: colors[index % colors.length], hat: false, hair: "none", hair_color: "#dedee6",
       beard: false, scarf: null, head_image: null, body_image: null,
-      cape: null, awake_image: null, forms: [], joints: {},
+      cape: null, awake_image: null, forms: [], joints: {}, faces: {},
     },
     voice: { voice_id: voiceId, pitch: 0, speed: 1 },
   };
@@ -205,6 +288,7 @@ export function newCharacter(voiceId: string, index: number): FilmCharacter {
 export function describeBeat(b: FilmBeat, name: (id: string | null) => string, form = ""): string {
   const a = name(b.who);
   const v = name(b.target);
+  const skill = form && b.form ? ` ${form}` : " chưởng";
   switch (b.type) {
     case "say": return b.target ? `${a} nói với ${v}` : `${a} nói`;
     case "narrate": return "Người kể chuyện";
@@ -212,7 +296,7 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     case "leave": return `${a} ${b.run ? "chạy" : "bước"} ra bên ${b.side === "left" ? "trái" : "phải"}`;
     case "fight": return `${a} đánh thắng ${v}${b.length === "long" ? " (trận dài)" : ""}`;
     case "shoot": return b.result === "hit" ? `${a} bắn trúng ${v}` : `${a} bắn ${v}, ${v} tránh được`;
-    case "special": return b.result === "block" ? `${a} tung chưởng, ${v} đỡ được` : `${a} tung chưởng đánh ngã ${v}`;
+    case "special": return b.result === "block" ? `${a} tung${skill}, ${v} đỡ được` : `${a} tung${skill} đánh ngã ${v}`;
     case "finish": return `${a} ra đòn quyết định hạ ${v}`;
     case "fall": return `${a} ngã xuống`;
     case "get_up": return `${a} đứng dậy`;

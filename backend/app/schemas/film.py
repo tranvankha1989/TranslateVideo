@@ -3,7 +3,7 @@ app/schemas/film.py
 ───────────────────
 Schema cho tính năng Làm phim người que: dự án → nhân vật + các tập → phân cảnh → từng bước.
 """
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -15,6 +15,8 @@ BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "specia
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
 Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red"]
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
+Face = Literal["normal", "talk", "closed", "angry", "angry_talk", "sad", "sad_talk", "scared", "surprised"]
+Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash"]
 HEX = r"^#[0-9a-fA-F]{6}$"
 MAX_FORMS = 20
 MAX_SOURCE = 60_000  # ký tự nguyên văn tối đa của một tập
@@ -43,6 +45,8 @@ class FilmForm(_Model):
     style: Optional[Literal["lightning", "fire", "wind", "water", "earth"]] = None  # kiểu hiệu ứng; trống là kiểu vốn có của hệ
     color: str = Field(default="#35e0ff", pattern=HEX)
     image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình riêng; không có thì lấy awake_image đổi màu dấu ấn
+    move: Optional[Move] = None  # cách tung chiêu; trống là theo hệ
+    describe: str = Field(default="", max_length=300)  # diễn giải chiêu tung ra như thế nào
     icon: Optional[str] = Field(default=None, pattern=FILE_NAME)   # biểu tượng riêng: làm dấu ấn và bay quanh người
 
 
@@ -61,12 +65,14 @@ class FilmLook(_Model):
     awake_image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình có dấu ấn, dùng chung cho các hình thái, cùng dáng với hình thường
     forms: list[FilmForm] = Field(default_factory=list, max_length=MAX_FORMS)
     joints: dict[str, tuple[float, float]] = Field(default_factory=dict)
+    faces: dict[Face, Annotated[str, Field(pattern=FILE_NAME)]] = Field(default_factory=dict)  # các nét mặt thay cho đầu của body_image
 
 
 class FilmCharacter(_Model):
     id: str = Field(default_factory=lambda: new_id("nv"), max_length=40)
     name: str = Field(min_length=1, max_length=60)
     personality: str = Field(default="", max_length=600)
+    appearance: str = Field(default="", max_length=600)  # ngoại hình, để viết câu lệnh vẽ
     address: str = Field(default="", max_length=600)  # cách xưng hô
     status: str = Field(default="", max_length=600)   # tình trạng tới tập gần nhất
     role: str = Field(default="", max_length=60)  # viết tự do; bản cũ lưu main, ally, villain, side
@@ -89,7 +95,7 @@ class FilmBeat(_Model):
     shots: int = Field(default=5, ge=1, le=10)
     length: Literal["short", "long"] = "short"
     seconds: float = Field(default=1.2, ge=.3, le=6)
-    form: Optional[str] = Field(default=None, max_length=40)  # hình thái khi "awaken"
+    form: Optional[str] = Field(default=None, max_length=40)  # hình thái khi "awaken", chiêu dùng khi "special"
     take: int = Field(default=0, ge=0, le=999)  # số lần "đọc lại"
 
 
@@ -142,12 +148,25 @@ class FilmEpisode(_Model):
     output: Optional[FilmOutput] = None
 
 
+class FilmLogo(_Model):
+    """Logo bản quyền in lên mọi tập của phim."""
+    file: str = Field(pattern=FILE_NAME)
+    corner: Literal["tl", "tr", "bl", "br"] = "tr"
+    size: int = Field(default=12, ge=4, le=35)  # phần trăm bề ngang phim
+    opacity: float = Field(default=.9, ge=.2, le=1)
+
+
+Aspect = Literal["landscape", "portrait"]
+
+
 class FilmProject(_Model):
     id: str = Field(default_factory=lambda: new_id("phim"))
     name: str = Field(min_length=1, max_length=120)
     story: str = Field(default="", max_length=3000)
     threads: list[str] = Field(default_factory=list, max_length=30)  # chuyện còn dang dở
     narrator: FilmVoice = Field(default_factory=FilmVoice)
+    aspect: Aspect = "landscape"
+    logo: Optional[FilmLogo] = None
     characters: list[FilmCharacter] = Field(default_factory=list, max_length=20)
     episodes: list[FilmEpisode] = Field(default_factory=list, max_length=100)
     created_at: str = ""
@@ -159,6 +178,7 @@ class CreateFilmRequest(_Model):
     name: str = Field(default="", max_length=120)
     story: str = Field(default="", max_length=3000)
     sample: bool = False
+    aspect: Aspect = "landscape"
 
 
 class UpdateFilmRequest(_Model):
@@ -166,6 +186,8 @@ class UpdateFilmRequest(_Model):
     story: Optional[str] = Field(default=None, max_length=3000)
     threads: Optional[list[str]] = None
     narrator: Optional[FilmVoice] = None
+    aspect: Optional[Aspect] = None
+    logo: Optional[FilmLogo] = None  # gửi null là bỏ logo
 
 
 class UpdateEpisodeRequest(_Model):
@@ -208,6 +230,7 @@ class CharacterDraft(_Model):
     gender: Literal["", "male", "female"] = ""
     size: Literal["", "adult", "child"] = ""
     personality: str = Field(default="", max_length=600)
+    appearance: str = Field(default="", max_length=600)
     address: str = Field(default="", max_length=600)
     status: str = Field(default="", max_length=600)
     weapon: Optional[Weapon] = None
@@ -258,6 +281,7 @@ class AiRequest(_Model):
 class CharacterPreviewRequest(_Model):
     character: FilmCharacter
     form: str = Field(default="", max_length=40)
+    act: bool = False  # xem đoạn phim ngắn nhân vật tung chiêu của hình thái đó
 
     @field_validator("character", mode="before")
     @classmethod

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { EFFECT_STYLES, ELEMENTS, fillCharacter, MAX_FORMS, newForm, ROLE_IDEAS, roleName, WEAPONS } from "../options";
-import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview } from "../types";
+import { EFFECT_STYLES, ELEMENTS, fillCharacter, formName, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName, WEAPONS } from "../options";
+import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview, Move } from "../types";
+import { CharacterSheet } from "./CharacterSheet";
 import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
@@ -34,6 +35,7 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
   const [filling, setFilling] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [busy, setBusy] = useState("");
+  const [clip, setClip] = useState<{ name: string; url: string } | null>(null); // đoạn phim ngắn xem chiêu
   const file = useRef<HTMLInputElement>(null);
   const awakeFile = useRef<HTMLInputElement>(null);
   const awakeFor = useRef(""); // đang tải hình cho hình thái nào, trống là hình dùng chung
@@ -59,7 +61,7 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
   };
 
   // Vẽ lại hình xem thử sau khi ngừng chỉnh một chút
-  const key = JSON.stringify([look, c.weapon, shown]);
+  const key = JSON.stringify([{ ...look, forms: look.forms.map((f) => ({ ...f, name: "", describe: "", move: null })) }, c.weapon, shown]);
   const latest = useRef({ c, shown });
   useEffect(() => {
     latest.current = { c, shown };
@@ -93,7 +95,20 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
       if (icon) setForm(icon, { icon: name });
       else if (awake) setForm(awake, { image: name });
       else if (awake === "") setLook({ awake_image: name });
-      else setLook(kind === "body" ? { body_image: name, joints: {} } : { head_image: name });
+      else setLook(kind === "body" ? { body_image: name, joints: {}, faces: {} } : { head_image: name });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const playSkill = async (f: FilmForm) => {
+    setBusy(`play${f.id}`);
+    setShown(f.id);
+    try {
+      const { url } = await filmApi.previewCharacter(projectId, c, f.id, true);
+      setClip({ name: formName(f), url });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -160,6 +175,13 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
               </span>
             )}
           </div>
+          {clip && (
+            <div className="relative rounded-xl overflow-hidden border border-white/10 bg-surface-dim">
+              <img src={clip.url} alt={`Nhân vật tung chiêu ${clip.name}`} className="w-full" />
+              <span className="absolute left-2 top-2 rounded-full bg-black/70 px-3 py-1 text-xs text-white">{clip.name}</span>
+              <Btn icon="close" aria-label="Đóng đoạn xem chiêu" className="absolute right-2 top-2 bg-black/60" onClick={() => setClip(null)} />
+            </div>
+          )}
           {look.mode === "body" && look.body_image && (
             <JointEditor imageUrl={filmApi.fileUrl(projectId, look.body_image)} joints={look.joints} onChange={(joints) => setLook({ joints })} />
           )}
@@ -191,6 +213,9 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
             <Field label="Tính cách">
               <textarea rows={3} className={inputClass} value={c.personality} maxLength={600} placeholder="Ví dụ: nóng nảy, giữ lời" onChange={(e) => set({ personality: e.target.value })} />
             </Field>
+            <Field label="Ngoại hình" hint="Dùng để viết câu lệnh vẽ. Bỏ trống thì AI tự thiết kế.">
+              <textarea rows={2} className={inputClass} value={c.appearance} maxLength={600} placeholder="Ví dụ: thân xanh đen, băng trán trắng, khăn quàng xám" onChange={(e) => set({ appearance: e.target.value })} />
+            </Field>
             <Field label="Cách xưng hô" hint="Biên kịch AI dựa vào đây để không gọi lẫn lộn giữa các tập.">
               <textarea rows={3} className={inputClass} value={c.address} maxLength={600} placeholder="Ví dụ: xưng ta, gọi sư phụ xưng con" onChange={(e) => set({ address: e.target.value })} />
             </Field>
@@ -200,7 +225,8 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
           </section>
 
           <section className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-on-surface">Ngoại hình</h3>
+            <h3 className="text-sm font-semibold text-on-surface">Hình nhân vật</h3>
+            <CharacterSheet projectId={projectId} character={c} onApply={setLook} />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {MODES.map((m) => (
                 <button
@@ -317,7 +343,18 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
                     </Field>
                   </div>
                 </div>
+                <Field label="Cách tung chiêu">
+                  <Select
+                    value={f.move ?? ""}
+                    options={[{ value: "" as const, label: `Theo hệ: ${MOVES[moveOf({ ...f, move: null })]}` }, ...(Object.keys(MOVES) as Move[]).map((value) => ({ value, label: MOVES[value] }))]}
+                    onChange={(move) => setForm(f.id, { move: move || null })}
+                  />
+                </Field>
+                <Field label="Diễn giải" hint="Biên kịch AI đọc phần này để đưa chiêu vào đúng lúc.">
+                  <textarea rows={2} className={inputClass} value={f.describe} maxLength={300} placeholder="Ví dụ: đập tay xuống đất, đá trồi lên siết chân đối thủ" onChange={(e) => setForm(f.id, { describe: e.target.value })} />
+                </Field>
                 <div className="flex flex-wrap items-center gap-2">
+                  <Btn icon="play_circle" busy={busy === `play${f.id}`} disabled={!!busy} onClick={() => void playSkill(f)}>Xem tung chiêu</Btn>
                   <Btn icon="visibility" disabled={f.id === shown} onClick={() => setShown(f.id)}>{f.id === shown ? "Đang xem" : "Xem thử"}</Btn>
                   <Btn icon="add_reaction" busy={busy === `awake${ICON}${f.id}`} onClick={() => pickAwake(ICON + f.id)}>{f.icon ? "Đổi biểu tượng" : "Tải biểu tượng"}</Btn>
                   {f.icon && <Btn icon="close" onClick={() => setForm(f.id, { icon: null })}>Bỏ biểu tượng</Btn>}

@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point,
+  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmVoice, ImportPlan, Point,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -32,9 +32,9 @@ const ep = (pid: string, eid: string) => `/projects/${pid}/episodes/${eid}`;
 
 export const filmApi = {
   list: () => request<FilmCard[]>("/projects"),
-  create: (body: { name?: string; story?: string; sample?: boolean }) => request<FilmOverview>("/projects", "POST", body),
+  create: (body: { name?: string; story?: string; sample?: boolean; aspect?: Aspect }) => request<FilmOverview>("/projects", "POST", body),
   get: (pid: string) => request<FilmOverview>(`/projects/${pid}`),
-  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator">>) =>
+  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "logo">>) =>
     request<FilmOverview>(`/projects/${pid}`, "PUT", body),
   remove: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, "DELETE"),
 
@@ -48,14 +48,20 @@ export const filmApi = {
   },
   importCharacters: (pid: string, characters: CharacterDraft[]) =>
     request<FilmOverview>(`/projects/${pid}/characters/import`, "POST", { characters }),
-  previewCharacter: (pid: string, character: FilmCharacter, form: string) =>
-    request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character, form }),
+  previewCharacter: (pid: string, character: FilmCharacter, form: string, act = false) =>
+    request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character, form, act }),
   joints: () => request<Record<string, Point>>("/joints"),
-  upload: (pid: string, kind: "head" | "body" | "icon" | "background", file: File) => {
+  upload: (pid: string, kind: "head" | "body" | "icon" | "logo" | "background", file: File, keep = false) => {
     const form = new FormData();
     form.append("kind", kind);
+    form.append("keep", String(keep));
     form.append("file", file);
     return request<{ file: string }>(`/projects/${pid}/images`, "POST", form);
+  },
+  cutSheet: (pid: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ files: string[]; joints: Record<string, Point> }>(`/projects/${pid}/sheet`, "POST", form);
   },
   fileUrl: (pid: string, file: string) => `${API_BASE_URL}/outputs/films/${pid}/files/${file}`,
 

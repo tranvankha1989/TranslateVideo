@@ -12,7 +12,7 @@ from .store import FilmError, change
 
 MAX_TEXT = 60_000
 MAX_CHARACTERS = 20
-LONG = {"role": 60, "personality": 600, "address": 600, "status": 600}
+LONG = {"role": 60, "personality": 600, "appearance": 600, "address": 600, "status": 600}
 COLORS = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"]
 PITCHES = [0, -2, 1.5, -3.5, 2.5, -1]
 LABELS = {
@@ -21,6 +21,7 @@ LABELS = {
     "gender": ("gioi tinh",),
     "size": ("voc dang", "do tuoi"),
     "personality": ("tinh cach", "tinh tinh", "tinh cach nhan vat"),
+    "appearance": ("ngoai hinh", "ngoai hinh nhan vat", "dien mao", "trang phuc"),
     "address": ("cach xung ho", "xung ho"),
     "status": ("tinh trang", "tinh trang hien tai", "trang thai", "trang thai hien tai", "tinh trang luc dau phim"),
     "weapon": ("vu khi", "vu khi luc dau phim", "vu khi ban dau"),
@@ -35,6 +36,13 @@ ACCENTED = {w: ELEMENTS[k] for k, words in {
     "tho": "thổ", "dat": "đất", "da": "đá", "bang": "băng", "tuyet": "tuyết", "doc": "độc", "quang": "quang", "sang": "sáng", "am": "ám", "toi": "tối",
 }.items() for w in words.split()}
 STYLES = {"tia chop": "lightning", "boc chay": "fire", "vong xoay": "wind", "dong chay": "water", "manh bay": "earth"}
+MOVES = {"luong chuong": "beam", "phong luong chuong": "beam", "phong tia": "bolt", "tia set": "bolt", "ban tia": "bolt", "ban tia set": "bolt", "nem cau": "ball", "qua cau": "ball",
+         "nem cau no": "ball", "troi chan": "bind", "troi": "bind", "giang tu troi": "sky", "giang troi": "sky", "mua roi": "rain", "mua": "rain", "gai dam len": "spikes", "gai dam": "spikes",
+         "loc cuon": "tornado", "loc xoay": "tornado", "song tran": "wave", "song": "wave", "chem bay": "slash", "chem": "slash"}
+# chỉ có lời diễn giải thì đoán cách tung chiêu theo chữ trong đó
+GUESS = (("bind", r"trói|giam|khóa chân|khoá chân|quấn chân|cùm"), ("rain", r"mưa|trút xuống|rơi xuống như"), ("sky", r"từ (trên )?trời|giáng xuống|thiên thạch"),
+         ("tornado", r"lốc|cuốn (đối thủ|địch|bay)|vòi rồng"), ("wave", r"sóng|tràn tới|cuồn cuộn"), ("spikes", r"gai|cọc|nhọn.*(đất|mọc)|đâm lên"),
+         ("ball", r"quả cầu|cầu lửa|cục|ném"), ("slash", r"nhát chém|chém|lưỡi"), ("bolt", r"tia sét|tia điện|bắn tia|phóng tia"), ("beam", r"luồng|chùm"))
 NOTHING = ("", "khong", "khong co", "chua co", "chua ro", "none", "-")
 
 
@@ -58,23 +66,43 @@ def _choice(key: str, value: str) -> Optional[str]:
 
 
 def _forms(value: str) -> Optional[list[dict]]:
-    """Mỗi kỹ năng: Hệ - Tên gọi - Kiểu hiệu ứng - Màu; chỉ cần có hệ hoặc tên."""
+    """Mỗi kỹ năng: Hệ - Tên gọi - Cách tung chiêu - Kiểu hiệu ứng - Màu - Diễn giải; chỉ cần có hệ hoặc tên."""
     if _fold(value) in NOTHING:
         return []
     out = []
-    for piece in re.split(r"[;\n]" if re.search(r"[;\n]", value) else r"[;,\n]", value):
+    lines = [x for x in value.splitlines() if x.strip()]
+    pieces = []
+    dashes = lambda x: len(re.findall(r"\s[-–—|]\s", x))
+    for x in lines:
+        if dashes(x) < 3 and ";" not in x and len(lines) == 1:
+            pieces += x.split(",")
+            continue
+        for k, part in enumerate(x.split(";")):
+            if k and dashes(pieces[-1]) >= 3 and dashes(part) < 2:  # dấu chấm phẩy nằm trong lời diễn giải
+                pieces[-1] += ";" + part
+            else:
+                pieces.append(part)
+    for piece in pieces:
         piece = re.sub(r"^[\s*•\-–—]+|^\s*\d+[.)]\s*", "", piece).strip(" .")
         if not piece:
             continue
         parts = [x.strip(" .") for x in re.split(r"\s+[-–—|]\s+|\s*:\s*", piece)]
+        if _fold(parts[0]) in ("dien giai", "mo ta") and out:  # AI viết lời diễn giải xuống dòng riêng
+            out[-1]["describe"] = ", ".join(parts[1:])
+            continue
+        parts = [x for x in parts if _fold(x) not in ("dien giai", "mo ta", "cach tung chieu", "kieu hieu ung", "ten goi", "he") and x.lower() != "màu"] or parts
         head, rest = parts[0], parts[1:]
         if len(head) > 40:  # cả câu văn chứ không phải tên hệ
             return None
         form: dict = {}
         for x in list(rest):  # màu và kiểu hiệu ứng đứng đâu cũng nhận ra
-            color, style = re.search(r"#[0-9a-fA-F]{6}\b", x), STYLES.get(_fold(x))
-            if color:
-                form["color"] = color[0].lower()
+            color, style, move = re.fullmatch(r"\W*(#[0-9a-fA-F]{6})\W*", x), STYLES.get(_fold(x)), MOVES.get(_fold(re.sub(r"\(.*", "", x)))
+            if x is rest[0] and x is parts[1] and len(rest) > 1 and not color:
+                continue  # mục thứ hai là tên gọi, dù tên trùng chữ với một lựa chọn
+            if move and "move" not in form:
+                form["move"] = move
+            elif color:
+                form["color"] = color[1].lower()
             elif style:
                 form["style"] = style
             else:
@@ -84,7 +112,10 @@ def _forms(value: str) -> Optional[list[dict]]:
         words, known = (head.lower(), ELEMENTS) if value.isascii() else (head.lower(), ACCENTED)
         element = next((known[w] for w in re.findall(r"\w+", words) if w in known), "custom")
         plain = element != "custom" and (head.lower() in {**ELEMENTS, **ACCENTED} or _fold(head).startswith("he "))
-        out.append({**form, "element": element, "name": rest[0] if rest else "" if plain else head})
+        out.append({**form, "element": element, "name": rest[0] if rest else "" if plain else head, "describe": ", ".join(rest[1:])})
+    for form in out:
+        if form["describe"] and "move" not in form:
+            form["move"] = next((m for m, words in GUESS if re.search(words, form["describe"].lower())), None)
     return out
 
 
@@ -152,6 +183,8 @@ def _clean(raw: dict) -> Optional[CharacterDraft]:
         if isinstance(f, dict) and f.get("element") in ELEMENT_COLORS and len(data["forms"]) < MAX_FORMS:
             data["forms"].append(FilmForm(element=f["element"], name=str(f.get("name") or "").strip()[:40],
                                           color=f["color"] if re.fullmatch(r"#[0-9a-fA-F]{6}", str(f.get("color") or "")) else "#%02x%02x%02x" % ELEMENT_COLORS[f["element"]],
+                                          move=f.get("move") if f.get("move") in MOVES.values() else None,
+                                          describe=" ".join(str(f.get("describe") or "").split())[:300],
                                           style=f.get("style") if f.get("style") in STYLES.values() else "lightning" if f["element"] == "custom" else None))
     return CharacterDraft(**data)
 
@@ -192,16 +225,18 @@ async def _ask(text: str, writer) -> list[dict]:
         "Giữ nguyên tên riêng và câu chữ của người viết, chỉ rút gọn khi quá dài. Mục nào ghi chép không nói tới thì để trống, TUYỆT ĐỐI không bịa.\n"
         f"<<<\n{text}\n>>>\n"
         'Trả về JSON: {"characters": [{"name", "role": "vai trò trong phim, vài chữ, như Nhân vật chính, Sư phụ, Trùm cuối", "gender": "male|female hoặc trống", '
-        '"size": "adult|child hoặc trống", "personality": "tối đa 600 ký tự", "address": "cách xưng hô với từng người, tối đa 600 ký tự", '
+        '"size": "adult|child hoặc trống", "personality": "tối đa 600 ký tự", "appearance": "ngoại hình, tóc, trang phục, phụ kiện, màu sắc, tối đa 600 ký tự", "address": "cách xưng hô với từng người, tối đa 600 ký tự", '
         '"status": "tình trạng lúc đầu phim, tối đa 600 ký tự", "weapon": "none|sword|broken|staff|guns hoặc trống", '
-        '"forms": [{"element": "lightning|fire|wind|water|earth|ice|poison|light|dark|custom", "name": "tên gọi của kỹ năng", "style": "kiểu hiệu ứng lightning|fire|wind|water|earth (tia chớp, bốc cháy, vòng xoáy, dòng chảy, mảnh bay) hoặc trống", "color": "#rrggbb hoặc trống"}]}]}\n'
+        '"forms": [{"element": "lightning|fire|wind|water|earth|ice|poison|light|dark|custom", "name": "tên gọi của kỹ năng", "style": "kiểu hiệu ứng lightning|fire|wind|water|earth (tia chớp, bốc cháy, vòng xoáy, dòng chảy, mảnh bay) hoặc trống", "color": "#rrggbb hoặc trống", '
+        '"move": "cách tung chiêu: beam luồng chưởng|bolt phóng tia|ball ném cầu|bind trói chân|sky giáng từ trời|rain mưa rơi|spikes gai đâm lên|tornado lốc cuốn|wave sóng tràn|slash chém bay", '
+        '"describe": "diễn giải chiêu tung ra như thế nào, tối đa 300 ký tự"}]}]}\n'
         "forms là các hình thái, kỹ năng theo hệ sức mạnh; hệ nào ngoài danh sách thì ghi custom, không có thì để danh sách rỗng.", .1, check)
     return data["characters"]
 
 
 def merge(old: FilmCharacter, new: CharacterDraft) -> None:
     """Điền mục có trong file vào nhân vật đã có; hình, giọng và mục file không nhắc tới giữ nguyên."""
-    for k in ("role", "personality", "address", "status", "weapon"):
+    for k in ("role", "personality", "appearance", "address", "status", "weapon"):
         if getattr(new, k):
             setattr(old, k, getattr(new, k))
     if new.size:

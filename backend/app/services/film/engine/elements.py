@@ -23,6 +23,11 @@ KINDS = {
     "dark": ("fire", None, "moon", (138, 77, 255), "blaze"),
     "custom": ("lightning", None, "star", (255, 213, 74), "thunder"),
 }
+# cách tung chiêu (vẽ trong moves.py)
+MOVES = ("beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash")
+BY_ELEMENT = {"lightning": "bolt", "fire": "ball", "wind": "tornado", "water": "wave", "earth": "bind",
+              "ice": "spikes", "poison": "rain", "light": "sky", "dark": "slash"}
+BY_STYLE = {"lightning": "bolt", "fire": "ball", "wind": "tornado", "water": "wave", "earth": "rain"}
 STYLES = ("lightning", "fire", "wind", "water", "earth")
 COLORS = {k: v[3] for k, v in KINDS.items()}
 # Dấu ấn trên trán, vẽ trong khung -1..1 (x hướng ra trước mặt, y hướng lên)
@@ -41,8 +46,14 @@ MARKS["ice"] = [[(np.sin(t) * r + np.cos(t) * w, np.cos(t) * r - np.sin(t) * w) 
 BONES = ((NECK, LE), (LE, LH), (NECK, RE), (RE, RH), (HIP, LK), (LK, LF), (HIP, RK), (RK, RF), (NECK, HIP))
 
 
-def make(element: str, col=None, image=None, style=None, icon=None) -> dict:
+def move_of(element, style, move) -> str:
+    """Cách tung chiêu người dùng chọn; chưa chọn thì theo hệ."""
+    return move if move in MOVES else BY_ELEMENT.get(element) or BY_STYLE.get(style, "beam")
+
+
+def make(element: str, col=None, image=None, style=None, icon=None, move=None) -> dict:
     """Thông số vẽ của một hình thái. style đổi kiểu chuyển động của hệ; icon là đường dẫn biểu tượng người dùng tải lên."""
+    move = move_of(element, style, move)
     motion, chip, sign, base, sound = KINDS.get(element) or KINDS["lightning"]
     if style in STYLES and style != motion:
         motion = style
@@ -51,7 +62,7 @@ def make(element: str, col=None, image=None, style=None, icon=None) -> dict:
             sound = KINDS[style][4]
     if motion == "earth":
         chip = chip or "rock"
-    return {"el": motion, "chip": chip, "mark": sign, "col": col or bgr(*base), "sound": sound, "image": image, "icon": icon,
+    return {"el": motion, "chip": chip, "mark": sign, "col": col or bgr(*base), "sound": sound, "image": image, "icon": icon, "move": move,
             "extra": motion != "earth" and bool(chip or icon)}  # mảnh hay biểu tượng bay thêm bên cạnh hiệu ứng chính
 
 

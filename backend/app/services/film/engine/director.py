@@ -10,8 +10,8 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import elements
-from .draw import RR, bgr, circ, line, poly
+from . import elements, moves
+from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
 from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, pose, ss
 from .stage import NV, Canh, cape, scarf
 
@@ -59,7 +59,8 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
         look["head_image"] = str(files_dir / L["head_image"])
         look["hair"] = "fire" if look["hair"] == "fire" else None
     if mode == "body" and L.get("body_image") and (files_dir / L["body_image"]).is_file():
-        look.update(body_image=str(files_dir / L["body_image"]), joints=L.get("joints") or {}, scarf=None, hat=False)
+        look.update(body_image=str(files_dir / L["body_image"]), joints=L.get("joints") or {}, scarf=None, hat=False,
+                    faces={k: _file(files_dir, v) for k, v in (L.get("faces") or {}).items() if _file(files_dir, v)})
     normal = look.get("body_image") or look.get("head_image")
     shared = _file(files_dir, L.get("awake_image")) if normal else None
     look["forms"] = {}
@@ -67,7 +68,7 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
         el = m.get("element")
         col = bgr(*_rgb(m.get("color"), elements.COLORS.get(el, elements.COLORS["lightning"])))
         own = _file(files_dir, m.get("image")) if normal else None
-        look["forms"][m["id"]] = elements.make(el, col, own or ((shared, normal, col) if shared else None), m.get("style"), _file(files_dir, m.get("icon")))
+        look["forms"][m["id"]] = elements.make(el, col, own or ((shared, normal, col) if shared else None), m.get("style"), _file(files_dir, m.get("icon")), m.get("move"))
     return look
 
 
@@ -130,12 +131,14 @@ class Director:
                 first.setdefault(who, "stay")
         stay = [w for w, how in first.items() if how == "stay"][:5]
         slots = {1: [-60], 2: [-260, 260], 3: [-400, 20, 400], 4: [-540, -180, 180, 540], 5: [-640, -320, 0, 320, 640]}.get(len(stay), [])
+        if TALL:  # khổ dọc hẹp: đứng gần nhau hơn
+            slots = [x * (.8 if len(stay) <= 2 else .62) for x in slots]
         shift = 120 if self.limit[0] == -560 and len(stay) <= 2 else 0
         for who, x in zip(stay, slots):
             self._spawn(who, max(self.limit[0], min(self.limit[1], x + shift)), 1 if x < 0 else -1, 0)
         self._cam_wide(0, cut=True)
         if self.scene.get("caption"):
-            S.txt.append((10, 100, self.scene["caption"].upper(), 250, 64, (255, 244, 222)))
+            S.txt.append((10, 100, self.scene["caption"].upper(), 470 if TALL else 250, 64, (255, 244, 222)))
             self.t = 40
         if self.scene.get("prop") == "burning_temple":
             S.pre.append(burning_temple)
@@ -246,12 +249,12 @@ class Director:
         def view(q, people=tuple(people), t0=t):
             xs = [p.x(q) for p in people if p.vis[-1][1] or q < p.vis[-1][0]] or [0]
             lo, hi = min(xs), max(xs)
-            return (lo + hi) / 2 - (170 if far < 1 else 0), 172, float(np.clip(1500 / (hi - lo + 640), .72, 1.35)) * far + zoom + .0006 * min(q - t0, 300)
+            return (lo + hi) / 2 - (170 if far < 1 else 0), 172, float(np.clip(960 / (hi - lo + 350), .55, 1.35) if TALL else np.clip(1500 / (hi - lo + 640), .72, 1.35)) * far + zoom + .0006 * min(q - t0, 300)
 
         self._cam(t, "cat" if cut else .12, view)
 
     def _cam_fight(self, t, a, b, cut=True):
-        self._cam(t, "cat" if cut else .17, lambda q: ((a.x(q) + b.x(q)) / 2, 160, np.clip(1180 / (abs(a.x(q) - b.x(q)) + 430), .8, 1.6)))
+        self._cam(t, "cat" if cut else .17, lambda q: ((a.x(q) + b.x(q)) / 2, 160, np.clip(860 / (abs(a.x(q) - b.x(q)) + 340), .6, 1.6) if TALL else np.clip(1180 / (abs(a.x(q) - b.x(q)) + 430), .8, 1.6)))
 
     def _cam_close(self, t, a, zoom=1.95, dy=0):
         low = self.state.get(a.id) != "stand"
@@ -309,6 +312,7 @@ class Director:
         self._idle(who, t, 10)
         emo = b.get("emotion") or "normal"
         a.eye.append((t, EYES.get(emo, "normal")))
+        a.mood.append((t, emo))
         if self.last_speaker == who:
             self._cam_close(t, a, 2.45)
         elif o and self.shot_no % 4 == 3:
@@ -328,6 +332,7 @@ class Director:
                 f = a.f(t)
                 a.aim(t + 14, min(end, t + 52), "L", lambda q, a=a, f=f: a.goc(q)[CHEST] + [f * 90, 6 + 10 * np.sin(q / 5)])
         a.eye.append((end + 6, "normal"))
+        a.mood.append((end + 6, "normal"))
         self.t = end + 11
 
     def do_narrate(self, b):
@@ -566,12 +571,15 @@ class Director:
         self._face(a, v, t)
         self._face(v, a, t)
         gap = abs(a.x(t) - v.x(t))
-        if gap < 620:
-            back = (660 - gap)
+        room = 540 if TALL else 660
+        if gap < room - 40:
+            back = room - gap
             v.move(t, t + 16, max(self.limit[0], min(self.limit[1], v.x(t) + a.f(t) * back)), "out")
             v.play(t, "02_09", 160, 182, .75, bl=8)
         fire = self.looks[a.id]["hair"] == "fire"
-        form = form_of(a.look, self.weapons[a.id + AWAKE]) if a.id + AWAKE in self.weapons else None
+        own = a.look["forms"].get(b.get("form"))  # chiêu chọn riêng cho bước này, không cần đổi hình thái
+        form = own or (form_of(a.look, self.weapons[a.id + AWAKE]) if a.id + AWAKE in self.weapons else None)
+        move = form["move"] if form else "beam"
         cols = elements.tones(form["col"]) if form else (bgr(226, 60, 30), bgr(255, 170, 40), bgr(255, 250, 214)) if fire else (bgr(40, 130, 240), bgr(120, 220, 255), bgr(255, 255, 255))
         light = cols[2][::-1]
         a.eye.append((t, "angry"))
@@ -586,15 +594,19 @@ class Director:
             v.play(c1 - 5, "02_09", 184, 197, 1.4, bl=4)
             v.play(c1 + 8, "02_09", 195, 196, .02, bl=4)
             v.hot.append((c0, c2 + 10))
-        elif blocked:
+        elif blocked and move == "beam":
             v.play(c1 - 4, "87_03", 31, 56, .62, bl=5)
             v.yk.append((c1 - 2, c2 - 8, 250))
         S.dim.append((c0, c2, .45))
-        S.shk += [(c1, 18)] + [(c1 + k * 6, 8) for k in range(1, 9)]
-        S.sfx += [(c0, "charge", .9, 0), (c1, "beam", 1., 0), (c2 - 2, "boom", .8, 0)]
-        if form:
-            S.sfx += [(c1, form["sound"], .8, 0), (c1 + 24, form["sound"], .5, 0)]
-        S.post.append(_beam(a, v, c0, c1, c2, cols, blocked and blade, fire, form))
+        if move == "beam":
+            S.shk += [(c1, 18)] + [(c1 + k * 6, 8) for k in range(1, 9)]
+            S.sfx += [(c0, "charge", .9, 0), (c1, "beam", 1., 0), (c2 - 2, "boom", .8, 0)]
+            if form:
+                S.sfx += [(c1, form["sound"], .8, 0), (c1 + 24, form["sound"], .5, 0)]
+            S.post.append(_beam(a, v, c0, c1, c2, cols, blocked and blade, fire, form))
+        else:
+            moves.prepare(S, a, v, move, form, c0, c1, c2, blocked, a.f(c0 + 1))
+            S.post.append(moves.paint(move, a, v, form, c0, c1, c2, blocked))
         self._cam_close(t, a, 1.45, -5)
         self._cam_wide(c1 - 7, True, .05)
         S.flash.append((c2 - 2, 8, light if form else (255, 240, 214) if fire else (220, 240, 255)))
@@ -943,20 +955,21 @@ def card(title: str, subtitle: str, seconds=3.6) -> Canh:
     S.end = seconds * 30
     S.cams = [(0, .1, (0, 0, 1))]
     S.bar = [(0, 0)]
+    mid = 930 if TALL else 600
 
     def dust(f, fx, v, q, i):
-        quang(fx, (480, 250), 380, (.05, .15, .25))
+        quang(fx, (W // 4, Ht * .23), 380, (.05, .15, .25))
         for k in range(46):
             r = RR[k * 11]
-            circ(f, ((r[0] * 2100 + q * (2 + 3 * r[1])) % 2000 - 40, (r[2] * 1100 + q * (1.4 + 2 * r[3])) % 1080), 1.6 + 2 * r[4], bgr(120, 96, 70))
-        line(f, (960 - 260 * min(1, q / 20), 600), (960 + 260 * min(1, q / 20), 600), bgr(214, 160, 84), 3)
+            circ(f, ((r[0] * 2100 + q * (2 + 3 * r[1])) % (W + 80) - 40, (r[2] * 1100 * Ht / 1080 + q * (1.4 + 2 * r[3])) % Ht), 1.6 + 2 * r[4], bgr(120, 96, 70))
+        line(f, (W / 2 - 260 * min(1, q / 20), mid), (W / 2 + 260 * min(1, q / 20), mid), bgr(214, 160, 84), 3)
         return f
 
     S.pre = [dust]
     size = 104 if len(title) <= 24 else 78 if len(title) <= 34 else 58
-    S.txt = [(8, S.end, title.upper(), 500, size, (255, 232, 190))]
+    S.txt = [(8, S.end, title.upper(), mid - (160 if TALL else 100), size, (255, 232, 190))]
     if subtitle:
-        S.txt.append((20, S.end, subtitle, 680, 50, (226, 110, 90)))
+        S.txt.append((20, S.end, subtitle, mid + (110 if TALL else 80), 50, (226, 110, 90)))
     S.sfx = [(4, "drum", .9, 0), (24, "drum", .6, 0), (0, "wind", 1., 0)]
     S.fin, S.fout = 6, 10
     S.xong()

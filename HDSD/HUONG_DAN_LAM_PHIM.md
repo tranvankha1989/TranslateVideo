@@ -4,6 +4,10 @@ Vào mục **Làm phim** ở thanh bên trái. Mỗi phim là một dự án ri�
 
 Lần đầu, bấm **Mở phim mẫu** để có sẵn phim "Chiếc nón của sư phụ" (4 nhân vật, Tập 1 đủ kịch bản), rồi viết tiếp Tập 2.
 
+**Khổ phim:** khi tạo phim chọn **Ngang 16:9** (YouTube, TV) hoặc **Dọc 9:16** (TikTok, Shorts, Reels). Đổi sau ở cuối trang phim cũng được, nhưng các cảnh đã dựng phải dựng lại.
+
+**Logo bản quyền:** ở cuối trang phim, bấm **Tải logo lên**, chọn một trong 4 góc, kéo kích thước và độ rõ, rồi **Lưu logo**. Logo hiện suốt mọi tập, được gắn lúc ghép tập. Đổi logo thì chỉ cần ghép lại.
+
 ## 1. Tạo nhân vật
 
 Trong trang phim, bấm **Thêm nhân vật**. Lưu xong một người thì bấm lại để thêm người tiếp theo, mỗi phim tối đa 20 người, mỗi cảnh nên có không quá 4 người. Ghi **Vai trò** (chọn gợi ý như Nhân vật chính, Sư phụ, Trùm cuối, hoặc tự gõ) để biên kịch AI viết đúng vai. Có 3 cách làm ngoại hình:
@@ -16,7 +20,16 @@ Trong trang phim, bấm **Thêm nhân vật**. Lưu xong một người thì b�
 
 Với hình vẽ toàn thân: hình một người đứng thẳng, tay chân dang nhẹ, nền trắng hoặc trong suốt. App tự bỏ nền, sau đó bạn kéo các chấm xanh tới đúng khớp (vai, khuỷu, gối…). Hình xem thử bên trên đổi theo.
 
-**Điền nhanh:** không cần gõ tay tên, vai trò, tính cách, cách xưng hô, tình trạng, vũ khí và các kỹ năng (hệ, tên gọi, kiểu hiệu ứng, màu).
+**Nhờ AI vẽ trọn bộ trong một tấm hình:** cách nhanh nhất để có nhân vật riêng, biết đổi nét mặt và mấp máy miệng khi nói.
+
+1. Điền vai trò, tính cách, ngoại hình, kỹ năng của nhân vật (hoặc dùng **Điền nhanh** bên dưới).
+2. Bấm **Chép câu lệnh vẽ**, dán vào ChatGPT hoặc Gemini để tạo hình. Tấm hình có một dáng đứng, 9 khuôn mặt và biểu tượng của tối đa 5 kỹ năng đầu.
+3. Sao chép tấm hình, quay lại app bấm **Ctrl+V** (hoặc **Dán hình**, **chọn file hình**, kéo thả). App tự cắt, tự đặt khớp xương và gắn vào nhân vật.
+4. Mảnh nào sai tên thì chọn lại ngay dưới mảnh đó. Khớp nào lệch thì kéo chấm xanh.
+
+Không cần vẽ từng động tác: app tự cho dáng đứng đó đi, chạy, đánh, ngã. AI vẽ sai bố cục (thiếu mặt, các hình dính nhau, nền không trơn) thì bảo AI vẽ lại.
+
+**Điền nhanh:** không cần gõ tay tên, vai trò, tính cách, cách xưng hô, tình trạng, vũ khí và các kỹ năng (hệ, tên gọi, cách tung chiêu, kiểu hiệu ứng, màu, diễn giải).
 
 1. Trong trang phim bấm **Nhập nhiều nhân vật**, rồi **Chép câu lệnh cho AI**.
 2. Dán vào ChatGPT hoặc Gemini, thay dòng cốt truyện bằng truyện của bạn.
@@ -30,10 +43,14 @@ Nội dung đúng mẫu được đọc ngay, không cần Gemini API Key. Viế
 
 **Thức tỉnh và các hình thái:** dành cho nhân vật có nhiều kỹ năng, mỗi kỹ năng một vẻ khác nhau.
 
-1. Tải hình thường (chưa có dấu ấn) ở phần Ngoại hình.
+1. Tải hình thường (chưa có dấu ấn) ở phần Hình nhân vật.
 2. Bấm **Thêm hình thái** cho từng kỹ năng: chọn hệ (Lôi, Hỏa, Phong, Thủy, Thổ, Băng, Độc, Quang, Ám), màu và tên. Mỗi người tối đa 20 hình thái. Kỹ năng khác thì chọn hệ **Tự tạo**, chọn kiểu hiệu ứng (tia chớp, bốc cháy, vòng xoáy, dòng chảy, mảnh bay), rồi **Tải biểu tượng** của riêng bạn (hình bông hoa, đầu rồng, thanh kiếm…). Biểu tượng thành dấu ấn trên trán, bay quanh người và bay theo chưởng.
 3. Dấu ấn trên trán được app tự vẽ theo hệ. Muốn dùng dấu ấn trong hình bạn vẽ thì bấm **Tải hình có dấu ấn**. Chỉ cần một hình, cùng dáng, cùng khổ với hình thường, chỉ khác dấu ấn: app tự đổi màu dấu ấn theo từng hình thái. Hình thái nào muốn khác hẳn thì bấm **Tải hình riêng**.
 4. Trong truyện tranh, thêm khung **Thức tỉnh / đổi hình thái** vào đúng lúc bạn muốn. Lần đầu là cảnh thức tỉnh lớn; đang thức tỉnh mà đổi sang hệ khác thì chuyển nhanh.
+
+**Cách tung chiêu** quyết định kỹ năng ra đòn như thế nào: Phóng tia, Ném cầu, Trói chân, Giáng từ trời, Mưa rơi, Gai đâm lên, Lốc cuốn, Sóng tràn, Chém bay, Luồng chưởng. Không chọn thì theo hệ: Lôi phóng tia, Hỏa ném cầu lửa, Thổ trói chân, Phong lốc cuốn, Thủy sóng tràn, Băng gai đâm, Độc mưa rơi, Quang giáng từ trời, Ám chém bay. Ô **Diễn giải** tả chiêu bằng lời để biên kịch AI dùng đúng lúc. Bấm **Xem tung chiêu** để xem đoạn phim ngắn.
+
+Trong khung **Tung chưởng**, chọn **Chiêu** để ra đúng kỹ năng mình muốn mà không cần đổi hình thái.
 
 Sau đó vũ khí và khung **Tung chưởng** tự mang hiệu ứng của hệ đang dùng. Nhân vật giữ hình thái qua các cảnh và tập sau, tới khi có khung **Hết thức tỉnh**.
 

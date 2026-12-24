@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { filmApi } from "@/features/film/api";
 import { CharacterEditor } from "@/features/film/components/CharacterEditor";
+import { FilmFrame } from "@/features/film/components/FilmFrame";
 import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
@@ -41,7 +42,7 @@ export default function FilmProject() {
   }, [characters, projectId]);
 
   const save = useCallback(
-    async (patch: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator">>) => {
+    async (patch: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "logo">>) => {
       try {
         setFilm(await filmApi.update(projectId, patch));
       } catch (e) {
@@ -172,6 +173,8 @@ export default function FilmProject() {
         </div>
         <Narrator film={film} onSave={(narrator) => save({ narrator })} />
       </section>
+
+      <FilmFrame film={film} onSave={save} />
 
       {editing && (
         <CharacterEditor projectId={projectId} character={editing.character} isNew={editing.isNew} onClose={() => setEditing(null)} onSaved={setFilm} />

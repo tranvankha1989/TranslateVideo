@@ -11,6 +11,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmReview, Fil
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
 from .engine.director import AWAKE, next_weapons
+from .engine.elements import move_of
 from .store import FilmError, scene_of, script_hash, start_weapons
 
 Report = Callable[[str, float], None]
@@ -30,7 +31,8 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"leave","who","side","run"}
 - {"type":"fight","who","target","length":"short|long"}  who THẮNG hiệp này, target bị đánh văng ra nhưng vẫn đứng được
 - {"type":"shoot","who","target","shots":1-10,"result":"hit|miss"}  hit = trúng đạn ngã xuống
-- {"type":"special","who","target","result":"hit|block"}  tung chưởng; block = target đỡ được
+- {"type":"special","who","target","result":"hit|block"}  tung chưởng; block = target đỡ được.
+  Thêm "form":"id hình thái của who" để ra đúng chiêu của hình thái đó (xem "cách ra chiêu" và "diễn giải"); bỏ trống thì dùng hình thái đang mang.
 - {"type":"finish","who","target"}  đòn quyết định, target ngã
 - {"type":"fall","who"}, {"type":"get_up","who"}, {"type":"kneel","who"}
 - {"type":"break_weapon","who"}  kiếm của who gãy (chỉ khi who đang cầm kiếm lành)
@@ -62,6 +64,10 @@ ROLES = {"main": "nhân vật chính", "ally": "đồng đội của nhân vật
 ELEMENTS = {"lightning": "lôi", "fire": "hoả", "wind": "phong", "water": "thuỷ", "earth": "thổ",
             "ice": "băng", "poison": "độc", "light": "quang (ánh sáng)", "dark": "ám (bóng tối)", "custom": "riêng"}
 
+MOVES = {"beam": "phóng luồng chưởng thẳng", "bolt": "phóng tia giật liên hồi", "ball": "ném quả cầu lớn rồi nổ", "bind": "trồi lên từ đất trói chân đối thủ",
+         "sky": "giáng đòn từ trên trời", "rain": "mưa mảnh nhọn rơi xuống", "spikes": "gai đâm lên từ đất chạy tới đối thủ", "tornado": "lốc xoáy cuốn đối thủ lên",
+         "wave": "sóng lớn tràn tới", "slash": "các nhát chém bay liên tiếp"}
+
 
 def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
     rows = []
@@ -70,7 +76,8 @@ def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
         rows.append({"id": c.id, "tên": c.name, "tính cách": c.personality, "xưng hô": c.address, "tình trạng": c.status,
                      "vóc dáng": "trẻ em" if c.look.size == "child" else "người lớn", "đang cầm": w,
                      **({"vai trò": ROLES.get(c.role, c.role)} if c.role else {}),
-                     **({"các hình thái": [{"id": m.id, "tên": m.name or ELEMENTS[m.element], "hệ": ELEMENTS[m.element]} for m in c.look.forms]} if c.look.forms else {}),
+                     **({"các hình thái": [{"id": m.id, "tên": m.name or ELEMENTS[m.element], "hệ": ELEMENTS[m.element], "cách ra chiêu": MOVES[move_of(m.element, m.style, m.move)],
+                                               **({"diễn giải": m.describe} if m.describe else {})} for m in c.look.forms]} if c.look.forms else {}),
                      **({"đang ở hình thái": weapons[c.id + AWAKE]} if c.id + AWAKE in (weapons or {}) else {})})
     return json.dumps(rows, ensure_ascii=False, indent=0)
 
@@ -111,7 +118,7 @@ def _script(scenes: list[FilmScene]) -> str:
         d = s.model_dump(exclude={"approved_hash", "background_image"})
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text",), "enter": ("who", "side", "run"),
                 "leave": ("who", "side", "run"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
-                "special": ("who", "target", "result"), "finish": ("who", "target"), "get_weapon": ("who", "weapon"), "wait": ("seconds",), "awaken": ("who", "form")}
+                "special": ("who", "target", "result", "form"), "finish": ("who", "target"), "get_weapon": ("who", "weapon"), "wait": ("seconds",), "awaken": ("who", "form")}
         d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",))}} for b in d["beats"]]
         keep.append(d)
     return json.dumps(keep, ensure_ascii=False)
@@ -137,10 +144,10 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         if kind in ("fight", "shoot", "special", "finish") and (not b["target"] or b["target"] == b["who"]):
             continue
         form = str(b.pop("form", "") or "").lower()
-        if kind == "awaken":  # AI ghi id, tên hay hệ đều nhận
+        if kind in ("awaken", "special"):  # AI ghi id, tên hay hệ đều nhận
             mine = next(c for c in project.characters if c.id == b["who"]).look.forms
             hit = next((m for m in mine if form and form in (m.id.lower(), m.name.lower(), m.element, ELEMENTS[m.element])), None)
-            b["form"] = (hit or mine[0]).id if mine else None
+            b["form"] = hit.id if hit else mine[0].id if mine and kind == "awaken" else None
         try:
             beats.append(FilmBeat(**b))
         except ValidationError as exc:

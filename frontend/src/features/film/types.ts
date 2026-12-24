@@ -16,6 +16,9 @@ export interface FilmVoice {
 export type EffectStyle = "lightning" | "fire" | "wind" | "water" | "earth";
 export type Element = EffectStyle | "ice" | "poison" | "light" | "dark" | "custom";
 
+export type Move = "beam" | "bolt" | "ball" | "bind" | "sky" | "rain" | "spikes" | "tornado" | "wave" | "slash";
+export type Face = "normal" | "talk" | "closed" | "angry" | "angry_talk" | "sad" | "sad_talk" | "scared" | "surprised";
+
 /** Một hình thái sau khi thức tỉnh. */
 export interface FilmForm {
   id: string;
@@ -26,6 +29,10 @@ export interface FilmForm {
   color: string;
   /** Hình riêng; null thì app lấy hình có dấu ấn rồi đổi màu. */
   image: string | null;
+  /** Cách tung chiêu; null là theo hệ. */
+  move: Move | null;
+  /** Diễn giải chiêu tung ra như thế nào. */
+  describe: string;
   /** Biểu tượng riêng: làm dấu ấn trên trán và bay quanh người. */
   icon: string | null;
 }
@@ -47,12 +54,15 @@ export interface FilmLook {
   awake_image: string | null;
   forms: FilmForm[];
   joints: Record<string, Point>;
+  /** Các nét mặt thay cho cái đầu của hình toàn thân. */
+  faces: Partial<Record<Face, string>>;
 }
 
 export interface FilmCharacter {
   id: string;
   name: string;
   personality: string;
+  appearance: string;
   address: string;
   status: string;
   /** Viết tự do. */
@@ -69,6 +79,7 @@ export interface CharacterDraft {
   gender: "" | "male" | "female";
   size: "" | "adult" | "child";
   personality: string;
+  appearance: string;
   address: string;
   status: string;
   weapon: Weapon | null;
@@ -141,12 +152,27 @@ export interface FilmCard {
   cover_url: string | null;
 }
 
+export type Aspect = "landscape" | "portrait";
+export type Corner = "tl" | "tr" | "bl" | "br";
+
+/** Logo bản quyền in lên mọi tập khi ghép. */
+export interface FilmLogo {
+  file: string;
+  corner: Corner;
+  /** Phần trăm bề ngang phim. */
+  size: number;
+  opacity: number;
+}
+
 export interface FilmBase {
   id: string;
   name: string;
   story: string;
   threads: string[];
   narrator: FilmVoice;
+  /** Khổ phim: ngang 16:9 hoặc dọc 9:16. */
+  aspect: Aspect;
+  logo: FilmLogo | null;
   characters: FilmCharacter[];
 }
 

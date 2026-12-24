@@ -29,18 +29,23 @@ BONES = [
 SIZE = 900
 
 
-def read_rgba(path: Path) -> np.ndarray:
-    img = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_UNCHANGED)
+def decode(data: np.ndarray) -> np.ndarray:
+    img = cv2.imdecode(data, cv2.IMREAD_UNCHANGED)
     if img is None:
         raise ValueError("Không đọc được hình.")
     if img.dtype != np.uint8:
         img = (img / 257).astype(np.uint8)
     if img.ndim == 2:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    return img
+
+
+def read_rgba(path: Path, keep=False) -> np.ndarray:
+    img = decode(np.fromfile(str(path), np.uint8))
     if img.shape[2] == 4 and (img[..., 3] < 250).any():  # ảnh chụp màn hình có kênh trong suốt nhưng nền vẫn đặc
         return img
     img = img[..., :3].copy()
-    return np.dstack([img, _cut_out(img)])
+    return np.dstack([img, np.full(img.shape[:2], 255, np.uint8) if keep else _cut_out(img)])
 
 
 def _cut_out(img: np.ndarray) -> np.ndarray:
@@ -76,12 +81,12 @@ def _picture(src) -> np.ndarray:
     return img
 
 
-def save_clean_png(src: bytes, dest: Path) -> tuple[int, int]:
-    """Chuẩn hoá hình tải lên: bỏ nền, cắt sát, thu nhỏ, lưu PNG trong suốt."""
+def save_clean_png(src: bytes, dest: Path, keep=False) -> tuple[int, int]:
+    """Chuẩn hoá hình tải lên: bỏ nền (trừ khi keep), cắt sát, thu nhỏ, lưu PNG trong suốt."""
     tmp = dest.with_suffix(".src")
     tmp.write_bytes(src)
     try:
-        img = read_rgba(tmp)
+        img = read_rgba(tmp, keep)
     finally:
         tmp.unlink(missing_ok=True)
     ys, xs = np.where(img[..., 3] > 20)
@@ -169,9 +174,29 @@ def paste(im, piece, M):
     im[y0:y1, x0:x1] = (im[y0:y1, x0:x1] * (1 - a) + q[..., :3] * a).astype(np.uint8)
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None):
-    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh)."""
-    pieces, size = _pieces(path, tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items())), cape)
+def _skull(piece) -> tuple[np.ndarray, float]:
+    """Tâm và bán kính vòng tròn lớn nhất nằm trọn trong hình cái đầu, để khớp hai cái đầu với nhau."""
+    m = cv2.copyMakeBorder((piece[..., 3] > 110).astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_CONSTANT)
+    _, r, _, at = cv2.minMaxLoc(cv2.distanceTransform(m, cv2.DIST_L2, 5))
+    return np.array(at, float) - 1, r
+
+
+@lru_cache(maxsize=64)
+def _face(path, src, joints, cape):
+    """(khuôn mặt, phép đặt nó vào chỗ cái đầu của hình toàn thân, phần dưới cằm giữ lại của đầu cũ)."""
+    head = _pieces(src, joints, cape)[0]["head"][0]
+    face = read_rgba(Path(path))
+    (c, r), (c2, r2) = _skull(head), _skull(face)
+    g = r / max(r2, 1)
+    under = head.copy()
+    under[:max(0, int(c[1] + r * .7)), :, 3] = 0  # cổ, tóc dài xoã dưới cằm
+    return face, np.array([[g, 0, c[0] - g * c2[0]], [0, g, c[1] - g * c2[1]], [0, 0, 1]]), under
+
+
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None):
+    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu."""
+    joints = tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items()))
+    pieces, size = _pieces(path, joints, cape)
     q = np.array([v.p(*a) for a in p])
     up = q[NECK] - q[HIP]
     sh = q[NECK] - up * .10
@@ -196,6 +221,10 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None):
         if flat is not None:
             piece = piece.copy()
             piece[..., :3] = flat
+        elif face and name == "head":
+            img, put, piece = _face(face, path, joints, cape)
+            paste(im, piece, M)
+            piece, M = img, M @ put
         paste(im, piece, M)
 
 

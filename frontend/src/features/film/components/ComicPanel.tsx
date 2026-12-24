@@ -48,7 +48,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
 
   return (
     <article className={cn("flex flex-col rounded-xl border-2 bg-[#0b101c]", open ? "border-primary/60" : "border-black")}>
-      <div className="relative aspect-video overflow-hidden rounded-t-[10px] bg-surface-dim">
+      <div className={cn("relative overflow-hidden rounded-t-[10px] bg-surface-dim", project.aspect === "portrait" ? "aspect-[9/16]" : "aspect-video")}>
         {image ? (
           <img src={image.url} alt={told} className={cn("size-full object-cover transition-opacity", !fresh && "opacity-40")} />
         ) : (
@@ -61,6 +61,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
         )}
         {spoken && (
           <Bubble
+            tall={project.aspect === "portrait"}
             text={beat.text}
             narrate={beat.type === "narrate"}
             loud={beat.emotion === "angry" || beat.emotion === "scared"}
@@ -99,6 +100,8 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
 }
 
 interface BubbleProps {
+  /** Khung dọc hẹp nên bong bóng rộng hơn. */
+  tall: boolean;
   text: string;
   narrate: boolean;
   loud: boolean;
@@ -108,7 +111,7 @@ interface BubbleProps {
 }
 
 /** Bong bóng thoại đặt phía trên đầu người nói; bấm vào là gõ sửa lời ngay. */
-function Bubble({ text, narrate, loud, tail, locked, onChange }: BubbleProps) {
+function Bubble({ tall, text, narrate, loud, tail, locked, onChange }: BubbleProps) {
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -118,9 +121,10 @@ function Bubble({ text, narrate, loud, tail, locked, onChange }: BubbleProps) {
   }, [text]);
 
   const x = tail && tail[0] > 0.02 && tail[0] < 0.98 ? tail[0] : 0.5;
-  const left = Math.min(0.7, Math.max(0.3, x));
+  const half = tall ? 0.42 : 0.3;
+  const left = Math.min(1 - half, Math.max(half, x));
   return (
-    <div className={cn("absolute top-2 w-[56%]", narrate && "left-2")} style={narrate ? undefined : { left: `${left * 100}%`, transform: "translateX(-50%)" }}>
+    <div className={cn("absolute top-2", tall ? "w-[80%]" : "w-[56%]", narrate && "left-2")} style={narrate ? undefined : { left: `${left * 100}%`, transform: "translateX(-50%)" }}>
       <textarea
         ref={box}
         value={text}
@@ -138,7 +142,7 @@ function Bubble({ text, narrate, loud, tail, locked, onChange }: BubbleProps) {
         )}
       />
       {!narrate && tail && (
-        <svg viewBox="0 0 24 16" className="absolute top-full -mt-0.5 h-4 w-6 -translate-x-1/2" style={{ left: `${Math.min(88, Math.max(12, 50 + ((x - left) / 0.56) * 100))}%` }} aria-hidden>
+        <svg viewBox="0 0 24 16" className="absolute top-full -mt-0.5 h-4 w-6 -translate-x-1/2" style={{ left: `${Math.min(88, Math.max(12, 50 + ((x - left) / (tall ? 0.8 : 0.56)) * 100))}%` }} aria-hidden>
           <path d="M3 0 L13 15 L20 0" fill="white" stroke="black" strokeWidth="2" strokeLinejoin="round" />
         </svg>
       )}

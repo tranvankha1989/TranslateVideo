@@ -1,5 +1,6 @@
 """Bút vẽ của phim người que: nét, lửa, tia lửa, khói, chùm sáng, chữ, nền nhiều lớp."""
 
+import os
 from functools import lru_cache
 
 import cv2
@@ -8,7 +9,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .motion import HEAD, HIP, LF, RF
 
-W, Ht = 1920, 1080
+# Khổ phim: tiến trình vẽ được mở riêng cho từng việc nên khổ dọc báo qua biến môi trường
+TALL = os.environ.get("FILM_TALL") == "1"
+W, Ht = (1080, 1920) if TALL else (1920, 1080)
+OX, OY = W // 2, 1100 if TALL else 610  # điểm trên hình ứng với chỗ máy quay nhìn vào
 S = 16
 
 
@@ -39,7 +43,7 @@ class View:
         s.cx, s.cy, s.z, s.dx, s.dy = cx, cy, z, dx, dy
 
     def p(s, x, y):
-        return (960 + (x - s.cx) * s.z + s.dx, 610 - (y - s.cy) * s.z + s.dy)
+        return (OX + (x - s.cx) * s.z + s.dx, OY - (y - s.cy) * s.z + s.dy)
 
 
 def ip(q):
@@ -106,19 +110,18 @@ def over(f, top, alpha):
 
 
 def bg(v, art):
-    f, HZ = None, 610.0
+    f, HZ = None, float(OY)
     for k in ("sky", "mt1", "sea", "mt2", "gnd"):
         c, a, (ox, oy), p = art[k]
         zl = 1 + (v.z - 1) * p**0.5 if p < 1 else v.z
         by = 0 if k == "gnd" else -190
         px = v.dx * p**0.5
         py = v.dy * p**0.5
-        M = np.float32([[zl, 0, 960 - (ox + v.cx * p) * zl + px], [0, zl, 610 - (oy - by - v.cy * (p if p < 1 else 1)) * zl + py]])
+        M = np.float32([[zl, 0, OX - (ox + v.cx * p) * zl + px], [0, zl, OY - (oy - by - v.cy * (p if p < 1 else 1)) * zl + py]])
         if k != "gnd" and k != "sky":
             M[1, 2] = HZ - oy * zl
         if k == "sky":
-            HZ = 610 - (190 - v.cy * p) * zl + py
-            HZ = 610 - (190 - 170) * 1 - (170 - v.cy) * 0.35 + py * 0.5 - (v.z - 1) * 60
+            HZ = OY - (190 - 170) * 1 - (170 - v.cy) * 0.35 + py * 0.5 - (v.z - 1) * 60
             M[1, 2] = HZ - oy * zl
         I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE)
         if f is None:
@@ -136,8 +139,8 @@ def fg(f, v, art):
     z = v.z * 1.15
     M = np.float32(
         [
-            [z, 0, 960 - (ox + v.cx * p) * z + v.dx * 1.4],
-            [0, z, 1080 - (oy - 40) * z + (v.cy - 150) * 1.3 * z + v.dy * 1.4 + (v.z - 0.8) * 150],
+            [z, 0, OX - (ox + v.cx * p) * z + v.dx * 1.4],
+            [0, z, Ht - (oy - 40) * z + (v.cy - 150) * 1.3 * z + v.dy * 1.4 + (v.z - 0.8) * 150],
         ]
     )
     return over(f, tuple(int(x) for x in c[0, 0]), cv2.warpAffine(a, M, (W, Ht)))
@@ -289,6 +292,20 @@ def beam(im, fx, v, p0, p1, R, cols, s, seed):
 
 def text(f, t, al, y=985, size=46, color=(255, 255, 255)):
     ft = font(size)
+    if TALL and ft.getlength(t) > W - 110:  # khổ dọc hẹp: chữ dài thì xuống dòng, cân đều các dòng
+        count = int(ft.getlength(t) // (W - 110)) + 1
+        rows, words = [""], t.split()
+        for w in words:
+            if rows[-1] and (ft.getlength(rows[-1]) >= ft.getlength(t) / count or ft.getlength(f"{rows[-1]} {w}") > W - 90) and len(words) > 1:
+                rows.append(w)
+            else:
+                rows[-1] = f"{rows[-1]} {w}".strip()
+        if len(rows) > 1:
+            for k, row in enumerate(rows):
+                text(f, row, al, int(y + (k - (len(rows) - 1) / 2) * size * 1.28), size, color)
+            return
+        size = int(size * (W - 110) / ft.getlength(t))
+        ft = font(size)
     I = Image.new("L", (W, 130), 0)
     O = Image.new("L", (W, 130), 0)
     x = W // 2
