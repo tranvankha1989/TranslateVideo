@@ -264,10 +264,10 @@ export const useMusicStore = create<MusicState>()(
       },
 
       composeSheet: async () => {
-        const { lyrics, style, meter, mode, idea } = get();
+        const { lyrics, title, style, meter, mode, idea } = get();
         set({ sheetBusy: "compose" });
         try {
-          const sheet = await musicApi.composeSheet({ lyrics, style, meter, mode, wish: idea.slice(0, 400) });
+          const sheet = await musicApi.composeSheet({ lyrics, style, meter, mode, wish: idea.slice(0, 1500), title });
           set({ sheet });
           return sheet;
         } finally {

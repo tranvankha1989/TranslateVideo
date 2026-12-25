@@ -14,6 +14,7 @@ from typing import Optional
 
 from app.schemas.music import SheetNote, SongSheet
 from app.services.music.lyrics_linter import syllables
+from app.services.music.rhythm import Slot
 
 BAR = {"2/4": 8, "3/4": 12, "4/4": 16, "6/8": 12}  # số móc kép trong một ô nhịp
 BEAT = {"2/4": 4, "3/4": 4, "4/4": 4, "6/8": 6}
@@ -46,11 +47,12 @@ def fifths(key: str) -> int:
 def clean_key(raw: str) -> str:
     """"D minor", "Dm", "Rê thứ"... về "Dm"; không hiểu thì báo lỗi."""
     text = str(raw or "").strip().replace("♭", "b").replace("♯", "#")
-    m = re.fullmatch(r"([A-Ga-g][#b]?)\s*(m|min|minor|thứ|maj|major|trưởng|)", text)
-    if not m:
+    m = re.fullmatch(r"([A-Ga-g][#b]?)\s*(.*)", text)
+    kind = m[2] if m and m[2] in ("m", "M") else m[2].lower() if m else ""  # chỉ chữ "m" đứng một mình mới phân biệt hoa thường
+    if not m or kind not in ("m", "min", "minor", "thứ", "M", "maj", "major", "trưởng", ""):
         raise SheetError(f"Không hiểu giọng {text!r}")
     root = m[1][0].upper() + m[1][1:]
-    key = root + ("m" if m[2] in ("m", "min", "minor", "thứ") else "")
+    key = root + ("m" if kind in ("m", "min", "minor", "thứ") else "")
     if key.endswith("m") and root not in MINOR:
         root = {"Db": "C#", "Gb": "F#"}.get(root, root)
         key = root + "m"
@@ -146,11 +148,21 @@ def _fit_words(items: list[dict], words: list[str]) -> list[dict]:
     return items
 
 
-def _fix_bar(bar: list[SheetNote], size: int, first: bool) -> None:
+def _fix_bar(bar: list[SheetNote], size: int, first: bool, begun: bool = False, goes_on: bool = False) -> None:
     """Cho ô nhịp đủ phách. Ô đầu đoạn thiếu là nhịp lấy đà: thêm dấu nghỉ đằng trước. Ô có câu sau lấy đà thì
-    bù vào chỗ nghỉ giữa hai câu, để tiếng lấy đà vẫn nằm sát vạch nhịp."""
+    bù vào chỗ nghỉ giữa hai câu, để tiếng lấy đà vẫn nằm sát vạch nhịp.
+    begun: câu trong ô đã hát từ ô trước; goes_on: câu còn hát tiếp ở ô sau, không được chèn nghỉ vào giữa câu."""
     total = sum(n.d for n in bar)
     if total < size:
+        if goes_on and not first and bar[0].r == bar[-1].r:
+            sung = [n for n in bar if n.p]
+            if not begun:  # câu vừa bắt đầu trong ô này: nghỉ trước tiếng đầu
+                bar.insert(0, SheetNote(d=size - total, r=bar[0].r))
+            elif sung:
+                sung[-1].d += size - total
+            else:
+                bar[-1].d += size - total
+            return
         at = next((k for k in range(len(bar) - 1, 0, -1) if bar[k].r != bar[k - 1].r), len(bar))
         if first:
             bar.insert(0, SheetNote(d=size - total, r=bar[0].r))
@@ -247,7 +259,9 @@ def build_sheet(rows: list[dict], key: str, meter: str, bpm: int, lyrics: str) -
             continue
         for k, bar in enumerate(bars):
             if _length(bar) <= 2 * size:  # AI quên vạch nhịp thì ô dài gấp nhiều lần: cứ để chảy sang ô sau
-                _fix_bar(bar, size, first=k == 0)
+                r = bar[-1].r
+                _fix_bar(bar, size, first=k == 0, begun=any(n.p and n.r == r for b in bars[:k] for n in b),
+                         goes_on=any(n.p and n.r == r for b in bars[k + 1:k + 2] for n in b))
         short = -sum(_length(b) for b in bars) % size
         if short:
             bars[-1].append(SheetNote(d=short, r=bars[-1][-1].r))
@@ -260,9 +274,9 @@ def build_sheet(rows: list[dict], key: str, meter: str, bpm: int, lyrics: str) -
                      notes=[n for bars in done for b in bars for n in b])
 
 
-def fit_range(sheet: SongSheet, keep_key: bool, fold: bool = True) -> SongSheet:
+def fit_range(sheet: SongSheet, keep_key: bool) -> SongSheet:
     """Đưa giọng hát vào tầm người hát được. Được đổi giọng của bài thì dời cả bài vài nửa cung, nét nhạc giữ nguyên;
-    phải giữ giọng thì chỉ dời theo quãng tám. fold: nốt nào vẫn còn ra ngoài thì gập riêng nốt đó (bản chép từ ảnh thì không)."""
+    phải giữ giọng thì chỉ dời theo quãng tám. Không bao giờ dời riêng từng nốt: làm vậy giai điệu gãy khúc."""
     sung = [midi(n.p) for n in sheet.notes if n.p and not n.i]
     if not sung:
         return sheet
@@ -277,25 +291,7 @@ def fit_range(sheet: SongSheet, keep_key: bool, fold: bool = True) -> SongSheet:
     for n in sheet.notes:
         if n.p and not n.i:
             n.p = f"{n.p[:-1]}{max(1, min(8, int(n.p[-1]) + shift // 12))}"
-            if fold:
-                while midi(n.p) > HIGH:
-                    n.p = f"{n.p[:-1]}{int(n.p[-1]) - 1}"
-                while midi(n.p) < LOW:
-                    n.p = f"{n.p[:-1]}{int(n.p[-1]) + 1}"
     return sheet
-
-
-def add_breaths(sheet: SongSheet) -> None:
-    """Cuối câu ngân liền sang câu sau thì bớt một chút cho ca sĩ lấy hơi."""
-    out: list[SheetNote] = []
-    for n in sheet.notes:
-        end = out[-1] if out else None
-        if end and n.w and n.p and end.p and end.r != n.r and not end.i and end.d >= 4:
-            gap = 2 if end.d >= 6 else 1
-            end.d -= gap
-            out.append(SheetNote(d=gap, r=end.r))
-        out.append(n)
-    sheet.notes = out
 
 
 # ── Nốt thuận dấu tiếng Việt ────────────────────────────────────────────────
@@ -336,6 +332,44 @@ def tone_clashes(sheet: SongSheet) -> int:
                for line in _groups(sheet) for a, b in zip(line, line[1:]))
 
 
+def scale_notes(key: str) -> set[int]:
+    sign = signature(key)
+    return {(s + sign.get(n, 0)) % 12 for n, s in STEP.items()}
+
+
+def bend_tones(line: list[Slot], key: str, low: int, high: int, limit: int) -> list[tuple[Slot, int]]:
+    """Dời nốt cho thuận dấu, chỉ ở chỗ lệch rõ: nốt đi ngược hẳn chiều dấu, mà một trong hai tiếng là nốt ngân hoặc rơi
+    phách mạnh. Mỗi chỗ dời đúng một nốt, ít nửa cung nhất, trong giọng và trong tầm của đoạn. Trả về [(tiếng, cao độ cũ)]."""
+    level, scale, bent = [tone_level(x.word) for x in line], scale_notes(key), []
+
+    def wrong(k: int, value: dict[int, int]) -> int:
+        """Độ ngược dấu của cặp (k-1, k)."""
+        if not 0 < k < len(line):
+            return 0
+        a, b = (value.get(x, line[x].pitch) for x in (k - 1, k))
+        return _clash(level[k - 1], level[k], b - a)
+
+    for k in range(1, len(line)):
+        if len(bent) >= limit:
+            break
+        if wrong(k, {}) < 2 or not (line[k].heavy or line[k - 1].heavy):
+            continue
+        ways = []
+        for at in (k, k - 1):
+            now = line[at].pitch
+            before = wrong(at, {}) + wrong(at + 1, {})
+            for value in range(max(low, now - 5), min(high, now + 5) + 1):
+                if value % 12 in scale and value != now and wrong(k, {at: value}) < 2:
+                    after = wrong(at, {at: value}) + wrong(at + 1, {at: value})
+                    if after < before:
+                        ways.append((after * 2 + abs(value - now) + (1 if line[at].d >= 6 else 0), at, value))
+        if ways:
+            _, at, value = min(ways)
+            bent.append((line[at], line[at].pitch))
+            line[at].pitch = value
+    return bent
+
+
 def _chord_tones(chord: Optional[str]) -> set[int]:
     m = CHORD.fullmatch(chord or "")
     if not m:
@@ -350,56 +384,33 @@ def _chord_tones(chord: Optional[str]) -> set[int]:
     return tones
 
 
-def smooth_tones(sheet: SongSheet) -> None:
-    """Dời ít nốt nhất, trong giọng của bài, để nốt lên xuống cùng chiều với dấu của chữ. Nét câu móc không đụng tới:
-    chữ nào ngược dấu ở đó thì word_tips gợi ý đổi chữ."""
-    fixed = {id(word[0]) for take in hook(sheet) for word in take}
-    sign = signature(sheet.key)
-    scale = {(s + sign.get(n, 0)) % 12 for n, s in STEP.items()}
-    chord, tones = None, {}
-    for n in sheet.notes:
-        chord = n.c or chord
-        tones[id(n)] = _chord_tones(chord)
-    for line in _groups(sheet):
-        options = []
-        for word in line:
-            now = midi(word[0].p)
-            long = sum(n.d for n in word) >= 6
-            picks = {now: 0.0}
-            for value in () if id(word[0]) in fixed else range(max(LOW, now - 7), min(HIGH, now + 7) + 1):
-                if value % 12 in scale and value != now:
-                    home = tones[id(word[0])]
-                    picks[value] = 0.6 + abs(value - now) * 0.35 + (0.9 if long and home and value % 12 not in home else 0)
-            options.append(picks)
-        best = {v: (c, [v]) for v, c in options[0].items()}
-        for k in range(1, len(line)):
-            a, b = tone_level(line[k - 1][0].w), tone_level(line[k][0].w)
-            tail = midi(line[k - 1][-1].p) - midi(line[k - 1][0].p)
-            step = {}
-            for value, cost in options[k].items():
-                step[value] = min(((c + cost + 4 * _clash(a, b, value - prev - tail)
-                                    + max(0, abs(value - prev) - 5) * 0.3, path + [value])
-                                   for prev, (c, path) in best.items()), key=lambda x: x[0])
-            best = step
-        for word, value in zip(line, min(best.values(), key=lambda x: x[0])[1]):
-            shift = value - midi(word[0].p)
-            if shift:
-                for n in word:
-                    moved = midi(n.p) + shift
-                    while n is not word[0] and moved % 12 not in scale:
-                        moved -= 1
-                    n.p = spell(moved, sheet.key)
-    # Nốt ngân nối phải cùng cao độ với nốt trước nó
-    prev = None
-    for n in sheet.notes:
-        if n.t and prev and prev.p:
-            n.p = prev.p
-        prev = n if n.p else prev
-
-
 # ── Câu móc ─────────────────────────────────────────────────────────────────
 def _is_chorus(name: str) -> bool:
     return name.strip().lower().startswith(("chorus", "điệp khúc"))
+
+
+def _plain(text: str) -> str:
+    return " ".join(syllables(text))
+
+
+def hook_rows(lyrics: str, title: str = "", wish: str = "") -> list[int]:
+    """Các dòng lời là câu móc, tìm từ LỜI: câu trong điệp khúc chứa tên bài, và câu chốt người dùng nêu trong ý tưởng.
+    Không có thì lấy câu được nhắc lại trong điệp khúc, sau cùng là câu cuối điệp khúc."""
+    choruses: dict[int, list[tuple[int, str]]] = {}
+    text = lyrics.split("\n")
+    for r, (part, name) in _names(lyrics).items():
+        plain = _plain(text[r]) if not TAG.fullmatch(text[r].strip()) else ""
+        if plain and _is_chorus(name):
+            choruses.setdefault(part, []).append((r, plain))
+    name, wanted, out = _plain(title), f" {_plain(wish)} ", []
+    for lines in choruses.values():
+        found = [r for r, x in lines if (len(name.split()) > 1 and f" {name} " in f" {x} ")
+                 or (len(x.split()) > 2 and f" {x} " in wanted)]
+        if not found:
+            said = [x for _, x in lines]
+            found = [r for r, x in lines if said.count(x) > 1] or [lines[-1][0]]
+        out += found
+    return out
 
 
 def _same_shape(a: list[list[SheetNote]], b: list[list[SheetNote]]) -> bool:
@@ -414,38 +425,33 @@ def _same_shape(a: list[list[SheetNote]], b: list[list[SheetNote]]) -> bool:
 
 
 def hook(sheet: SongSheet) -> list[list[list[SheetNote]]]:
-    """Mọi lần xuất hiện của nét nhạc dài 1–2 ô được nhắc lại nhiều nhất trong điệp khúc (rỗng = không có)."""
-    names, size = _sections(sheet), BAR[sheet.meter]
-    lines = [line for line in _groups(sheet) if _is_chorus(names.get(line[0][0].r, (0, ""))[1])]
-    if not lines:
+    """Các lần nét nhạc của câu móc vang lên trong một điệp khúc. Câu móc lấy từ sheet.hook (tìm theo lời), nét là
+    đoạn dài 1 đến 2 ô của chính câu đó được nhắc nhiều nhất. Lần đầu tiên trong danh sách nằm ở câu móc."""
+    names, size = _sections(sheet), BAR[sheet.meter] * (2 if sheet.meter == "2/4" else 1)
+    lines = {line[0][0].r: line for line in _groups(sheet)}
+    main = next((r for r in sheet.hook if r in lines), None)
+    if main is None:
         return []
-    part = names[lines[0][0][0].r]
-    once = [line for line in lines if names[line[0][0].r] == part]  # điệp khúc lặp lại không tính là nhắc câu móc
-
-    def takes(shape: list[list[SheetNote]], where: list[list[list[SheetNote]]]) -> list[list[list[SheetNote]]]:
-        found = []
-        for line in where:
-            k = 0
-            while k + len(shape) <= len(line):
-                if _same_shape(shape, line[k:k + len(shape)]):
-                    found.append(line[k:k + len(shape)])
-                    k += len(shape)
-                else:
-                    k += 1
-        return found
-
-    best, score = None, 0
-    for line in once:
-        for a in range(len(line)):
-            for b in range(a + 3, len(line) + 1):
-                shape = line[a:b]
-                span = sum(n.d for w in shape for n in w)
-                if not size * 0.7 <= span <= size * 2 or len({w[0].p for w in shape}) < 2:
-                    continue
-                times = len(takes(shape, once))
-                if times > 1 and times * len(shape) > score:
-                    best, score = shape, times * len(shape)
-    return takes(best, lines) if best else []
+    near = [line for r, line in lines.items() if names[r] == names[main]]
+    best: list[list[list[SheetNote]]] = []
+    for a in range(len(lines[main])):
+        for b in range(a + 4, len(lines[main]) + 1):
+            shape = lines[main][a:b]
+            if not size <= sum(n.d for w in shape for n in w) <= size * 2 or len({w[0].p for w in shape}) < 2:
+                continue
+            found = [shape]
+            for line in near:
+                k = 0
+                while k + len(shape) <= len(line):
+                    part = line[k:k + len(shape)]
+                    if _same_shape(shape, part) and not any(w is x for w in part for f in found for x in f):
+                        found.append(part)
+                        k += len(shape)
+                    else:
+                        k += 1
+            if (len(found), len(shape)) > (len(best), len(best[0]) if best else 0):
+                best = found
+    return best
 
 
 def chorus_lift(sheet: SongSheet) -> Optional[float]:
@@ -481,7 +487,7 @@ def word_tips(sheet: SongSheet) -> list[str]:
             if _clash(tone[k - 1], tone[k], move[k - 1]) < 2:
                 continue
             at, good = next(((x, ok) for x in (k, k - 1) if (ok := [v for v in (1, 0, 2) if clash(x, v) < 2])), (k, []))
-            word = line[at][0].w.strip(" ,.!?;:…\"")
+            word = line[at][0].w.strip(" ,.!?;:…\"-")
             advice = f"đổi thành chữ {' hoặc '.join(TONES[v] for v in good)}" if good else "viết lại câu này"
             tips[f"Câu “{text[line[k][0].r].strip()}”: chữ “{word}” đi ngược nốt nhạc, dễ nghe ra chữ khác. Nên {advice}."] = None
     return list(tips)
@@ -503,6 +509,8 @@ def reword(sheet: SongSheet, lyrics: str) -> SongSheet:
     left = {r: lyric_words(x) for r, x in enumerate(new) if not TAG.fullmatch(x.strip())}
     for n in made.notes:
         if n.w:
+            if not left.get(n.r):
+                raise SheetError("Bản nhạc này không khớp số tiếng của lời. Hãy soạn lại.")
             n.w = left[n.r].pop(0)
     return made
 
@@ -620,9 +628,13 @@ def model_abc(sheet: SongSheet) -> str:
 
 
 def _sections(sheet: SongSheet) -> dict[int, tuple[int, str]]:
+    return _names(sheet.lyrics)
+
+
+def _names(lyrics: str) -> dict[int, tuple[int, str]]:
     """Số dòng trong lời -> (thứ tự đoạn, tên đoạn)."""
     out, now = {}, (0, "Verse")
-    for r, text in enumerate(sheet.lyrics.split("\n")):
+    for r, text in enumerate(lyrics.split("\n")):
         tag = TAG.fullmatch(text.strip())
         if tag:
             now = (now[0] + 1, tag[1])
@@ -659,7 +671,9 @@ def staff_abc(sheet: SongSheet) -> str:
                 words.append("*")
             else:
                 # "~" là dấu cách sau chữ, để các tiếng ngắn không dính vào nhau
-                words.append(re.sub(r"[-_*~\\|]", "", x["n"].w) + "~" if x["first"] and x["n"].w else "_")
+                # "Noel" gồm hai tiếng "No-" và "el": gạch nối ở lại để người đọc biết là một chữ
+                words.append(re.sub(r"[-_*~\\|]", "", x["n"].w) + ("-" if x["n"].w.endswith("-") else "~")
+                             if x["first"] and x["n"].w else "_")
         if any(w not in "*_" for w in words):
             while words and words[-1] == "*":
                 words.pop()
@@ -669,10 +683,46 @@ def staff_abc(sheet: SongSheet) -> str:
     return "\n".join(out) + "\n"
 
 
+# Phụ âm đầu, vần và phụ âm cuối của một tiếng Việt (đã bỏ dấu)
+ONE_SYLLABLE = re.compile(
+    r"(?:ngh|ng|nh|gh|gi|kh|ph|th|tr|ch|qu|[bcdghklmnpqrstvx])?"
+    r"(?:uye|uya|uyu|uay|uoi|uou|ieu|yeu|oai|oao|oay|oeo|ai|ao|au|ay|eo|eu|ia|ie|iu|oa|oe|oi|oo|ua|ue|ui|uo|uu|uy|ye|[aeiouy])"
+    r"(?:ch|nh|ng|[cmnpt])?")
+# Chữ nước ngoài hay gặp mà đếm theo cụm nguyên âm sẽ sai
+FOREIGN = {"noel": "no-el", "radio": "ra-di-o", "video": "vi-de-o", "audio": "au-di-o", "cafe": "ca-fe", "piano": "pi-a-no",
+           "stereo": "ste-re-o", "studio": "stu-di-o", "romeo": "ro-me-o", "karaoke": "ka-ra-o-ke", "violon": "vi-o-lon",
+           "guitar": "gui-tar", "something": "some-thing", "sometimes": "some-times", "forever": "for-e-ver", "every": "ev-ery",
+           "facebook": "face-book", "being": "be-ing", "diamond": "dia-mond", "idea": "i-de-a", "acacia": "a-ca-cia"}
+
+
+def _split_word(word: str) -> list[str]:
+    """Một chữ viết liền thành các tiếng để hát. Tiếng Việt luôn là một tiếng; "Noel" là hai, "cacao" là hai."""
+    word = unicodedata.normalize("NFC", word)
+    core = re.search(r"[^\W_]+", word)
+    base = "".join(unicodedata.normalize("NFD", ch)[0] for ch in core[0].lower().replace("đ", "d"))
+    if ONE_SYLLABLE.fullmatch(base) or not base.isalpha() or not base.isascii():
+        return [word]
+    cuts, at = [], 0
+    if base in FOREIGN:
+        for part in FOREIGN[base].split("-")[:-1]:
+            at += len(part)
+            cuts.append(at)
+    else:
+        groups = [m.span() for m in re.finditer(r"[aeiou]+|(?<=[^aeiouy])y(?![aeiouy])", base)]
+        if len(groups) > 1 and base.endswith("e") and groups[-1][0] == len(base) - 1 and base[-2] not in "aeiouyl":
+            groups.pop()  # chữ e câm cuối từ tiếng Anh
+        for (_, end), (start, _) in zip(groups, groups[1:]):
+            cuts.append(end if start - end < 2 else start - 1)
+    bounds = [0, *(core.start() + c for c in cuts), len(word)]
+    parts = [word[a:b] for a, b in zip(bounds, bounds[1:])]
+    return [p + "-" for p in parts[:-1]] + parts[-1:]
+
+
 def lyric_words(line: str) -> list[str]:
     """Các tiếng được hát của một câu, giữ chữ hoa và dấu câu dính liền để in dưới nốt."""
     line = re.sub(r"\([^)]*\)", " ", line)
-    return [w for w in line.split() if syllables(w)]
+    pieces = [p for w in line.split() for p in re.split(r"(?<=\w)-(?=\w)", w)]
+    return [x for w in pieces if syllables(w) for x in _split_word(w)]
 
 
 def seconds(sheet: SongSheet) -> float:

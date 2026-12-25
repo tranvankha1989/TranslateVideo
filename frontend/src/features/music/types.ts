@@ -182,6 +182,8 @@ export interface SongSheet {
   /** Đúng bản lời đã phổ nhạc. */
   lyrics: string;
   notes: SheetNote[];
+  /** Các dòng lời là câu móc. */
+  hook?: number[];
   /** App tự phổ nhạc; false = chép từ tờ nhạc. */
   own?: boolean;
 }

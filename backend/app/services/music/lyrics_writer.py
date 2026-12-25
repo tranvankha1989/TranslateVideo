@@ -154,6 +154,10 @@ class LyricsError(RuntimeError):
     pass
 
 
+class GeminiBusy(LyricsError):
+    """Mọi model được phép dùng đều hết lượt hoặc quá tải."""
+
+
 # Bước đang chạy của từng lần viết lời, để giao diện hỏi định kỳ (job_id do giao diện đặt)
 PROGRESS: dict[str, dict] = {}
 _job: ContextVar[Optional[dict]] = ContextVar("lyrics_job", default=None)
@@ -400,7 +404,7 @@ async def _ask_gemini(client: httpx.AsyncClient, keys: str, prompt: str,
     else:
         if quota and not overload:
             many = len(gemini_keys.split_keys(keys))
-            raise LyricsError(("Tất cả Gemini API Key đều" if many > 1 else "Gemini API Key") + " đã hết lượt miễn phí. "
+            raise GeminiBusy(("Tất cả Gemini API Key đều" if many > 1 else "Gemini API Key") + " đã hết lượt miễn phí. "
                               "Đợi một lúc rồi thử lại, hoặc thêm key dự phòng ở trang Dịch Video, phần dịch bằng Gemini.")
-        raise LyricsError("Máy chủ Gemini của Google đang quá tải. Đợi 1–2 phút rồi bấm lại nhé.")
+        raise GeminiBusy("Máy chủ Gemini của Google đang quá tải. Đợi 1–2 phút rồi bấm lại nhé.")
     raise LyricsError(f"Không viết được lời ({last_error}). Thử lại sau ít phút.")

@@ -108,7 +108,7 @@ export const musicApi = {
       }),
     }),
   lyricsProgress: (jobId: string) => request<LyricsProgress>(`/lyrics/progress/${jobId}`),
-  composeSheet: (body: { lyrics: string; style: MusicStyleSelection; meter: Meter | null; mode: "major" | "minor" | null; wish: string }) =>
+  composeSheet: (body: { lyrics: string; style: MusicStyleSelection; meter: Meter | null; mode: "major" | "minor" | null; wish: string; title: string }) =>
     request<SheetView>("/sheet/compose", { method: "POST", body: JSON.stringify({ ...body, api_key: getGeminiKey() || null }) }),
   /** images: base64 không kèm "data:...", theo thứ tự trang. */
   readSheet: (images: string[]) =>

@@ -188,6 +188,7 @@ class SongSheet(BaseModel):
     bpm: int = Field(default=80, ge=40, le=200)
     lyrics: str = Field(..., max_length=6000)  # đúng bản lời đã phổ nhạc: lời đổi thì bản nhạc hết khớp
     notes: list[SheetNote] = Field(..., min_length=1, max_length=4000)
+    hook: list[int] = Field(default_factory=list, max_length=100)  # các dòng lời là câu móc
     own: bool = False  # app tự phổ nhạc (được chỉnh nốt, gợi ý đổi chữ); False = chép từ tờ nhạc có sẵn
 
 
@@ -209,7 +210,9 @@ class ComposeSheetRequest(BaseModel):
     style: MusicStyleSelection = Field(default_factory=MusicStyleSelection)
     meter: Optional[Literal["2/4", "3/4", "4/4", "6/8"]] = None  # None = AI tự chọn
     mode: Optional[Literal["major", "minor"]] = None
-    wish: str = Field(default="", max_length=400)
+    wish: str = Field(default="", max_length=1500)
+    title: str = Field(default="", max_length=200)  # để nhận ra câu móc: câu chứa tên bài
+    seed: Optional[int] = Field(default=None, ge=0, lt=2**31)  # cùng seed thì cùng khung tiết tấu
     api_key: Optional[str] = Field(default=None, max_length=2000)
 
 
