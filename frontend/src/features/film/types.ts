@@ -72,6 +72,20 @@ export interface FilmForm {
   icon: string | null;
 }
 
+export type CapeStyle = "plain" | "royal" | "feather" | "split" | "bat" | "flame" | "star" | "short";
+export type GearKind =
+  | "crown" | "jade_crown" | "headband" | "hat" | "horns" | "halo" | "flower" | "mask" | "eyepatch" | "veil" | "scarf" | "beads" | "fur" | "pauldron"
+  | "wings" | "demon_wings" | "back_sword" | "banners" | "pack" | "sash" | "gourd" | "jade";
+
+/** Một món phụ kiện; color null là màu gốc, x và y là độ lệch so với chỗ vốn có. */
+export interface FilmGear {
+  kind: GearKind;
+  color: string | null;
+  size: number;
+  x: number;
+  y: number;
+}
+
 export interface FilmLook {
   mode: "design" | "head" | "body";
   size: "adult" | "child";
@@ -85,6 +99,10 @@ export interface FilmLook {
   body_image: string | null;
   /** Màu áo choàng app tự vẽ; null là không có. */
   cape: string | null;
+  /** null là gấu rách. */
+  cape_style: CapeStyle | null;
+  cape_trim: string | null;
+  gear: FilmGear[];
   /** Hình có dấu ấn, dùng chung cho các hình thái. */
   awake_image: string | null;
   forms: FilmForm[];
@@ -264,11 +282,13 @@ export type VoiceMode = "dub" | "narration";
 
 export type Aspect = "landscape" | "portrait";
 export type Corner = "tl" | "tr" | "bl" | "br";
+/** random: logo tự đổi góc trong lúc phim chạy. */
+export type LogoPlace = Corner | "random";
 
 /** Logo bản quyền in lên mọi tập khi ghép. */
 export interface FilmLogo {
   file: string;
-  corner: Corner;
+  corner: LogoPlace;
   /** Phần trăm bề ngang phim. */
   size: number;
   opacity: number;

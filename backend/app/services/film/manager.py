@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -25,6 +26,15 @@ from .writer import Writer
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 KEEP_JOBS = 40
+
+
+def logo_moves(seed: str, seconds: float) -> list[tuple[float, str]]:
+    """Logo đổi góc ngẫu nhiên: [(giây bắt đầu, góc)]. Cùng seed thì ghép lại vẫn ra y như cũ."""
+    rnd = random.Random(seed)
+    moves = [(0.0, rnd.choice(("tl", "tr", "bl", "br")))]
+    while (at := round(moves[-1][0] + rnd.uniform(8, 15), 2)) < seconds - 4:
+        moves.append((at, rnd.choice([c for c in ("tl", "tr", "bl", "br") if c != moves[-1][1]])))
+    return moves
 
 
 def give_magic(project: FilmProject) -> None:
@@ -425,8 +435,8 @@ class FilmManager:
                 raise r
 
     @staticmethod
-    def _ffmpeg(*args) -> str:
-        done = subprocess.run([FFMPEG, "-y", "-hide_banner", *map(str, args)], capture_output=True, creationflags=NO_WINDOW)
+    def _ffmpeg(*args, cwd: Optional[Path] = None) -> str:
+        done = subprocess.run([FFMPEG, "-y", "-hide_banner", *map(str, args)], capture_output=True, creationflags=NO_WINDOW, cwd=cwd)
         log = done.stderr.decode("utf-8", "replace")
         if done.returncode:
             raise RuntimeError("ffmpeg: " + log[-400:])
@@ -490,7 +500,7 @@ class FilmManager:
                 await asyncio.to_thread(self._mux_episode, work_dir, sum(i["frames"] for i in items) / 30)
                 if project.logo:
                     job.report("Gắn logo", .9)
-                    await asyncio.to_thread(self._stamp, job, work_dir, project)
+                    await asyncio.to_thread(self._stamp, job, work_dir, project, episode_id, sum(i["frames"] for i in items) / 30)
                 os.replace(work_dir / "tap.mp4", project_dir(project_id) / name)
             finally:
                 shutil.rmtree(work_dir, ignore_errors=True)
@@ -573,7 +583,7 @@ class FilmManager:
                      "-c:v", "copy", "-af", (f"afade=t=out:st={fade_at - 1:.3f}:d=1," if fade_at > 2 else "") + f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.72:level=false,aresample=44100",
                      "-c:a", "aac", "-b:a", "320k", "-shortest", "-movflags", "+faststart", d / "tap.mp4")
 
-    def _stamp(self, job: Job, d: Path, project: FilmProject):
+    def _stamp(self, job: Job, d: Path, project: FilmProject, episode_id: str, seconds: float):
         """In logo bản quyền lên cả tập, hình được nén lại một lần, tiếng giữ nguyên."""
         logo = project.logo
         image = store.files_dir(project.id) / logo.file
@@ -583,10 +593,21 @@ class FilmManager:
         gap, size = round(w * .03), round(w * logo.size / 100)
         x = gap if logo.corner in ("tl", "bl") else f"W-w-{gap}"
         y = gap if logo.corner in ("tl", "tr") else f"H-h-{gap}"
-        graph = (f"[1:v]scale={size}:{round(h * .3)}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,colorchannelmixer=aa={logo.opacity:.2f}[l];"
-                 f"[0:v][l]overlay={x}:{y}:format=auto,format=yuv420p[v]")
+        fit = f"[1:v]scale={size}:{round(h * .3)}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba"
+        moves = logo_moves(f"{project.id}{episode_id}{logo.file}", seconds) if logo.corner == "random" else []
+        if moves:
+            ends = [t for t, _ in moves[1:]] + [seconds + 9]
+            on = {side: "+".join(f"gte(t,{a})*lt(t,{b})" for (a, c), b in zip(moves, ends) if side in c) or "0" for side in "rb"}
+            x, y = f"'{gap}+(W-w-{2 * gap})*({on['r']})'", f"'{gap}+(H-h-{2 * gap})*({on['b']})'"
+            # Mờ dần trong nửa giây, đổi góc lúc đã tắt hẳn, rồi hiện dần
+            fades = [f"{t + k / 30:.3f} colorchannelmixer aa {logo.opacity * min(1, abs(k) / 15):.3f};" for t, _ in moves[1:] for k in range(-15, 16)]
+            (d / "logo.txt").write_text("\n".join(fades) or "0 colorchannelmixer aa " + f"{logo.opacity:.3f};", encoding="utf-8")
+            graph = (f"{fit},loop=loop=-1:size=1,setpts=N/30/TB,sendcmd=f=logo.txt,colorchannelmixer=aa={logo.opacity:.2f}[l];"
+                     f"[0:v][l]overlay=x={x}:y={y}:shortest=1:format=auto,format=yuv420p[v]")
+        else:
+            graph = f"{fit},colorchannelmixer=aa={logo.opacity:.2f}[l];[0:v][l]overlay={x}:{y}:format=auto,format=yuv420p[v]"
         self._ffmpeg("-i", d / "tap.mp4", "-i", image, "-filter_complex", graph, "-map", "[v]", "-map", "0:a", "-c:v", "libx264",
-                     "-preset", "veryfast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", d / "logo.mp4")
+                     "-preset", "veryfast", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart", d / "logo.mp4", cwd=d)
         if job.cancel.is_set():
             raise Cancelled
         os.replace(d / "logo.mp4", d / "tap.mp4")

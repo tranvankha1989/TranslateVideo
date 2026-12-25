@@ -66,6 +66,24 @@ class FilmForm(_Model):
     icon: Optional[str] = Field(default=None, pattern=FILE_NAME)   # biểu tượng riêng: làm dấu ấn và bay quanh người
 
 
+class FilmGear(_Model):
+    """Một món phụ kiện: loại, màu, cỡ và chỗ đặt (lệch so với chỗ vốn có)."""
+    kind: str
+    color: Optional[str] = Field(default=None, pattern=HEX)
+    size: float = Field(default=1, ge=.4, le=2.2)
+    x: float = Field(default=0, ge=-2, le=2)
+    y: float = Field(default=0, ge=-2, le=2)
+
+    @field_validator("kind")
+    @classmethod
+    def _known(cls, value):
+        from app.services.film.engine.gear import GEAR
+
+        if value not in GEAR:
+            raise ValueError("Phụ kiện này không có trong kho.")
+        return value
+
+
 class FilmLook(_Model):
     mode: Literal["design", "head", "body"] = "design"
     size: Literal["adult", "child"] = "adult"
@@ -78,6 +96,9 @@ class FilmLook(_Model):
     head_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     body_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     cape: Optional[str] = Field(default=None, pattern=HEX)            # màu áo choàng app tự vẽ
+    cape_style: Optional[Literal["plain", "royal", "feather", "split", "bat", "flame", "star", "short"]] = None  # trống là gấu rách như bản cũ
+    cape_trim: Optional[str] = Field(default=None, pattern=HEX)       # màu viền, hoa văn
+    gear: list[FilmGear] = Field(default_factory=list, max_length=6)
     awake_image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình có dấu ấn, dùng chung cho các hình thái, cùng dáng với hình thường
     forms: list[FilmForm] = Field(default_factory=list, max_length=MAX_FORMS)
     joints: dict[str, tuple[float, float]] = Field(default_factory=dict)
@@ -237,7 +258,7 @@ class FilmSong(_Model):
 class FilmLogo(_Model):
     """Logo bản quyền in lên mọi tập của phim."""
     file: str = Field(pattern=FILE_NAME)
-    corner: Literal["tl", "tr", "bl", "br"] = "tr"
+    corner: Literal["tl", "tr", "bl", "br", "random"] = "tr"  # random: lần lượt đổi góc trong lúc phim chạy
     size: int = Field(default=12, ge=4, le=35)  # phần trăm bề ngang phim
     opacity: float = Field(default=.9, ge=.2, le=1)
 

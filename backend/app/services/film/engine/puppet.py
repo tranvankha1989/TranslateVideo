@@ -144,7 +144,8 @@ def _pieces(src, joints: tuple, cape=None):
         m[np.hypot(X - J[j][0], Y - J[j][1]) < size * .02] = 255
     d = (J["hip"] - J["neck"]) / (np.linalg.norm(J["hip"] - J["neck"]) + 1e-6)
     m[((X - J["neck"][0]) * d[0] + (Y - J["neck"][1]) * d[1] > size * .004) & (np.abs((X - J["neck"][0]) * d[1] - (Y - J["neck"][1]) * d[0]) < size * (.15 if cape is None else 9))] = 0  # vai là của thân
-    m = np.minimum(m, img[..., 3])
+    m = _whole(np.minimum(m, img[..., 3]))
+    m = _no_shoulders(m, (X - J["neck"][0]) * d[0] + (Y - J["neck"][1]) * d[1], size)
     ys, xs = np.where(m > 0)
     if not len(xs):
         return {}, size
@@ -209,12 +210,66 @@ class _Strip:
         return s.tex[:, s.half - k:s.half + k + 1]
 
     def done(s):
+        s.tex[..., 3] = _whole(s.tex[..., 3])
         used = np.where((s.tex[..., 3] > 0).any(0))[0]
         if len(used):  # bỏ lề trống hai bên cho nhẹ
             keep = int(min(s.half, max(abs(used[0] - s.half), abs(used[-1] - s.half)) + 2))
             s.tex, s.half = s.tex[:, s.half - keep:s.half + keep + 1].copy(), keep
         s.small = cv2.GaussianBlur(s.tex, (0, 0), .8)  # dùng khi vẽ nhỏ, để nét viền không răng cưa
         return s
+
+
+def separate(solid: np.ndarray) -> list[np.ndarray]:
+    """Hai, ba khuôn mặt vẽ chạm nhau thành một mảnh dài: tách ở chỗ dính mỏng nhất. Trả về mặt nạ từng phần, từ trên xuống."""
+    ys, xs = np.where(solid)
+    if not len(ys):
+        return [solid]
+    h, w = np.ptp(ys) + 1, np.ptp(xs) + 1
+    if h < 1.3 * w and w < 1.75 * h:
+        return [solid]
+    small = min(h, w)
+    for share in (.02, .035, .05, .07, .09, .11):
+        k = max(3, int(small * share)) | 1
+        n, lab, stat, _ = cv2.connectedComponentsWithStats(cv2.erode(solid.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))))
+        if n <= 2:
+            continue
+        top = stat[1:, cv2.CC_STAT_AREA].max()
+        parts = [i for i in range(1, n) if stat[i, 4] > top * .12 and min(stat[i, 2], stat[i, 3]) > small * .25]
+        two = sorted(parts, key=lambda i: -stat[i, 4])[:2]
+        # Hai cái đầu thì to ngang nhau; đầu với thân của một người đứng thì lệch hẳn, không được cắt
+        if len(two) < 2 or stat[two[1], 4] <= top * .5 or any(min(stat[two, c]) < max(stat[two, c]) * .6 for c in (2, 3)):
+            continue
+        far = np.stack([cv2.distanceTransform((lab != i).astype(np.uint8), cv2.DIST_L2, 5) for i in parts])
+        near = far.argmin(0)
+        return [solid & (near == m) for m in sorted(range(len(parts)), key=lambda m: stat[parts[m], 1])]
+    return [solid]
+
+
+def _whole(alpha):
+    """Bỏ các mảnh vụn rời khỏi mảng chính: gai giáp, vạt áo bị cắt đứt sẽ lơ lửng cạnh người."""
+    n, lab, stat, _ = cv2.connectedComponentsWithStats((alpha > 60).astype(np.uint8))
+    if n <= 2:
+        return alpha
+    area = stat[1:, cv2.CC_STAT_AREA]
+    main = np.isin(lab, 1 + np.where(area >= area.max() * .25)[0]).astype(np.uint8)
+    return np.where(cv2.dilate(main, np.ones((5, 5), np.uint8)) > 0, alpha, 0).astype(np.uint8)
+
+
+def _no_shoulders(m, down, size):
+    """Chỏm giáp vai nhô cao hơn cổ hay dính vào cái đầu ở một điểm nhỏ: tách ra bỏ đi. down: thấp hơn cổ bao nhiêu."""
+    k = np.ones((max(3, int(size * .022)),) * 2, np.uint8)
+    core = cv2.erode((m > 110).astype(np.uint8), k)
+    n, lab, stat, _ = cv2.connectedComponentsWithStats(core)
+    if n <= 2:
+        return m
+    main = 1 + stat[1:, cv2.CC_STAT_AREA].argmax()
+    low = [i for i in range(1, n) if i != main and down[lab == i].min() > -size * .13]
+    if not low:
+        return m
+    k = np.ones((k.shape[0] + 4,) * 2, np.uint8)
+    keep = cv2.dilate(np.isin(lab, [i for i in range(1, n) if i not in low]).astype(np.uint8), k)
+    drop = cv2.dilate(np.isin(lab, low).astype(np.uint8), k)
+    return _whole(np.where((drop > 0) & (keep == 0), 0, m).astype(np.uint8))
 
 
 def _runs(alpha, half):
@@ -308,6 +363,7 @@ def _strips(src, joints: tuple, cape=None):
             Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
             past = (X - F[0]) * d[0] + (Y - F[1]) * d[1]
             m = np.minimum(cv2.bitwise_and(img[..., 3], mine), (np.clip(past + 1.5, 0, 1) * 255).astype(np.uint8))
+            m = _whole(m)
             ys, xs = np.where(m > 0)
             if len(xs):
                 x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), xs.max() + 3, ys.max() + 3
@@ -488,6 +544,10 @@ def _face(path, src, joints, cape):
     """(khuôn mặt, phép đặt nó vào chỗ cái đầu của hình toàn thân, phần dưới cằm giữ lại của đầu cũ)."""
     head = _pieces(src, joints, cape)[0]["head"][0]
     face = read_rgba(Path(path))
+    heads = separate(face[..., 3] > 110)
+    if len(heads) > 1:  # mảnh cắt từ bản cũ dính hai khuôn mặt: chỉ lấy cái trên cùng
+        face = face.copy()
+        face[cv2.dilate(heads[0].astype(np.uint8), np.ones((3, 3), np.uint8)) == 0, 3] = 0
     (c, r), (c2, r2) = _skull(head), _skull(face)
     g = r / max(r2, 1)
     under = head.copy()
@@ -512,8 +572,8 @@ def _windy(which, face, path, joints, cape, facing, i):
     return blow(img, c, r, -facing, i), np.array([[1, 0, -m], [0, 1, -m], [0, 0, 1.]])
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=()):
-    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa)."""
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None):
+    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân."""
     joints = tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items()))
     pieces, size = _pieces(path, joints, cape)
     S = _strips(path, joints, cape)[0]
@@ -557,6 +617,8 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
     leg("b", LK, LF, LT, apart, FAR)
     leg("a", RK, RF, RT, -apart, 1.)
     _bend(im, S["body"], q[NECK], (q[NECK] + q[HIP]) / 2, q[HIP], g, facing, flat, halves=False)
+    if wear:
+        wear("body")
     if "head" in pieces:
         piece, a, b = pieces["head"]
         ue = (b - a) / (np.linalg.norm(b - a) + 1e-6)
@@ -582,7 +644,35 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
             piece, room = _windy("head", None, path, joints, cape, facing, wind)
             M = M @ room
         paste(im, piece, M)
+    if wear:
+        wear("head")
     arm("a", RE, RH, -7, 1.)
+    if wear:
+        wear("front")
+
+
+def measure(v, p, k, facing, look):
+    """(tâm sọ, bán kính sọ, nửa bề ngang vai) của hình vẽ trên màn hình, để đặt phụ kiện."""
+    joints = tuple(sorted((a, tuple(b)) for a, b in (look.get("joints") or {}).items()))
+    cape = look.get("cape")
+    pieces, size = _pieces(look["body_image"], joints, cape)
+    g = 335 * k * v.z / size
+    J = {**DEFAULT_JOINTS, **dict(joints)}
+    half = abs(J["shoulder_a"][0] - J["shoulder_b"][0]) * _picture(look["body_image"]).shape[1] / 2 * g
+    if "head" not in pieces:
+        return None, None, half
+    piece, a, b = pieces["head"]
+    c, r = _skull_of(look["body_image"], joints, cape)
+    ne, hd = np.array(v.p(*p[NECK])), np.array(v.p(*p[HEAD]))
+    ue, uf = (b - a) / (np.linalg.norm(b - a) + 1e-6), (hd - ne) / (np.linalg.norm(hd - ne) + 1e-6)
+    d = c - a
+    n = np.array([-uf[1], uf[0]]) * facing
+    return ne + (uf * (d @ ue) + n * (d @ np.array([-ue[1], ue[0]]))) * g, r * g, half
+
+
+@lru_cache(maxsize=16)
+def _skull_of(path, joints, cape):
+    return _skull(_pieces(path, joints, cape)[0]["head"][0])
 
 
 def draw_fist(im, v, c, hand, grip, look, far=False):

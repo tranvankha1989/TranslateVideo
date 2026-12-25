@@ -9,6 +9,7 @@ import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
 import { WeaponPicker } from "./WeaponPicker";
+import { GearEditor } from "./GearEditor";
 import { VoicePicker } from "./VoicePicker";
 
 const MODES = [
@@ -317,13 +318,7 @@ export function CharacterEditor({ projectId, character, isNew, narration, onClos
                 {look.scarf && <Color label="Màu khăn" value={look.scarf} onChange={(scarf) => setLook({ scarf })} />}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <Check checked={!!look.cape} onChange={(on) => setLook({ cape: on ? "#3c4658" : null })}>Áo choàng bay</Check>
-              {look.cape && <Color label="Màu áo choàng" value={look.cape} onChange={(cape) => setLook({ cape })} />}
-            </div>
-            {look.cape && look.mode === "body" && (
-              <p className="text-xs text-on-surface-variant leading-relaxed">App bỏ áo choàng có sẵn trong hình và vẽ áo choàng bay theo gió.</p>
-            )}
+            <GearEditor character={c} onChange={setLook} />
           </section>
 
           <section className="flex flex-col gap-3">

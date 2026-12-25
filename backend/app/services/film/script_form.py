@@ -12,7 +12,7 @@ from .logic import problems
 from .profiles import _fold
 from .store import before, is_foe, recap, start_weapons
 from .timing import episode_seconds
-from .writer import AWAKE, CONDITIONS, ELEMENTS, MOVES, ROLES, clean_scene
+from .writer import AWAKE, CONDITIONS, ELEMENTS, MOVES, ROLES, SENSE, clean_scene
 
 MAX_SCENES, MAX_BEATS = 30, 40
 PLACES = {"sunset": "vịnh đá hoàng hôn", "dawn": "bình minh trên vịnh", "night": "đêm trăng", "harbor": "bến thuyền đêm", "bamboo": "rừng trúc",
@@ -128,7 +128,7 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
     seconds, count = minutes * 60, min(MAX_SCENES, max(2, round(minutes * 3)))
     groups = "\n".join(f"  {g}: {', '.join(w.name for w in arms.ARMS.values() if w.group == i)}" for i, g in arms.GROUPS.items() if i != "khac")
     now = "\n\n".join(scene_text(project, s, i) for i, s in enumerate(episode.scenes, 1)) if revise else ""
-    task = (f"Sửa kịch bản Tập {k + 1} ở dưới theo yêu cầu, rồi trả về TRỌN kịch bản đã sửa. Cảnh nào không cần sửa thì chép lại y nguyên.\nYÊU CẦU SỬA: {idea or 'làm lời thoại hay hơn, có cá tính hơn, giữ nguyên diễn biến'}"
+    task = (f"Sửa kịch bản Tập {k + 1} ở dưới theo yêu cầu, rồi trả về TRỌN kịch bản đã sửa. Cảnh nào không cần sửa thì chép lại y nguyên.\nYÊU CẦU SỬA: {idea or 'viết lại lời thoại cho tự nhiên, trọn ý, đúng tình cảnh và tính cách; câu nào ngớ ngẩn hay lạc đề thì thay hẳn; giữ nguyên diễn biến'}"
             if now else f"Viết kịch bản Tập {k + 1}.\nÝ TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc ở dưới' if episode.source.strip() else 'bạn tự nghĩ, nối tiếp hợp lý chuyện còn dang dở')}")
     return f"""Bạn là biên kịch phim hoạt hình người que Việt Nam. {task}
 
@@ -156,11 +156,12 @@ CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không
 - Chi tiết quan trọng phải gài trước, dùng lại sau. Điều một người chưa được biết thì người đó không nói ra như đã biết.
 - Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
 
+{SENSE}
 ĐỐI THOẠI:
-- Văn nói tự nhiên của người Việt, mỗi câu 3–14 tiếng, đọc thành tiếng phải xuôi.
-- Mỗi cuộc nói chuyện có người muốn điều gì đó và người kia né, từ chối hoặc hỏi ngược. Câu sau trả lời đúng câu trước, không để mỗi người đọc một lời tuyên bố.
+- Văn nói tự nhiên của người Việt, mỗi câu thường 6–16 tiếng, đọc thành tiếng phải xuôi.
+- Mỗi cuộc nói chuyện có người muốn điều gì đó và nói xong thì tình thế phải khác đi. Kẻ địch, người giấu chuyện mới né hay hỏi ngược; đồng đội thì giúp nhau. Câu sau trả lời đúng câu trước, không để mỗi người đọc một lời tuyên bố.
 - Che tên đi vẫn đoán được ai nói: kẻ mạnh nói ít, thong thả; người nhát nói vòng, kiếm cớ; người thầy hỏi ngược. Giữ đúng tính cách ghi ở trên.
-- Ít nói thẳng cảm xúc; để lộ qua chuyện nhỏ, câu nói lảng, một chi tiết riêng của hai người.
+- Tình cảm lộ ra qua việc họ lo cho nhau, qua câu hỏi, một chi tiết riêng của hai người. Nói lảng chỉ khi có điều muốn giấu. Lúc nguy cấp thì nói thẳng.
 - Không nói điều người xem đang nhìn thấy. Không giải thích cốt truyện cho người đã biết rồi. Tránh câu sáo như "đừng mong thoát", "không thể nào", "ta tuyệt đối không để".
 - Không viết tiếng kêu như "a", "hự". Động tác viết thành dòng hành động riêng, không để trong lời thoại.
 
@@ -174,7 +175,7 @@ GIỚI HẠN CỦA APP:
 - Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối có móc nối sang tập sau.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
-TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước không; ai cũng có mặt đúng lúc; độ dài đã đủ chưa.
+TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa.
 
 TRẢ LỜI ĐÚNG MẪU SAU, chỉ có kịch bản, không giải thích thêm, không dùng bảng:
 

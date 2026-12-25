@@ -20,8 +20,8 @@ from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, reste
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
-ENGINE_VERSION = "3"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
-OLD_VERSIONS = ("2", "1")
+ENGINE_VERSION = "4"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
+OLD_VERSIONS = ("3", "2", "1")
 MUSIC_VERSION = "nhạc 2"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 _places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
@@ -280,7 +280,7 @@ def _cast(project: FilmProject, ids: list[str], voices: bool) -> list:
     keep = {"id", "look"} | ({"voice"} if voices else set())
     out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
     for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
-        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "forms", "awake_image", "faces")}
+        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "cape_style", "cape_trim", "gear", "forms", "awake_image", "faces")}
         for f in c["look"].get("forms", []):
             f.pop("describe")  # lời tả chỉ để biên kịch và người dùng đọc
             for k in ("style", "icon", "move"):

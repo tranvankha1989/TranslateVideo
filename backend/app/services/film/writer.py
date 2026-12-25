@@ -68,7 +68,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 RULES = """
 QUY TẮC VIẾT:
 - Chỉ dùng id nhân vật có trong danh sách; không thêm người mới. Tối đa 4 người trong một cảnh.
-- Câu thoại là văn nói tự nhiên của người Việt, NGẮN (3–14 tiếng), mỗi câu một ý. Đọc thành tiếng phải xuôi.
+- Câu thoại là văn nói tự nhiên của người Việt, gọn mà trọn ý (thường 6–16 tiếng), mỗi câu một ý. Đọc thành tiếng phải xuôi.
   Tránh sáo rỗng, tránh từ Hán Việt khó hiểu, tránh lặp ý câu trước.
 - Giữ đúng cách xưng hô của từng người với từng người từ đầu tới cuối.
 - Vũ khí của mỗi người giữ nguyên qua mọi cảnh; truyện nhắc tên vũ khí nào thì dùng đúng món đó trong kho, không tự thêm vũ khí truyện không có.
@@ -99,12 +99,26 @@ QUY TẮC VIẾT:
 - Không dùng nhân vật, chiêu thức, tên riêng của truyện hay phim đã có.
 """
 
-TALK = """
-LỜI THOẠI PHẢI CÓ CHẤT:
+# Dùng chung cho AI trong app và câu lệnh chép ra AI ngoài
+SENSE = """ĐÚNG LÚC, ĐÚNG TÂM TRẠNG (quan trọng hơn mọi mẹo làm câu thoại lạ tai):
+- Trước mỗi câu, tự hỏi: người này đang ở đâu, đau hay sợ tới mức nào, lúc này cần gì nhất. Câu nói phải là điều một người bình thường sẽ nói trong đúng tình cảnh đó.
+- Có người bị thương, bị sốt, có người chết hay nguy hiểm sát bên thì mọi người lo chuyện đó trước: hỏi han, dìu đi, tìm chỗ trú, cảnh giác. Không cãi nhau chuyện ăn uống, không đùa, không nói lạc sang chuyện vặt.
+- Tính "hài hước", "ham ăn", "hay càu nhàu" chỉ là gia vị: cả tập nhiều nhất 2–3 câu đùa, đặt ở lúc đã an toàn, và câu đùa phải nảy ra từ chuyện đang xảy ra.
+- Người bạn thân thì quan tâm nhau thật lòng. Càu nhàu cũng phải lộ ra là đang lo cho bạn.
+- Đồ vật hay chi tiết riêng muốn dùng lại về sau thì lần đầu phải cho người xem hiểu nó là gì và vì sao quý với nhân vật, không ném ra đột ngột.
+- Người lạ gặp nhau phải có dè chừng, hỏi han, rồi mới tin. Tin dữ thì người nghe phải có phản ứng trước khi hỏi sang chuyện khác.
+- Câu trọn ý, có chủ ngữ khi cần, nghe một lần là hiểu. Câu cụt 2–4 tiếng chỉ dùng khi có lý do (hoảng, kiệt sức, người vốn kiệm lời), không để cả cảnh toàn câu cụt.
+Ví dụ sửa, đêm mưa, bạn đang sốt, bến lạ không đèn (chỉ để hiểu cách làm, đừng chép):
+  Dở: "Cho tôi cắn miếng cá đã." / "Cá này phần sư phụ, cậu sốt cũng không được ăn."
+  Được: "Trán cậu nóng hơn lúc trên thuyền rồi. Vịn vào tôi." / "Tôi còn đi được. Cậu xem có nhà nào còn thức không." / "Tôi gõ ba nhà rồi. Có tiếng người bên trong, mà không ai chịu lên tiếng."
+"""
+
+TALK = f"""
+{SENSE}LỜI THOẠI PHẢI CÓ CHẤT:
 - Mỗi người một giọng, che tên đi vẫn đoán được ai nói. Lấy từ tính cách: người lạnh lùng nói cụt, bỏ lửng; người nhát gan nói vòng, hay kiếm cớ;
   người thầy nói ít mà thấm, hay hỏi ngược; kẻ ác mạnh thật thì nói nhỏ, thong thả, không cần quát.
-- Người ta ít khi nói thẳng điều mình nghĩ. Để tình cảm lộ ra qua chuyện nhỏ, câu hỏi, câu nói lảng, một chi tiết riêng của hai người.
-- Câu sau phải bắt vào câu trước: đáp trả, cãi lại, hỏi vặn, né tránh. Đừng để mỗi người đọc một lời tuyên bố.
+- Tình cảm lộ ra qua việc họ lo cho nhau, qua câu hỏi, một chi tiết riêng của hai người. Nói lảng chỉ khi có điều muốn giấu. Lúc nguy cấp thì nói thẳng.
+- Câu sau phải bắt vào câu trước: trả lời, hỏi thêm, phản đối, né tránh. Không phải câu nào cũng vặn lại nhau. Đừng để mỗi người đọc một lời tuyên bố.
 - Không nói điều khán giả đang nhìn thấy ("Sư phụ bị thương rồi!", "Hắn đáng sợ quá!", "Đỡ lấy chiêu này!").
 - Bỏ câu ai cũng từng nghe: "đừng mong thoát", "ta tuyệt đối không để", "ta tìm ngươi bấy lâu", "haha", "chết đi", "không thể nào".
 - Có nhịp: câu rất ngắn xen câu dài hơn, có chỗ ngập ngừng bằng dấu phẩy hoặc dấu ba chấm. Dấu chấm than chỉ dành cho một, hai lúc cao trào của cả tập.
@@ -112,7 +126,7 @@ LỜI THOẠI PHẢI CÓ CHẤT:
 - "emotion" đúng với lòng người nói lúc đó. Đừng để angry hàng loạt: kẻ mạnh doạ người thường là calm, người cố nén đau thường là calm hoặc sad.
 - Người kể chuyện chỉ nói điều hình không cho thấy: thời gian, ký ức, điều sắp xảy ra. Không tả lại động tác.
   Nhiều câu kể liền nhau thì phải thành một mạch: mỗi câu 15–30 tiếng, có từ nối, câu sau là hậu quả của câu trước, không phải các câu cụt đặt cạnh nhau.
-- Mỗi cuộc nói chuyện có người muốn điều gì đó, người kia né, từ chối hoặc hỏi ngược. Điều ai chưa được biết thì người đó không nói ra như đã biết.
+- Mỗi cuộc nói chuyện có người muốn điều gì đó và nói xong thì tình thế phải khác đi. Kẻ địch, người giấu chuyện mới né hay hỏi ngược; đồng đội thì giúp nhau. Điều ai chưa được biết thì người đó không nói ra như đã biết.
 Ví dụ sửa (chỉ để hiểu cách làm, đừng chép):
   "Hôm nay cả thầy lẫn trò các ngươi đừng mong thoát!" → "Thầy già rồi. Trò thì còn nhỏ. Ta nên bắt đầu từ ai?" (calm)
   "Không! Con muốn ở lại chiến đấu cùng sư phụ!" → "Sư phụ dạy con đủ thứ. Có dạy bỏ chạy đâu." (sad)
@@ -446,7 +460,7 @@ class Writer:
             f"{_story(project, episode)}\n{_source(episode)}{TALK}\n"
             "GIỮ NGUYÊN: diễn biến, ai nói với ai, thông tin mà câu sau cần tới, cách xưng hô đã ghi ở từng nhân vật. "
             + ("Lời thoại có sẵn trong kịch bản gốc thì chỉ chỉnh nhẹ cho xuôi. " if episode.source.strip() else "")
-            + "Mỗi câu 3–16 tiếng. Câu nào đã hay thì để nguyên và không cần ghi lại.\n"
+            + "Câu nào đùa cợt hay lạc đề trong lúc nguy cấp thì viết lại hẳn cho đúng tình cảnh. Mỗi câu thường 6–16 tiếng. Câu nào đã hay thì để nguyên và không cần ghi lại.\n"
             f"CẢ TẬP (chỉ các dòng có số là lời thoại):{chr(10).join(rows)}\n"
             'Trả về JSON: {"lines": [{"n": số thứ tự, "text": "câu mới", "emotion": "normal|calm|angry|sad|scared|surprised"}]}', .9, check)
         for x in data["lines"]:
@@ -569,7 +583,7 @@ class Writer:
         data = await self._ask(
             "Bạn là người kiểm duyệt kịch bản khó tính. Không khen xã giao. Đọc kịch bản dưới đây và chỉ ra lỗi thật:\n"
             "1) sai cốt truyện, trái với tập trước hoặc tình trạng nhân vật; 2) sai xưng hô, câu nói không hợp tính cách;\n"
-            "3) lời thoại gượng, sáo, khó đọc thành tiếng, tối nghĩa, ai cũng nói giọng giống nhau hoặc câu nào cũng hét; 4) hành động vô lý (người đã ngã vẫn đánh, vũ khí gãy rồi lại lành,\n"
+            "3) lời thoại gượng, sáo, khó đọc thành tiếng, tối nghĩa, cụt lủn, ai cũng nói giọng giống nhau hoặc câu nào cũng hét; câu nói lệch tình cảnh: đùa hay nói chuyện vặt khi có người bị thương hoặc nguy hiểm, nghe tin dữ mà dửng dưng, tin người lạ ngay (loại này là high); 4) hành động vô lý (người đã ngã vẫn đánh, vũ khí gãy rồi lại lành,\n"
             "người chưa vào cảnh đã nói, bị thương nặng mà cảnh sau khoẻ re không lý do, trúng chiêu mà không ai chịu hậu quả, nói nhầm đối tượng, che chở người không gặp nguy); 5) nhịp phim lê thê hoặc nhảy cóc: cảnh sau không phải hậu quả của cảnh trước, kẻ địch hay biến cố lớn ập tới không có dấu hiệu, đổi nơi chốn hay thời gian mà không ai nói, người bị đánh gục rồi không biết ra sao; 6) nội dung không phù hợp để đăng công khai hoặc\n"
             "chép nhân vật, chiêu thức của phim truyện có sẵn; 7) nếu có kịch bản gốc: sai hoặc thiếu tình tiết chính so với gốc.\n"
             f"{story}KỊCH BẢN TẬP NÀY (\"{episode.title}\"):\n{_script(episode.scenes)}\n{FORMAT}\n{again}"

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
@@ -58,6 +58,16 @@ export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch
   const picker = useRef<HTMLInputElement>(null);
   const tall = film.aspect === "portrait";
   const changed = JSON.stringify(logo) !== JSON.stringify(film.logo);
+  const roaming = logo?.corner === "random";
+  const [spot, setSpot] = useState<Corner>("tr");
+  useEffect(() => {
+    if (!roaming) return;
+    const timer = setInterval(() => setSpot((now) => {
+      const rest = (Object.keys(CORNERS) as Corner[]).filter((k) => k !== now);
+      return rest[Math.floor(Math.random() * rest.length)];
+    }), 2500);
+    return () => clearInterval(timer);
+  }, [roaming]);
   const patch = (p: Partial<FilmLogo>) => setLogo((v) => v && { ...v, ...p });
 
   const upload = async (file: File | undefined) => {
@@ -108,7 +118,9 @@ export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch
                 {(Object.keys(CORNERS) as Corner[]).map((k) => (
                   <Btn key={k} aria-pressed={logo.corner === k} className={cn(logo.corner === k && "border-primary/60 bg-primary/10")} onClick={() => patch({ corner: k })}>{CORNERS[k].label}</Btn>
                 ))}
+                <Btn icon="shuffle" aria-pressed={roaming} className={cn("col-span-2", roaming && "border-primary/60 bg-primary/10")} onClick={() => patch({ corner: "random" })}>Đổi chỗ ngẫu nhiên</Btn>
               </div>
+              {roaming && <p className="text-xs text-on-surface-variant leading-relaxed">Cứ 8 đến 15 giây, logo mờ đi rồi hiện ra ở một góc khác. Khung bên cạnh chạy nhanh hơn để bạn xem thử.</p>}
               <Slider label={`Kích thước ${logo.size}% bề ngang phim`} min={4} max={35} value={logo.size} onChange={(size) => patch({ size })} />
               <Slider label={`Độ rõ ${Math.round(logo.opacity * 100)}%`} min={20} max={100} value={Math.round(logo.opacity * 100)} onChange={(v) => patch({ opacity: v / 100 })} />
             </>
@@ -129,7 +141,7 @@ export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch
             <img
               src={filmApi.fileUrl(film.id, logo.file)}
               alt="Logo trên khung phim"
-              className={cn("absolute h-auto max-h-[30%] object-contain", CORNERS[logo.corner].place)}
+              className={cn("absolute h-auto max-h-[30%] object-contain", CORNERS[logo.corner === "random" ? spot : logo.corner].place)}
               style={{ width: `${logo.size}%`, opacity: logo.opacity }}
             />
           )}

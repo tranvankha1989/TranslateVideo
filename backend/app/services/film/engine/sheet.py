@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 
-from .puppet import SIZE, _cut_out, decode
+from .puppet import SIZE, _cut_out, decode, separate
 
 MAX_PIECES = 30
 
@@ -43,8 +43,24 @@ def cut(data: bytes) -> tuple[list[np.ndarray], dict]:
     if not big:
         raise ValueError("Không tách được hình khỏi nền. Hãy bảo AI vẽ lại trên nền một màu trơn.")
     body = max(big, key=lambda i: stat[i, 3])
-    tall = {i: int(stat[i, 3]) for i in big}
     rest = [i for i in big if i != body]
+    stat = list(stat)
+    for i in list(rest):  # khuôn mặt vẽ sát nhau dính thành một mảnh
+        x, y, bw, bh = stat[i][:4]
+        box = label[y:y + bh, x:x + bw]
+        parts = separate((box == i) & (solid[y:y + bh, x:x + bw] > 0))
+        if len(parts) < 2:
+            continue
+        rest.remove(i)
+        box[box == i] = 0
+        for m in parts:
+            m = cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+            ys, xs = np.where(m)
+            box[m & (box == 0)] = len(stat)
+            rest.append(len(stat))
+            stat.append(np.array([x + xs.min(), y + ys.min(), np.ptp(xs) + 1, np.ptp(ys) + 1, m.sum()]))
+    stat = np.array(stat)
+    tall = {i: int(stat[i, 3]) for i in [body, *rest]}
     if rest:
         usual = float(np.median([tall[i] for i in rest]))
         rest = [i for i in rest if min(tall[i], stat[i, 2]) > usual * .35]  # chữ, số, chấm nhỏ

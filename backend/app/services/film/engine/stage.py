@@ -4,10 +4,10 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, elements, genres, weather, wounds
+from . import arms, elements, gear, genres, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, ss
-from .puppet import build, draw_fist, draw_head, draw_puppet
+from .puppet import build, draw_fist, draw_head, draw_puppet, measure
 
 FPS = 30
 
@@ -60,6 +60,7 @@ class NV(Actor):
         s.wound = [(0, 0)]  # (lúc bị thương, mức 0..3), xem wounds.py
         s.build = build(look.get("joints")) if look.get("body_image") else None
         s.cape = None
+        s.ribbons = {}  # dải bay của phụ kiện
         s.windy = False
 
     def aim(s, t0, t1, h, tgt):
@@ -393,7 +394,7 @@ def scarf(c, CLK, wind=0.0):
 
 def cape(c, CLK, wind=0.0):
     """Áo choàng: chuỗi mắt xích treo ở vai, có trọng lượng, bay ngược hướng di chuyển."""
-    n, seg = 9, 16.5 * c.k
+    n, seg = 9, 16.5 * c.k * gear.LONG.get(c.look.get("cape_style"), 1)
     o, P, side = [], None, None
     for i, q in enumerate(CLK):
         p = c.at(q)
@@ -428,6 +429,9 @@ def draw_cape(im, v, c, i, mono=None):
     n = len(P)
     z = v.z * c.k
     pt = np.array([v.p(*a) for a in P])
+    if c.look.get("cape_style"):
+        gear.draw_cape(im, pt, z, i, c.look["cape"], c.look["cape_style"], c.look["cape_trim"], mono, c.rim)
+        return
     d = np.gradient(pt, axis=0)
     d /= np.linalg.norm(d, axis=1)[:, None] + 1e-6
     nn = np.stack([-d[:, 1], d[:, 0]], 1)
@@ -504,12 +508,20 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     q = [v.p(*a) for a in p]
     fx = c.f(q0)
     H = last(c.hats, q0)
+    worn = bool(c.look.get("gear")) or c.look.get("cape_style") == "royal"
+    A = None
+    if worn:
+        A = gear.anchors(v, c, p, i, fx, *(measure(v, p, k, fx, c.look) if c.look.get("body_image") else ()))
+        gear.draw(im, A, "back", mono, c.rim)
     if c.cape is not None:
         draw_cape(im, v, c, i, mono)
+    if worn:
+        gear.draw(im, A, "behind", mono, c.rim)
+    wear = (lambda layer: gear.draw(im, A, layer, mono, c.rim)) if worn else (lambda layer: None)
     form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
         face = None if form or mono else expression(c, i, q0, mouth)
-        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0))
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0), wear)
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -546,9 +558,12 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         if H and ps:
             hat(im, v, b, u, t, z, mono=(c.rim, ex / 2))
         limb(im, q[NECK], q[near[0][0]], q[near[0][1]], C, w * 0.95 + ex)
+    wear("body")
     if mono:
         if H:
             hat(im, v, b, u, t, z, mono=(mono, 0))
+        wear("head")
+        wear("front")
         return
     if c.windy and ln in ("white", "spiky", "top"):  # lọn tóc bay theo gió
         for n in range(6):
@@ -574,7 +589,9 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         draw_head(im, form or c.look["head_image"], h, r, u, fx)
         if H:
             hat(im, v, b, u, t, z)
+        wear("head")
         limb(im, q[NECK], q[near[0][0]], q[near[0][1]], c.c, w * 0.95)
+        wear("front")
         return
     e = h + t * 13 * z + u * (1 if H else 4) * z
     ey = last(c.eye, q0)
@@ -608,7 +625,9 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         )
     if H:
         hat(im, v, b, u, t, z)
+    wear("head")
     limb(im, q[NECK], q[near[0][0]], q[near[0][1]], c.c, w * 0.95)
+    wear("front")
 
 
 def gem(c):

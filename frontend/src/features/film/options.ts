@@ -435,7 +435,7 @@ export function newCharacter(index: number): FilmCharacter {
     look: {
       mode: "design", size: "adult", color: colors[index % colors.length], hat: false, hair: "none", hair_color: "#dedee6",
       beard: false, scarf: null, head_image: null, body_image: null,
-      cape: null, awake_image: null, forms: [], joints: {}, faces: {},
+      cape: null, cape_style: null, cape_trim: null, gear: [], awake_image: null, forms: [], joints: {}, faces: {},
     },
     voice: { voice_id: "", pitch: 0, speed: 1 },
     own_voice: false,

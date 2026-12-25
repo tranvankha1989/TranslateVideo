@@ -8,7 +8,7 @@ Lần đầu, bấm **Mở phim mẫu** để có sẵn phim "Chiếc nón của
 
 **Thể loại:** chọn lúc tạo phim hoặc ở cuối trang phim (kiếm hiệp, hành động, kinh dị, hài, tình cảm, trinh thám, viễn tưởng, cổ tích). Thể loại quyết định màu phim, nhịp máy quay, có máu hay không và cách AI viết kịch bản.
 
-**Logo bản quyền:** ở cuối trang phim, bấm **Tải logo lên**, chọn một trong 4 góc, kéo kích thước và độ rõ, rồi **Lưu logo**. Logo hiện suốt mọi tập, được gắn lúc ghép tập. Đổi logo thì chỉ cần ghép lại.
+**Logo bản quyền:** ở cuối trang phim, bấm **Tải logo lên**, chọn một trong 4 góc hoặc **Đổi chỗ ngẫu nhiên** (cứ 8 đến 15 giây logo mờ đi rồi hiện ở góc khác, khó bị cắt hay che), kéo kích thước và độ rõ, rồi **Lưu logo**. Logo hiện suốt mọi tập, được gắn lúc ghép tập. Đổi logo thì chỉ cần ghép lại.
 
 **Lồng tiếng hay thuyết minh:** chọn lúc tạo phim, hoặc đổi ở khung **Giọng đọc của phim**.
 
@@ -75,6 +75,14 @@ Nội dung đúng mẫu được đọc ngay, không cần Gemini API Key. Viế
 Trong khung **Tung chưởng**, chọn **Chiêu** để ra đúng kỹ năng mình muốn mà không cần đổi hình thái.
 
 Sau đó vũ khí và khung **Tung chưởng** tự mang hiệu ứng của hệ đang dùng. Nhân vật giữ hình thái qua các cảnh và tập sau, tới khi có khung **Hết thức tỉnh**.
+
+**Áo choàng và phụ kiện:** trong phần Hình nhân vật.
+
+- Bật **Áo choàng bay** rồi chọn một trong 9 mẫu: gấu rách, trơn viền màu, hoàng gia, lông vũ, đuôi én, cánh dơi, gấu lửa, ánh sao, áo ngắn. Chọn màu áo và màu viền.
+- Bấm **Thêm phụ kiện** để chọn trong 22 món (vương miện, băng trán, mặt nạ, giáp vai, cánh, cờ lệnh, đai lụa, hồ lô...), mỗi người tối đa 6 món. Bấm biểu tượng chỉnh bên cạnh để đổi cỡ và dời vị trí cho khớp với hình của bạn.
+- Bấm **Chọn giúp tôi** để app chọn theo vai trò và ngoại hình, rồi bạn bỏ hoặc đổi tuỳ ý.
+
+Đổi phụ kiện thì cảnh đã dựng có người đó phải dựng lại.
 
 Phần **Lồng tiếng** (phim thuyết minh không có phần này): khung **Lời thoại** do chính nhân vật nói bằng giọng này, khung **Người kể chuyện** dùng giọng người kể. App tự chọn giọng cho nhân vật mới theo giới tính, tuổi, vai trò và tính cách: sư phụ trầm và chậm, trùm cuối trầm lạnh, trẻ em cao và nhanh, người nóng nảy nói nhanh. Mỗi người một giọng, hết giọng mới dùng lại và đổi độ trầm bổng.
 

@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, elements, genres, moves, weather, wounds
+from . import arms, elements, gear, genres, moves, weather, wounds
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
 from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, fit, pose, ss
 from .stage import BLADES, NV, Canh, cape, scarf
@@ -54,6 +54,7 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
         "hair_color": bgr(*_rgb(L.get("hair_color"), (222, 222, 230))), "beard": bool(L.get("beard")),
         "scarf": bgr(*_rgb(L.get("scarf"))) if L.get("scarf") else None,
         "cape": bgr(*_rgb(L.get("cape"))) if L.get("cape") else None,
+        "cape_style": L.get("cape_style") if L.get("cape") else None, "cape_trim": bgr(*_rgb(L.get("cape_trim"), (232, 190, 96))),
         "eyes": "fire" if L.get("hair") == "fire" else "normal",
     }
     if dark:
@@ -65,6 +66,8 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
     if mode == "body" and L.get("body_image") and (files_dir / L["body_image"]).is_file():
         look.update(body_image=str(files_dir / L["body_image"]), joints=L.get("joints") or {}, scarf=None, hat=False,
                     faces={k: _file(files_dir, v) for k, v in (L.get("faces") or {}).items() if _file(files_dir, v)})
+    look["gear"] = [{**g, "col": bgr(*_rgb(g.get("color") or gear.GEAR[g["kind"]][1]))} for g in L.get("gear") or []
+                    if look.get("body_image") or g["kind"] not in ("hat", "scarf")]  # người que đã có nón và khăn riêng
     normal = look.get("body_image") or look.get("head_image")
     shared = _file(files_dir, L.get("awake_image")) if normal else None
     look["forms"] = {}
@@ -242,6 +245,7 @@ class Director:
                 a.P = scarf(a, S.CLK, S.wind)
             if a.look.get("cape"):
                 a.cape = cape(a, S.CLK, S.wind)
+            gear.setup(a, S.CLK, S.wind)
         return S
 
     def _mark(self, b, start, hits, cams):
