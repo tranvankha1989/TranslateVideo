@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, elements, genres, wounds
+from . import arms, elements, genres, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, ss
 from .puppet import draw_head, draw_puppet
@@ -59,6 +59,7 @@ class NV(Actor):
         s.lifts = []  # (từ, tới): giơ trượng phép niệm chú
         s.wound = [(0, 0)]  # (lúc bị thương, mức 0..3), xem wounds.py
         s.cape = None
+        s.windy = False
 
     def aim(s, t0, t1, h, tgt):
         s.aims.append([t0, t1, h, tgt, []])
@@ -213,6 +214,7 @@ class Canh:
         s.post = []
         s.bar = [(0, 1)]
         s.rain = 0
+        s.air, s.wind, s.bolts = [], 0.0, []  # không khí của cảnh, xem weather.py
         s.dim = []
         s.fin = 8
         s.fout = 0
@@ -356,7 +358,7 @@ def gun(im, h, d, z):
     circ(im, q(66, 13), 3 * z, bgr(255, 150, 60))
 
 
-def scarf(c, CLK):
+def scarf(c, CLK, wind=0.0):
     n = 11
     seg = 15.0 * c.k
     o = []
@@ -371,7 +373,7 @@ def scarf(c, CLK):
             P = P + (r - P[0])
             Q = P.copy()
         for _ in range(3):
-            w = np.array([-2.1 - 1.1 * np.sin(i / 7.0), 0.35 + 1.25 * np.sin(i / 4.3)])
+            w = np.array([-2.1 - 1.1 * np.sin(i / 7.0), 0.35 + 1.25 * np.sin(i / 4.3)]) + wind * np.array([-1.6 - np.sin(i / 5.0), .5 + 1.4 * np.sin(i / 2.7)])
             vel = (P - Q) * 0.86
             Q = P.copy()
             P = P + vel + w * np.linspace(0.3, 1, n)[:, None] * 0.42 + [0, -0.22]
@@ -388,7 +390,7 @@ def scarf(c, CLK):
     return o
 
 
-def cape(c, CLK):
+def cape(c, CLK, wind=0.0):
     """Áo choàng: chuỗi mắt xích treo ở vai, có trọng lượng, bay ngược hướng di chuyển."""
     n, seg = 9, 16.5 * c.k
     o, P, side = [], None, None
@@ -403,6 +405,7 @@ def cape(c, CLK):
         up = 1.0 if last(c.awake, q) else 0.0
         for _ in range(3):
             w = np.array([-side * (0.62 + 0.30 * np.sin(i / 9.0) + 0.55 * up), 0.16 * np.sin(i / 4.6) + 0.42 * up * (1 + np.sin(i / 3.1)) / 2])
+            w = w + wind * np.array([-1.25 - 0.5 * np.sin(i / 8.0), 0.55 + 0.75 * np.sin(i / 3.2)])  # gió luôn thổi sang trái màn hình
             vel = (P - Q) * 0.88
             Q = P.copy()
             P = P + vel + w * np.linspace(0.2, 1, n)[:, None] * 0.5 + [0, -0.62]
@@ -496,7 +499,7 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
         face = None if form or mono else expression(c, i, q0, mouth)
-        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face)
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None)
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -537,6 +540,12 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         if H:
             hat(im, v, b, u, t, z, mono=(mono, 0))
         return
+    if c.windy and ln in ("white", "spiky", "top"):  # lọn tóc bay theo gió
+        for n in range(6):
+            a0, long = h + u * r * (.95 - n * .27) + np.array([-r * .55, 0]), r * (1.9 + .75 * RR[70 + n][0])
+            pt = [a0 + np.array([-long * s, r * (.10 + .42 * s) * np.sin(i / 3.3 - s * 4.2 + n * .8) + r * .25 * s * s]) for s in np.linspace(0, 1, 9)]
+            wd = [r * .20 * (1 - s) ** .7 for s in np.linspace(0, 1, 9)]
+            poly(im, [a - [0, b] for a, b in zip(pt, wd)] + [a + [0, b] for a, b in zip(pt[::-1], wd[::-1])], c.look["hair_color"])
     if ln in ("white", "spiky", "top") and not H:  # tóc trắng xoã
         for a in np.linspace(-1.1, 1.5, 9):
             d = u * np.cos(a) - t * np.sin(a)
@@ -680,7 +689,7 @@ def nen(key, v, A):
         if k == "sky":
             base = OY + 270
         M = np.float32([[zl, 0, OX - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, base - oy * zl]])
-        I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE)
+        I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REFLECT_101 if TALL and k == "gnd" else cv2.BORDER_REPLICATE)
         if a is None:
             f = I
             continue
@@ -764,7 +773,7 @@ def _picture(S, i):
     from .story import picture
 
     q = S.CLK[i]
-    show = lambda k: _world(S, i) if k is None else picture(S.story[k], q, i)
+    show = lambda k: _world(S, i) if k is None else picture(S.story[k], i - S.real(S.story[k]["t0"]), q)
     k, start = _shot(S, q)
     f = show(k)
     if start > 1 and q - start < 8:
@@ -789,6 +798,8 @@ def _world(S, i):
         g = k * min(1, (q - a) / 8) * (1 if q < b else max(0, 1 - (q - b) / 20))
         if q > a and g > 0:
             f = blend(f, bgr(26, 18, 60), g)
+    if S.bolts:
+        weather.strike(S, f, fx, i)
     for h in S.pre:
         f = h(f, fx, v, q, i) if True else f
     vis = [c for c in S.nv if last(c.vis, q)]
@@ -972,7 +983,9 @@ def _world(S, i):
     if S.nen and S.art.get("fg") is not None:
         f = D.fg(f, v, S.art)
     if S.rain:
-        f = rain(f, i, S.rain)
+        f = rain(f, i, S.rain, -0.22 - 0.4 * S.wind)
+    if S.air:
+        f = weather.draw(S, f, i, v)
     for n, (t0, kd, a, vc, j) in enumerate(S.HIT):
         ra = i - S.real(t0)
         p = a.at(t0)[j]

@@ -6,13 +6,14 @@ import cv2
 import numpy as np
 
 from . import draw as D
+from . import murals
 from .backgrounds import cut_window, load_background, read_image
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
 
 EMBERS = ("abyss", "ruins", "red")
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def _place(key, cache_dir):
     return load_background(key, Path(cache_dir))
 
@@ -112,7 +113,7 @@ def _seal(f, fx, v, u, q, key):
     return f
 
 
-SIGNS = {"demon": _demon, "army": _army, "seal": _seal}
+SIGNS = {"demon": _demon, "army": _army, "seal": _seal, **murals.ART}
 
 
 def _embers(f, fx, v, q):
@@ -125,19 +126,39 @@ def _embers(f, fx, v, q):
         circ(fx, np.array(c) / 2, size * .9, (.04, .26, .75))
 
 
-def picture(shot: dict, q: float, i: int) -> np.ndarray:
-    """Một khung hình minh hoạ tại nhịp q; máy quay luôn nhích nhẹ cho đỡ đứng hình."""
-    from .stage import V2, bloom, nen
+def _look(cam: int, u: float):
+    """Bốn kiểu máy quay luân phiên, để hai hình liền nhau không bao giờ chuyển động giống nhau."""
+    e = u * u * (3 - 2 * u)
+    far = 110 if TALL else 190
+    return ((-40 + 80 * u, 172 + 10 * u, 1.0 + .16 * u),  # tiến dần vào
+            (-far + 2 * far * e, 210, 1.30),              # lướt ngang, sát hơn
+            (0, 330 - 150 * e, 1.14),                     # từ trên trời hạ xuống
+            (30 - 60 * u, 185, 1.34 - .26 * e))[cam % 4]  # lùi ra xa
 
-    u = float(np.clip((q - shot["t0"]) / max(1, shot["t1"] - shot["t0"]), 0, 1))
+
+def picture(shot: dict, k: int, q: float) -> np.ndarray:
+    """Khung thứ k của một hình minh hoạ."""
+    from .stage import V2, _world, bloom, nen
+
+    u = float(np.clip(k / max(1, shot["n"]), 0, 1))
     if shot.get("image"):
-        f, z = _photo(shot["image"], *shot["window"]), 1.0 + .07 * u
-        return cv2.warpAffine(f, np.float32([[z, 0, W / 2 * (1 - z)], [0, z, Ht * .45 * (1 - z)]]), (W, Ht), borderMode=cv2.BORDER_REPLICATE)
+        f, (x, y, z) = _photo(shot["image"], *shot["window"]), _look(shot["cam"], u)
+        z = 1.02 + (z - 1) * .5
+        tx = float(np.clip(W / 2 * (1 - z) - x * .3, W * (1 - z), 0))
+        ty = float(np.clip(Ht * .45 * (1 - z) + (y - 180) * .4, Ht * (1 - z), 0))
+        return cv2.warpAffine(f, np.float32([[z, 0, tx], [0, z, ty]]), (W, Ht), borderMode=cv2.BORDER_REPLICATE)
     key, art = shot["place"], _place(shot["place"], shot["cache"])
-    v = V2(shot["turn"] * 150 * (u - .5), 172 + 10 * u, 1.0 + .08 * u)
+    if shot.get("act"):
+        S, start = shot["act"]
+        S.art = art
+        f = _world(S, min(S.N - 1, start + k))
+        S.art = None
+        return f
+    v = V2(*_look(shot["cam"], u))
     f, fx = nen(key, v, art), np.zeros((Ht // 2, W // 2, 3), np.float32)
     if shot.get("sign"):
-        f = SIGNS[shot["sign"]](f, fx, v, u, q, key)
+        a, b = shot["span"]
+        f = SIGNS[shot["sign"]](f, fx, v, a + (b - a) * u, k + a * 2 * shot["n"], key)
     if key in EMBERS:
         _embers(f, fx, v, q)
     f = bloom(f, fx)

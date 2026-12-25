@@ -1,22 +1,23 @@
 """Biên kịch AI và người kiểm duyệt AI cho phim người que. Người dùng luôn là người duyệt cuối."""
 import json
 from difflib import SequenceMatcher
-from typing import Callable, Optional, get_args
+from typing import Callable, Optional
 
 import httpx
 from pydantic import ValidationError
 
 from app.core.config import logger
-from app.schemas.film import Background, FilmBeat, FilmEpisode, FilmProject, FilmReview, FilmScene, ReviewNote, Sign, new_id
+from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmReview, FilmScene, ReviewNote, new_id
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
+from . import pictures
 from .engine import arms
-from .engine import genres
+from .engine import genres, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
 from .engine.elements import move_of
 from .timing import episode_seconds
-from .store import FilmError, approval_hash, digest, scene_of, script_hash, start_weapons
+from .store import FilmError, approval_hash, before, digest, recap, scene_of, script_hash, start_weapons
 
 Report = Callable[[str, float], None]
 
@@ -24,16 +25,19 @@ FAILED = (FilmError, LyricsError, KeyError, TypeError, ValueError)  # AI không 
 FORMAT = """
 ĐỊNH DẠNG PHÂN CẢNH (JSON). Mỗi phân cảnh ở MỘT bối cảnh, dài 15–40 giây, gồm 5–12 bước:
 {"title": "tên ngắn", "context": "1–2 câu tả ngữ cảnh: ở đâu, ai đang làm gì, không khí",
- "background": "sunset|dawn|night|harbor|bamboo|snow|red|abyss|ruins|storm", "rain": false, "prop": "none|burning_temple",
+ "background": "sunset|dawn|night|harbor|bamboo|snow|red|abyss|ruins|storm", "air": ["các hiệu ứng không khí thấy được, đúng với context, thường 0–2 cái"],
  "caption": "chữ hiện đầu cảnh như 'Mười năm sau', thường để trống", "music": "none|sad|tense|battle|memory|epic|hope",
  "beats": [các bước theo thứ tự]}
 Bối cảnh: sunset = vịnh đá hoàng hôn, dawn = bình minh trên vịnh, night = đêm trăng, harbor = bến thuyền ban đêm,
 bamboo = rừng trúc, snow = núi tuyết, red = trời đỏ máu, abyss = ma vực dung nham, ruins = chiến trường tàn đầy gươm gãy, storm = giông bão u ám.
+Hiệu ứng air: @AIR@. Gió làm tóc, áo choàng, dải khăn bay.
 CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"say","who","target","text","emotion":"normal|calm|angry|sad|scared|surprised"}  một câu thoại
-- {"type":"narrate","text","place":"một bối cảnh ở trên","sign":"none|demon|army|seal"}  lời người kể chuyện. place + sign là HÌNH MINH HOẠ chiếu lên
-  trong lúc kể (sign: demon = bóng ma vương khổng lồ, army = đoàn quân giáo mác, seal = trận pháp phong ấn phát sáng). Chọn sát nội dung câu kể, mỗi câu một
-  hình khác nhau; kể chuyện đang diễn ra ngay tại cảnh này thì bỏ trống cả hai.
+- {"type":"narrate","text","pics":[{"place","sign","who","target"}]}  lời người kể chuyện. pics là các HÌNH MINH HOẠ chiếu lần lượt trong lúc kể, như xem truyện
+  tranh: câu ngắn 1–2 hình, câu dài 3 hình, đúng thứ tự các ý trong câu (ví dụ "Ma Tôn xâm lược, các chiến binh đã phong ấn hắn" → demon, heroes, seal).
+  Người nghe phải hiểu chuyện chỉ bằng cách nhìn hình. Xen kẽ TRANH và DIỄN, hai hình liền nhau khác nhau. place là một bối cảnh ở trên.
+@HINH@
+  Chỉ để pics rỗng khi câu kể nói đúng việc đang thấy ngay tại cảnh này.
 - {"type":"enter","who","side":"left|right","run":bool,"how":"walk|sword|sky|blink|leap"}  xuất hiện trong cảnh: walk = đi bộ (hoặc chạy),
   sword = ngự kiếm bay tới, sky = từ trên trời lao xuống, blink = hoá khói sáng hiện ra tức thì, leap = khinh công nhảy vào. Ai KHÔNG có bước enter thì đã đứng sẵn từ đầu cảnh.
 - {"type":"leave","who","side","run","how"}  rời cảnh, "how" như trên
@@ -59,7 +63,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
   bung ra theo hệ của hình thái, dấu ấn và vũ khí phát sáng. Đang thức tỉnh mà dùng bước này với form khác là đổi hình thái.
   Các bước đánh và "special" sau đó tự mang hiệu ứng của hệ đang dùng. Giữ nguyên qua các cảnh sau cho tới khi có bước {"type":"calm_down","who"} (trở lại bình thường)
 - {"type":"wait","seconds":0.5-4}  khoảng lặng
-""".replace("@KHO@", arms.listing())
+""".replace("@KHO@", arms.listing()).replace("@HINH@", pictures.GUIDE).replace("@AIR@", ", ".join(f"{k} = {v[0]}" for k, v in weather.AIR.items()))
 
 RULES = """
 QUY TẮC VIẾT:
@@ -132,8 +136,9 @@ def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
 
 
 def _story(project: FilmProject, episode: FilmEpisode) -> str:
+    project = before(project, episode)
     k = project.episodes.index(episode)
-    past = "\n".join(f"- Tập {i + 1} \"{e.title}\": {e.summary or 'chưa có tóm tắt'}" for i, e in enumerate(project.episodes[:k]))
+    past = "\n".join(f"- Tập {i + 1} \"{e.title}\": {recap(e)}" for i, e in enumerate(project.episodes[:k]))
     tail = ""
     if k and project.episodes[k - 1].scenes:
         tail = "\nCẢNH CUỐI TẬP TRƯỚC:\n" + _script([project.episodes[k - 1].scenes[-1]])
@@ -165,12 +170,16 @@ def _source(episode: FilmEpisode) -> str:
 def _script(scenes: list[FilmScene]) -> str:
     keep = []
     for s in scenes:
-        d = s.model_dump(exclude={"approved_hash", "background_image", "background_frame", "music_file", "music_volume", "music_follow"})
-        used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "place", "sign"), "enter": ("who", "side", "run", "how"),
+        d = s.model_dump(exclude={"approved_hash", "background_image", "background_frame", "music_file", "music_volume", "music_follow", "rain", "prop", "air_own"})
+        d["air"] = weather.of(s)
+        used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
                 "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "get_weapon": ("who", "weapon"), "wait": ("seconds",), "awaken": ("who", "form"),
                 "train": ("who", "result", "form")}
         d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area")}} for b in d["beats"]]
+        for b in d["beats"]:
+            if "pics" in b:
+                b["pics"] = [{k: v for k, v in p.items() if v and k in ("place", "sign", "who", "target")} for p in b["pics"]]
         keep.append(d)
     return json.dumps(keep, ensure_ascii=False)
 
@@ -185,7 +194,6 @@ def _condition(project: FilmProject, state: dict) -> str:
     return "; ".join(rows) or "không ai"
 
 
-PLACES, SIGNS = get_args(Background), get_args(Sign)
 HOWS = ("sword", "sky", "blink", "leap")
 
 
@@ -195,7 +203,7 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
     names = {c.name.lower(): c.id for c in project.characters}
     fix = lambda w: w if w in ids else names.get(str(w or "").lower())
     beats = []
-    pictures = {b.text: {"image": b.image, "image_frame": b.image_frame} for b in (old.beats if old else []) if b.type == "narrate" and b.image}  # ảnh người dùng đã chọn
+    own = {b.text: b.pics for b in (old.beats if old else []) if any(p.image for p in b.pics)}  # ảnh người dùng đã chọn
     for b in raw.get("beats") or []:
         if not isinstance(b, dict):
             continue
@@ -213,12 +221,13 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         b["area"] = kind == "special" and b.get("area") is True and not shield
         if kind in ("fight", "shoot", "special", "finish") and (not b["target"] or b["target"] == b["who"]):
             continue
-        extra = {"place": PLACES, "sign": SIGNS} if kind == "narrate" else {"how": HOWS} if kind in ("enter", "leave") else {}
-        for k in ("place", "sign", "how", "image", "image_frame"):  # giá trị lạ thì bỏ, đừng vì thế mà mất cả bước
-            if b.get(k) not in extra.get(k, ()):
-                b.pop(k, None)
-        if kind == "narrate" and b["text"] in pictures:
-            b.update(pictures[b["text"]])
+        if b.get("how") not in (HOWS if kind in ("enter", "leave") else ()):  # giá trị lạ thì bỏ, đừng vì thế mà mất cả bước
+            b.pop("how", None)
+        pics = b.pop("pics", None)
+        for k in ("place", "sign", "image", "image_frame"):
+            b.pop(k, None)
+        if kind == "narrate":
+            b["pics"] = own.get(b["text"]) or pictures.clean(pics, project) or pictures.guess(b["text"], project)
         if kind == "get_weapon":
             b["weapon"] = arms.find(b.get("weapon")) or "none"
         else:
@@ -245,7 +254,13 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         data.update(background_image=old.background_image, background_frame=old.background_frame)
     if old:
         data.update(music_file=old.music_file, music_volume=old.music_volume, music_follow=old.music_follow)
-    return FilmScene(id=old.id if old else new_id("c"), beats=beats[:40], **data)
+    if old and old.air_own:  # người dùng đã tự chọn không khí cho cảnh này
+        data.update(air=old.air, air_own=True, rain=old.rain, prop=old.prop)
+    scene = FilmScene(id=old.id if old else new_id("c"), beats=beats[:40], **data)
+    if not scene.air_own:
+        air = raw.get("air") if isinstance(raw.get("air"), list) else weather.of(old) if old else []
+        weather.give(scene, {k for k in [*air, *weather.of(scene)] if isinstance(k, str)} | set(weather.guess(scene.context)))
+    return scene
 
 
 def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote]:
@@ -435,7 +450,7 @@ class Writer:
 
     async def illustrate(self, project: FilmProject, episode: FilmEpisode) -> None:
         """Chọn hình minh hoạ cho lời kể, cách từng người xuất hiện, rời đi, ai đỡ đòn, chiêu trúng một hay nhiều người; lời thoại giữ nguyên."""
-        todo = [b for s in episode.scenes for b in s.beats if (b.type == "narrate" and b.text.strip() and not b.image) or (b.type in ("enter", "leave", "fight") and b.who)
+        todo = [b for s in episode.scenes for b in s.beats if (b.type == "narrate" and b.text.strip() and not any(p.image for p in b.pics)) or (b.type in ("enter", "leave", "fight") and b.who)
                 or (b.type == "special" and b.who)]
         if not todo:
             raise FilmError("Tập này không có lời kể, không có ai ra vào hay đánh nhau để dàn dựng.")
@@ -456,10 +471,11 @@ class Writer:
         data = await self._ask(
             "Bạn là đạo diễn hình ảnh phim hoạt hình. Chọn hình cho các dòng CÓ SỐ dưới đây.\n"
             f"{_story(project, episode)}\n"
-            "- Dòng KỂ: place = nơi chốn hợp nội dung câu, một trong: sunset (vịnh đá hoàng hôn), dawn (bình minh), night (đêm trăng), harbor (bến thuyền đêm), "
-            "bamboo (rừng trúc), snow (núi tuyết), red (trời đỏ máu), abyss (ma vực dung nham), ruins (chiến trường tàn đầy gươm gãy), storm (giông bão u ám). "
-            "sign = demon (bóng ma vương khổng lồ), army (đoàn quân giáo mác), seal (trận pháp phong ấn phát sáng) hoặc none. Hai câu kể liền nhau đừng trùng hình. "
-            "Câu kể đúng chuyện đang diễn ra tại chỗ thì place là none, sign là none.\n"
+            "- Dòng KỂ: pics = các hình chiếu lần lượt trong lúc kể, như xem truyện tranh. Câu ngắn 1–2 hình, câu dài 3 hình, đúng thứ tự các ý trong câu; người xem phải hiểu "
+            "chuyện chỉ bằng cách nhìn hình. Xen kẽ TRANH và DIỄN, hai hình liền nhau khác nhau, nhắc tới ai trong phim thì cho chính người đó diễn. "
+            "place = nơi chốn, một trong: sunset (vịnh đá hoàng hôn), dawn (bình minh), night (đêm trăng), harbor (bến thuyền đêm), "
+            "bamboo (rừng trúc), snow (núi tuyết), red (trời đỏ máu), abyss (ma vực dung nham), ruins (chiến trường tàn đầy gươm gãy), storm (giông bão u ám).\n"
+            f"{pictures.GUIDE}\n"
             "- Dòng VÀO CẢNH, RỜI CẢNH: how = walk (đi bộ), sword (ngự kiếm), sky (từ trời lao xuống hoặc phóng lên trời), blink (hoá khói sáng), leap (khinh công). "
             "Hợp bản lĩnh và tình huống: cao thủ thì oai, trẻ con và người thường đi bộ, kẻ bí ẩn hoá khói. Đừng để ai cũng một kiểu.\n"
             "- Dòng TUNG CHIÊU: shield = id người lao ra đỡ thay cho người bị nhắm tới (chỉ khi lời tả cảnh nói có người đỡ đòn), area = true nếu chiêu quét trúng cả nhóm "
@@ -467,15 +483,17 @@ class Writer:
             "- Dòng TUNG CHIÊU hoặc ĐÁNH NHAU mà lời tả cho thấy chỉ là luyện tập, chém đá, thị phạm chiêu thức giữa người cùng phe thì trả train = block (đá trơ ra) hoặc hit (đá vỡ); "
             "không phải luyện tập thì train là none.\n"
             f"CẢ TẬP:{chr(10).join(rows)}\n"
-            'Trả về JSON: {"shots": [{"n": số, "place": "...", "sign": "..."} hoặc {"n": số, "how": "..."} hoặc {"n": số, "shield": "...", "area": false, "train": "none"}]}', .7, check)
+            'Trả về JSON: {"shots": [{"n": số, "pics": [{"place": "...", "sign": "...", "who": "...", "target": "..."}]} hoặc {"n": số, "how": "..."} hoặc {"n": số, "shield": "...", "area": false, "train": "none"}]}', .7, check)
+        for s in episode.scenes:  # phim làm từ bản cũ: lời tả có gió, sương thì hình cũng có
+            if not s.air_own:
+                weather.give(s, {*weather.of(s), *weather.guess(s.context)})
         for x in data["shots"]:
             n = x.get("n") if isinstance(x, dict) else None
             if not isinstance(n, int) or not 1 <= n <= len(todo):
                 continue
             b = todo[n - 1]
             if b.type == "narrate":
-                b.place = x.get("place") if x.get("place") in PLACES else None
-                b.sign = x.get("sign") if x.get("sign") in SIGNS else None
+                b.pics = pictures.clean(x.get("pics"), project) or pictures.guess(b.text, project)
             elif b.type in ("fight", "special"):
                 if x.get("train") in ("block", "hit"):
                     b.form, b.type, b.target, b.result, b.shield, b.area = b.form if b.type == "special" else None, "train", None, x["train"], None, False
@@ -603,26 +621,67 @@ class Writer:
                 if new.beats:
                     episode.scenes[k] = new
 
-    async def rewrite_scene(self, project: FilmProject, episode: FilmEpisode, scene_id: str, wish: str) -> FilmScene:
-        """Viết lại riêng một cảnh theo mô tả của người dùng."""
-        scene = scene_of(episode, scene_id)
+    @staticmethod
+    def _around(project: FilmProject, episode: FilmEpisode, scene: FilmScene) -> str:
+        """Truyện, cảnh liền trước, liền sau và tình trạng mọi người lúc vào cảnh."""
         k = episode.scenes.index(scene)
         near = "\n".join(f"CẢNH {label}: {_script([s])}" for label, s in
                          (("TRƯỚC", episode.scenes[k - 1] if k else None),
                           ("SAU", episode.scenes[k + 1] if k + 1 < len(episode.scenes) else None)) if s)
-        weapons = start_weapons(project, episode.id)[scene_id]
+        weapons = start_weapons(project, episode.id)[scene.id]
         now = _condition(project, weapons)
         awake = [f"{k[:-len(AWAKE)]} ({v})" for k, v in weapons.items() if k.endswith(AWAKE)]
         weapons = {k: v for k, v in weapons.items() if k in {c.id for c in project.characters}}
+        return (
+            f"{_story(project, episode)}\n{_source(episode)}TÓM TẮT TẬP NÀY: {episode.summary or episode.idea}\n{near}\n"
+            f"VŨ KHÍ LÚC BẮT ĐẦU CẢNH: {json.dumps(weapons, ensure_ascii=False)}\n"
+            f"ĐANG THỨC TỈNH (hình thái) LÚC BẮT ĐẦU CẢNH: {', '.join(awake) or 'không ai'}\nĐANG BỊ THƯƠNG LÚC BẮT ĐẦU CẢNH: {now}\n")
+
+    async def rewrite_scene(self, project: FilmProject, episode: FilmEpisode, scene_id: str, wish: str, beat_id: Optional[str] = None) -> FilmScene:
+        """Viết lại riêng một cảnh theo mô tả của người dùng; beat_id là khung họ đang chỉ vào khi viết yêu cầu."""
+        scene = scene_of(episode, scene_id)
+        n = next((i for i, b in enumerate(scene.beats, 1) if b.id == beat_id), None)
+        look = f"Người dùng viết yêu cầu này khi đang xem bước số {n}; nói \"khung này\" là nói bước đó.\n" if n else ""
         self.report("Biên kịch đang viết lại cảnh", .2)
         data = await self._ask(
             "Bạn là biên kịch. Viết lại MỘT phân cảnh theo đúng yêu cầu của người dùng, vẫn khớp với cảnh trước và cảnh sau.\n"
-            f"{_story(project, episode)}\n{_source(episode)}TÓM TẮT TẬP NÀY: {episode.summary or episode.idea}\n{near}\n"
-            f"VŨ KHÍ LÚC BẮT ĐẦU CẢNH: {json.dumps(weapons, ensure_ascii=False)}\n"
-            f"ĐANG THỨC TỈNH (hình thái) LÚC BẮT ĐẦU CẢNH: {', '.join(awake) or 'không ai'}\nĐANG BỊ THƯƠNG LÚC BẮT ĐẦU CẢNH: {now}\nCẢNH HIỆN TẠI: {_script([scene])}\n"
+            f"{self._around(project, episode, scene)}CẢNH HIỆN TẠI: {_script([scene])}\n{look}"
             f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{TALK}\n"
             'Trả về JSON: {"scenes": [đúng một phân cảnh]}', .8, self._need_scenes(project))
         return clean_scene(data["scenes"][0], project, scene)
+
+    async def rewrite_beat(self, project: FilmProject, episode: FilmEpisode, scene_id: str, beat_id: str, wish: str) -> FilmScene:
+        """Sửa đúng một khung theo yêu cầu; mọi khung khác giữ nguyên từng chữ."""
+        scene = scene_of(episode, scene_id)
+        n = next(i for i, b in enumerate(scene.beats) if b.id == beat_id)
+        old = scene.beats[n]
+        room = min(3, 41 - len(scene.beats))
+        shown = json.loads(_script([scene]))[0]
+        listed = "\n".join(f"{i}. {'>>> KHUNG CẦN SỬA >>> ' if i == n + 1 else ''}{json.dumps(b, ensure_ascii=False)}" for i, b in enumerate(shown.pop("beats"), 1))
+        clean = lambda d: clean_scene({"beats": d["beats"]}, project).beats[:room]
+
+        def check(d):
+            if not clean(d):
+                raise ValueError("Không có bước nào dùng được")
+
+        self.report(f"Biên kịch đang sửa khung {n + 1}", .3)
+        data = await self._ask(
+            f"Bạn là biên kịch. Người dùng muốn sửa ĐÚNG MỘT KHUNG (bước số {n + 1}) trong phân cảnh. Các khung khác do người dùng đã ưng, giữ nguyên, "
+            "nên khung mới phải nối tự nhiên với khung liền trước và liền sau, không lặp lại việc chúng đã kể.\n"
+            f"{self._around(project, episode, scene)}CẢNH ĐANG SỬA: {json.dumps(shown, ensure_ascii=False)}\nCÁC BƯỚC CỦA CẢNH:\n{listed}\n"
+            f"{FORMAT}{RULES}{TALK}\nYÊU CẦU CỦA NGƯỜI DÙNG CHO KHUNG SỐ {n + 1} (quan trọng nhất): {wish}\n"
+            "Phần nào của khung mà yêu cầu không nhắc tới thì giữ như cũ. Được đổi loại bước nếu yêu cầu cần. "
+            f"Bình thường trả về đúng 1 bước; chỉ khi một bước không diễn được hết yêu cầu mới tách thành tối đa {room} bước liền nhau.\n"
+            'Trả về JSON: {"beats": [bước thay cho khung này], "new_pics": true nếu yêu cầu muốn đổi hình minh hoạ của lời kể, ngược lại false}', .7, check)
+        beats = clean(data)
+        beats[0].id = old.id
+        if old.pics and beats[0].type == "narrate" and data.get("new_pics") is not True:
+            beats[0].pics = old.pics  # chỉ sửa lời thì giữ hình người dùng đã chọn
+        if beats[0].text == old.text:
+            beats[0].take = old.take
+        new = scene.model_copy(deep=True)
+        new.beats[n:n + 1] = beats
+        return new
 
     async def wrap_up(self, project: FilmProject, episode: FilmEpisode) -> dict:
         """Đề xuất tóm tắt, tình trạng nhân vật, chuyện dang dở sau tập này. Người dùng duyệt mới lưu."""

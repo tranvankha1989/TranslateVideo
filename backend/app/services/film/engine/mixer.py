@@ -126,6 +126,10 @@ class SceneMixer:
         elif name == "wind":
             k = np.arange(int(D * SR)) / SR
             put("bed", _bp(self.noise(D), 180, 900)[:len(k)] * (.5 + .5 * np.sin(k * .8) ** 2), 0, .05 * g)
+        elif name == "gale":  # gió rít từng cơn
+            k = np.arange(int(D * SR)) / SR
+            gust = (.35 + .65 * (.5 + .5 * np.sin(k * .9 + 1)) ** 2) * (.8 + .2 * np.sin(k * 3.1))
+            put("bed", (_bp(self.noise(D), 160, 700)[:len(k)] + .5 * _bp(self.noise(D), 700, 1500)[:len(k)] * gust) * gust, 0, .16 * g)
         elif name == "thunder":
             put("fx", pick("thunder"), t, .55 * g, pan)
         elif name == "blaze":  # lửa bùng lên một lúc

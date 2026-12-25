@@ -26,14 +26,13 @@ export function WrapUpDialog({ view, proposal, onClose, onSaved }: WrapUpDialogP
   const save = async () => {
     setBusy(true);
     try {
-      await filmApi.updateEpisode(project.id, episode.id, { summary });
-      await filmApi.update(project.id, { threads: threads.split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 30) });
-      for (const c of project.characters) {
-        const next = status[c.id];
-        if (next !== undefined && (next !== c.status || condition[c.id] !== c.condition)) {
-          await filmApi.saveCharacter(project.id, { ...c, status: next, condition: condition[c.id] });
-        }
-      }
+      await filmApi.updateEpisode(project.id, episode.id, {
+        summary,
+        memory: {
+          characters: Object.keys(status).map((id) => ({ id, status: status[id], condition: condition[id] })),
+          threads: threads.split("\n").map((t) => t.trim().slice(0, 300)).filter(Boolean).slice(0, 30),
+        },
+      });
       toast.success("Đã ghi nhớ cho tập sau.");
       onSaved();
       onClose();

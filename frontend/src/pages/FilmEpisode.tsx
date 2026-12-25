@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "@/features/film/api";
 import { SceneCard } from "@/features/film/components/SceneCard";
@@ -21,6 +22,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const [wrapUp, setWrapUp] = useState<WrapUp | null>(null);
   const shown = useRef(new Set<string>());
   const waitingWrap = useRef("");
+  const beforeAi = useRef<{ job: string; scene: FilmScene } | null>(null);
 
   // Thanh nút dưới đáy: bám màn hình và rộng đúng bằng nội dung (thanh bên có thể thu gọn)
   const [bar, setBar] = useState<{ left: number; width: number }>();
@@ -44,6 +46,19 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
       setWrapUp(done.result);
     }
   }, [api.jobs]);
+
+  // AI sửa xong một khung hay một cảnh mà không ưng thì lấy lại bản cũ được ngay
+  useEffect(() => {
+    const old = beforeAi.current;
+    const done = old && api.jobs.find((j) => j.id === old.job);
+    if (!old || !done || done.status === "queued" || done.status === "running") return;
+    beforeAi.current = null;
+    if (done.status !== "done") return;
+    toast("AI đã sửa xong. Xem lại nhé.", {
+      duration: 30000,
+      action: { label: "Lấy lại bản cũ", onClick: () => setScenes((list) => list.map((s) => (s.id === old.scene.id ? old.scene : s))) },
+    });
+  }, [api.jobs, setScenes]);
 
   if (!view) {
     return (
@@ -72,6 +87,13 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
       const next = [...list];
       [next[i], next[i + by]] = [next[i + by], next[i]];
       return next;
+    });
+
+  const askWrapUp = () =>
+    void start(async () => {
+      const job = await filmApi.ai(projectId, episodeId, "wrap_up");
+      waitingWrap.current = job.id;
+      return job;
     });
 
   const steps = [
@@ -119,7 +141,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-on-surface">Phim hoàn chỉnh · {formatSeconds(episode.output?.seconds ?? 0)}</h2>
             <div className="flex flex-wrap gap-2">
-              <Btn icon="bookmark_added" disabled={!!aiJob} onClick={() => start(async () => { const j = await filmApi.ai(projectId, episodeId, "wrap_up"); waitingWrap.current = j.id; return j; })}>Chốt tập, ghi nhớ cho tập sau</Btn>
+              <Btn icon="bookmark_added" disabled={!!aiJob} onClick={askWrapUp}>Chốt tập, ghi nhớ cho tập sau</Btn>
               <a href={view.output_url} download={`${project.name} - Tap ${view.number}.mp4`} className="inline-flex items-center gap-2 rounded-lg px-3 min-h-10 text-sm font-semibold bg-primary text-black hover:brightness-110">
                 <Icon name="download" /> Tải phim
               </a>
@@ -141,6 +163,8 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
         onIllustrate={() => start(() => filmApi.ai(projectId, episodeId, "illustrate"))}
         onExtend={(minutes) => start(() => filmApi.ai(projectId, episodeId, "extend", { minutes }))}
         onCancel={() => aiJob && void filmApi.cancel(aiJob.id)}
+        onWrapUp={askWrapUp}
+        onUseDraft={api.applyDraft}
         onAddScene={() => setScenes((list) => [...list, newScene()])}
       />
 
@@ -161,7 +185,12 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           onMove={(by) => move(i, by)}
           onRemove={() => setScenes((list) => list.filter((x) => x.id !== s.id))}
           onApprove={(ok) => api.approve([s.id], ok)}
-          onRewrite={(instruction) => start(() => filmApi.ai(projectId, episodeId, "rewrite_scene", { scene_id: s.id, instruction }))}
+          onRewrite={(instruction, beat_id, whole = !beat_id) =>
+            start(async () => {
+              const job = await filmApi.ai(projectId, episodeId, whole ? "rewrite_scene" : "rewrite_beat", { scene_id: s.id, beat_id, instruction });
+              beforeAi.current = { job: job.id, scene: s };
+              return job;
+            })}
           onRender={() => start(() => filmApi.render(projectId, episodeId, [s.id]))}
           onMusicAll={(music) => setScenes((list) => list.map((x) => ({ ...x, ...music })))}
           onSongs={api.reload}

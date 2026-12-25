@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import OUTPUTS_DIR, logger
-from app.schemas.film import FilmEpisode, FilmProject, FilmScene, SceneMusic
+from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmProject, FilmScene, SceneMusic
 
 from . import timing
 from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, rested, settle
@@ -108,8 +108,11 @@ def scene_of(episode: FilmEpisode, scene_id: str) -> FilmScene:
 # ── Trạng thái suy ra từ nội dung ───────────────────────────────────────────
 def scene_content(scene: FilmScene) -> dict:
     data = scene.model_dump(exclude={"approved_hash", "music_file", "music_volume", "music_follow"})
+    data.pop("air_own")
+    if not data["air"]:
+        data.pop("air")
     for b in data["beats"]:
-        for k in ("how", "form", "place", "sign", "image", "image_frame"):  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
+        for k in ("how", "form"):  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
             if b[k] is None:
                 b.pop(k)
     if data["background_frame"] is None:
@@ -118,6 +121,11 @@ def scene_content(scene: FilmScene) -> dict:
         for k in ("shield", "area"):
             if not b[k]:
                 b.pop(k)
+        pics = [{k: v for k, v in p.items() if v is not None} for p in b.pop("pics")]
+        if len(pics) == 1 and pics[0].get("sign") in (None, "demon", "army", "seal"):
+            b.update(pics[0])  # ghi như bản 3.19 để cảnh đã dựng từ bản đó vẫn dùng được
+        elif pics:
+            b["pics"] = pics
     return data
 
 
@@ -152,6 +160,49 @@ def start_weapons(project: FilmProject, episode_id: str) -> dict[str, dict[str, 
     return out
 
 
+def recap(e: FilmEpisode) -> str:
+    """Tóm tắt một tập; chưa có thì ghép tạm từ tên và ngữ cảnh các cảnh."""
+    if e.summary.strip():
+        return e.summary.strip()
+    rows = [": ".join(x for x in (s.title, s.context) if x) for s in e.scenes]
+    text = "; ".join(r.strip(" .") for r in rows if r) or " ".join((e.source or e.idea).split())
+    return text[:1200].strip() or "chưa có tóm tắt"
+
+
+def before(project: FilmProject, episode: FilmEpisode) -> FilmProject:
+    """Phim như lúc sắp vào tập này: viết lại tập cũ thì nhân vật chưa biết, chưa bị gì của các tập về sau."""
+    k = next((i for i, e in enumerate(project.episodes) if e.id == episode.id), len(project.episodes))
+    start = next((e.start for e in project.episodes[k:] if e.start), None)
+    if start is None:
+        return project
+    out = project.model_copy(update={"characters": [c.model_copy() for c in project.characters], "threads": list(start.threads or [])})
+    old = {c.id: c for c in start.characters}
+    for c in out.characters:
+        if c.id in old:
+            c.status, c.condition = old[c.id].status, old[c.id].condition
+    return out
+
+
+def remember(project: FilmProject, episode: FilmEpisode, memory: EpisodeMemory) -> None:
+    """Lưu điều cần nhớ sau tập này. Tập về sau đã có ghi nhớ thì tình trạng hiện tại của phim giữ nguyên."""
+    now = {c.id: c for c in project.characters}
+    last, episode.memory = episode.memory, memory
+    if episode.start is None:
+        base = before(project, episode)
+        episode.start = EpisodeMemory(characters=[CharacterMemory(id=c.id, status=c.status, condition=c.condition) for c in base.characters], threads=base.threads)
+    if any(e.memory for e in project.episodes[project.episodes.index(episode) + 1:]):
+        return
+    first, new = {c.id: c for c in episode.start.characters}, {c.id: c for c in memory.characters}
+    for c in last.characters if last else ():  # lần ghi trước đặt vào mà lần này không nhắc thì trả về như đầu tập
+        if c.id in now and c.id not in new and c.id in first and now[c.id].status == c.status:
+            now[c.id].status, now[c.id].condition = first[c.id].status, first[c.id].condition
+    for cid, c in new.items():
+        if cid in now:
+            now[cid].status, now[cid].condition = c.status, c.condition or now[cid].condition
+    if memory.threads is not None:
+        project.threads = [t.strip() for t in memory.threads if t.strip()]
+
+
 def is_foe(role: str) -> bool:
     """Vai trò viết tự do có phải phe phản diện không."""
     return bool(re.search(r"villain|phản diện|phản phái|trùm|kẻ (?:thù|ác|địch|xấu)|ma (?:đầu|tôn|tướng|vương)|tà phái|boss", role.lower()))
@@ -159,7 +210,7 @@ def is_foe(role: str) -> bool:
 
 def cast_ids(scene: FilmScene, weapons: Optional[dict] = None) -> list[str]:
     """Người có mặt trong cảnh; đưa thêm sổ vũ khí thì tính cả người bị thương nằm lại từ cảnh trước."""
-    ids = {w for b in scene.beats for w in (b.who, b.target, b.shield) if w}
+    ids = {w for b in scene.beats for w in (b.who, b.target, b.shield, *(x for p in b.pics for x in (p.who, p.target))) if w}
     return sorted(ids | {k[:-1] for k in weapons or {} if k.endswith(POSE)})
 
 

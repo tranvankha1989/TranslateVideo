@@ -22,18 +22,21 @@ from app.schemas.film import (
     FilmVoice,
     ImportApplyRequest,
     ReadLineRequest,
+    PicturesRequest,
+    ReadScriptRequest,
     SaveVoicesRequest,
     SaveWeaponsRequest,
     SceneIdsRequest,
     SceneMusic,
+    ScriptFormRequest,
     UpdateEpisodeRequest,
     UpdateFilmRequest,
     VoiceSuggestRequest,
     WeaponSuggestRequest,
     new_id,
 )
-from app.services.film import armory, casting, importer, profiles, songs, store
-from app.services.film.engine import sheet
+from app.services.film import armory, casting, importer, pictures, profiles, script_form, songs, store
+from app.services.film.engine import sheet, weather
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
 from app.services.film.sample import sample_project
@@ -212,6 +215,13 @@ async def suggest_weapons(pid: str, req: WeaponSuggestRequest):
 def save_weapons(pid: str, req: SaveWeaponsRequest):
     with friendly():
         return _overview(store.change(pid, lambda p: armory.swap(p, {w.id: w.weapon for w in req.weapons})))
+
+
+@router.post("/projects/{pid}/pictures")
+def suggest_pictures(pid: str, req: PicturesRequest):
+    """Chọn hình minh hoạ theo chữ trong câu kể, không cần AI."""
+    with friendly():
+        return {"pics": pictures.guess(req.text, store.load(pid))}
 
 
 @router.delete("/projects/{pid}/characters/{cid}")
@@ -398,19 +408,43 @@ def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
             old, songs = {s.id: s for s in e.scenes}, {m.file for m in p.songs}
             for s in req.scenes:
                 s.approved_hash = ""
+                weather.follow(s, old.get(s.id))
                 if s.id in old:
                     store.keep_approval(old[s.id], s)
                 s.music_file = s.music_file if s.music_file in songs else None
                 for b in s.beats:
                     b.who = b.who if b.who in ids else None
                     b.target = b.target if b.target in ids else None
-        for k in req.model_fields_set:
+        for k in req.model_fields_set - {"memory"}:
             if getattr(req, k) is not None:
                 setattr(e, k, getattr(req, k))
+        if req.memory:
+            store.remember(p, e, req.memory)
 
     with friendly():
         p = store.change(pid, put)
         return store.episode_view(p, store.episode_of(p, eid))
+
+
+@router.post("/projects/{pid}/episodes/{eid}/form")
+def script_form_text(pid: str, eid: str, req: ScriptFormRequest):
+    """Câu lệnh kèm mẫu kịch bản để dán vào AI bên ngoài."""
+    with friendly():
+        p = store.load(pid)
+        e = store.episode_of(p, eid)
+        if not p.characters:
+            raise FilmError("Phim chưa có nhân vật nào. Hãy tạo nhân vật trước khi viết kịch bản.")
+        past = [{"id": x.id, "number": k, "title": x.title, "summary": x.summary, "guess": store.recap(x)}
+                for k, x in enumerate(p.episodes[:p.episodes.index(e)], 1)]
+        return {"text": script_form.build(p, e, req.idea.strip(), req.minutes, req.revise and bool(e.scenes)), "past": past}
+
+
+@router.post("/projects/{pid}/episodes/{eid}/form/read")
+def read_script_form(pid: str, eid: str, req: ReadScriptRequest):
+    """Đọc câu trả lời theo mẫu thành phân cảnh, chưa lưu gì."""
+    with friendly():
+        p = store.load(pid)
+        return script_form.read(req.text, p, store.episode_of(p, eid))
 
 
 @router.delete("/projects/{pid}/episodes/{eid}")

@@ -86,6 +86,39 @@ Trên thẻ mỗi nhân vật có nhãn: **Còn sống**, **Bị thương**, **�
 
 Không muốn dùng AI thì bấm **Tự viết tay** rồi thêm từng khung.
 
+### Nhờ AI bên ngoài viết (ChatGPT, Gemini…), không cần API Key
+
+1. Mở tập, chọn **Nhờ AI ngoài, dán vào**. Gõ ý tưởng (không bắt buộc) và chọn độ dài.
+2. Bấm **Chép câu lệnh cho AI**, dán vào ChatGPT hoặc AI bạn quen dùng. Câu lệnh có sẵn nhân vật, tính cách, vũ khí, chuyện các tập trước và mẫu kịch bản.
+3. Chép toàn bộ câu trả lời, dán vào ô số 2, bấm **Đọc kịch bản**. App cho xem lại từng cảnh và liệt kê dòng nào chưa hiểu.
+4. Bấm **Dùng kịch bản này**. Sau đó làm như bình thường: xem truyện tranh, sửa, duyệt, dựng video.
+
+Mẫu là chữ thường nên bạn tự gõ hoặc sửa tay cũng được:
+
+```
+CẢNH 1: Ngày trở về
+Nơi chốn: rừng trúc
+Không khí: gió thổi, lá bay
+Nhạc: hồi ức
+Ngữ cảnh: gió lùa qua rừng trúc, tóc bay phấp phới
+Kể: Ba năm sau, chàng mới quay lại nơi này.
+Hình: làng quê; lên đường Tiểu Lôi
+[Vào] Tiểu Lôi, khinh công, bên trái
+Tiểu Lôi (buồn) nói với Bạch Dao: Ta về rồi.
+[Đánh] Tiểu Lôi → Hắc Ngục, trận dài
+```
+
+Muốn AI ngoài sửa kịch bản đang có: bấm **Viết lại cả tập**, chọn **Nhờ AI ngoài, dán vào**, đánh dấu **Kèm kịch bản hiện tại**, ghi điều muốn sửa vào ô ý tưởng rồi chép. Cảnh nào AI chép lại y nguyên thì giữ hình và dấu duyệt.
+
+### Để các tập liền mạch
+
+App nhớ sau mỗi tập: tóm tắt, tình trạng từng người, chuyện còn dang dở. Tập sau được viết dựa vào đó, dù dùng AI trong app hay AI ngoài.
+
+- Kịch bản dán từ AI ngoài có sẵn phần này ở cuối, app lưu luôn khi bạn để dấu **Ghi nhớ cho tập sau**.
+- Kịch bản viết bằng AI trong app: bấm **Ghi nhớ cho tập sau**, xem lại rồi lưu. Không cần đợi dựng xong phim.
+- Ở tập sau, mở **Chuyện các tập trước** để đọc và sửa tóm tắt. Tập chưa có tóm tắt thì app ghép tạm từ tên và lời tả từng cảnh.
+- Viết lại một tập cũ thì nhân vật trở về đúng tình trạng lúc vào tập đó.
+
 ### Có sẵn kịch bản dài (file .txt)
 
 1. Trong trang phim bấm **Nhập kịch bản**, chọn file .txt hoặc dán chữ vào. Tối đa 600.000 ký tự mỗi lần. File Word .docx cũng được.
@@ -101,10 +134,12 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 - Nghe từng câu: **Nghe**. Chưa ưng thì **Đọc lại** để máy đọc kiểu khác.
 - Đổi hành động, cảm xúc, thứ tự: bấm **Sửa** dưới khung tranh.
 - Đổi nơi chốn: bấm **Bối cảnh**, chọn trong 10 nơi có hình, hoặc **Ảnh của bạn** rồi kéo ảnh và kéo thanh phóng to cho vừa. Hai hình người trong khung là chỗ nhân vật đứng.
-- Khung **Người kể chuyện** có hình riêng: chọn nơi chốn, bóng hình (ma vương, đoàn quân, trận pháp) hoặc ảnh của bạn.
+- Tả không khí: gõ vào ô ngữ cảnh của cảnh, ví dụ "gió lùa qua, tóc bay phấp phới, lá rơi lả tả". App tự thêm hiệu ứng: gió (tóc, khăn, áo choàng bay), mưa, sấm chớp, tuyết, sương mù, lá bay, cánh hoa, bụi cát, tàn lửa, đom đóm, ngôi chùa cháy. Bấm **Bối cảnh** để tự bật tắt từng thứ. App chỉ vẽ được các hiệu ứng có trong danh sách này.
+- Khung **Người kể chuyện** có tối đa 4 hình minh hoạ, chiếu lần lượt trong lúc đọc: tranh (làng quê, đại quân, phong ấn, rồng, điềm báo…), cảnh diễn (đối đầu, tung chiêu, lên đường…) hoặc ảnh của bạn. Bấm **Chọn theo câu kể** để app tự chọn, hoặc **Thêm hình** để tự chọn. Phim làm từ bản cũ thì bấm **Dàn dựng hình ảnh** một lần để có hình cho cả tập.
 - Khung **Bước vào / Rời đi** có cách xuất hiện: đi bộ, chạy, ngự kiếm, từ trời lao xuống, hoá khói, khinh công.
 - Khung **Tung chưởng** chọn được **Người lao ra đỡ thay** và **Trúng cả nhóm đứng cạnh**.
 - Khung **Bị thương**, **Hồi phục**, **Luyện tập với tảng đá**: vết thương được nhớ qua các cảnh, tới khi có khung Hồi phục. Bị nhẹ có một vết xước; bị nặng có vết chém ở ngực, rỉ máu khoé miệng và ôm vết thương. Phim hài và cổ tích không có máu.
+- Nhờ AI sửa ngay tại khung: bấm **AI sửa** dưới khung tranh, chọn **Chỉ khung này** hoặc **Cả phân cảnh**, rồi gõ yêu cầu. Sửa xong mà không ưng thì bấm **Lấy lại bản cũ** ở thông báo vừa hiện.
 - Muốn cảnh diễn ra khác đi: bấm **Tả lại cảnh này**, gõ mong muốn, AI viết lại riêng cảnh đó.
 
 Ưng cảnh nào thì bấm **Duyệt cảnh**. Sửa nội dung sau khi duyệt thì phải duyệt lại.

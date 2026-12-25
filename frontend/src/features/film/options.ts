@@ -1,4 +1,4 @@
-import type { Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, MusicCue, Sign, Weapon } from "./types";
+import type { Act, Air, Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, Mural, MusicCue, Sign, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -15,7 +15,25 @@ export const BACKGROUNDS: Record<Background, string> = {
 /** Thứ tự các hình trong assets/film/noichon.webp (5 cột). */
 export const PLACE_ORDER = Object.keys(BACKGROUNDS) as Background[];
 
-export const SIGNS: Record<Sign, string> = { demon: "Bóng ma vương khổng lồ", army: "Đoàn quân giáo mác", seal: "Trận pháp phát sáng" };
+export const MURALS: Record<Mural, string> = {
+  village: "Làng quê yên bình", burning: "Làng cháy, dân chạy loạn", sect: "Tông môn trên đỉnh núi", army: "Đoàn quân giáo mác", war: "Hai đạo quân lao vào nhau",
+  demon: "Bóng ma vương khổng lồ", dragon: "Rồng bay ngang trời", rift: "Trời đất nứt toác", seal: "Trận pháp phong ấn", relic: "Thần binh trong hào quang", omen: "Sao băng, điềm báo",
+};
+/** Cảnh nhân vật diễn: tên, nhãn người thứ nhất, nhãn người thứ hai (không có thì chỉ một người). */
+export const ACTS: Record<Act, [string, string, string?]> = {
+  heroes: ["Các chiến binh đứng thành hàng", "Người thứ nhất", "Người thứ hai"],
+  faceoff: ["Hai người đối mặt", "Bên này", "Bên kia"],
+  duel: ["Giao đấu", "Người thắng", "Người thua"],
+  spell: ["Tung chiêu", "Người tung chiêu", "Người trúng chiêu"],
+  power: ["Bừng sức mạnh", "Nhân vật"],
+  journey: ["Lên đường", "Người đi trước", "Người đi cùng"],
+  fly: ["Ngự kiếm trên không", "Nhân vật"],
+  train: ["Khổ luyện", "Nhân vật"],
+  wounded: ["Trọng thương", "Nhân vật"],
+  mourn: ["Quỳ trước mộ", "Nhân vật"],
+};
+export const isAct = (s: Sign | null): s is Act => !!s && s in ACTS;
+export const MAX_PICS = 4;
 export const ARRIVALS: Record<Arrival, { come: string; go: string }> = {
   sword: { come: "Ngự kiếm bay tới", go: "Ngự kiếm bay đi" },
   sky: { come: "Từ trời lao xuống", go: "Phóng lên trời" },
@@ -43,6 +61,30 @@ export const EPISODE_LENGTHS = [
   { value: "5", label: "Khoảng 5 phút" },
   { value: "8", label: "Khoảng 8 phút" },
 ];
+
+/** Không khí của cảnh; mưa và chùa cháy lưu riêng như bản cũ. */
+export const AIR: Record<Air | "rain" | "temple", { label: string; icon: string }> = {
+  wind: { label: "Gió thổi", icon: "air" },
+  rain: { label: "Mưa", icon: "rainy" },
+  thunder: { label: "Sấm chớp", icon: "thunderstorm" },
+  snow: { label: "Tuyết rơi", icon: "ac_unit" },
+  fog: { label: "Sương mù", icon: "foggy" },
+  leaves: { label: "Lá bay", icon: "eco" },
+  petals: { label: "Cánh hoa rơi", icon: "local_florist" },
+  dust: { label: "Bụi cát", icon: "grain" },
+  embers: { label: "Tàn lửa bay", icon: "whatshot" },
+  fireflies: { label: "Đom đóm", icon: "flare" },
+  temple: { label: "Ngôi chùa cháy", icon: "temple_buddhist" },
+};
+export type AirKey = keyof typeof AIR;
+export const AIR_KEYS = Object.keys(AIR) as AirKey[];
+export const airOf = (s: FilmScene): AirKey[] =>
+  AIR_KEYS.filter((k) => (k === "rain" ? s.rain : k === "temple" ? s.prop === "burning_temple" : s.air.includes(k)));
+export const withAir = (keys: AirKey[]): Partial<FilmScene> => ({
+  rain: keys.includes("rain"),
+  prop: keys.includes("temple") ? "burning_temple" : "none",
+  air: keys.filter((k): k is Air => k !== "rain" && k !== "temple"),
+});
 
 export const MUSIC: Record<MusicCue, string> = {
   none: "Không nhạc",
@@ -360,7 +402,7 @@ const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g,
 export function newBeat(type: BeatType, who: string | null, target: string | null): FilmBeat {
   return {
     id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, form: null, take: 0,
-    how: null, shield: null, area: false, place: null, sign: null, image: null, image_frame: null,
+    how: null, shield: null, area: false, pics: [],
     who: NO_ACTOR.includes(type) ? null : who,
     target: NEEDS_TARGET.includes(type) ? target : null,
     weapon: type === "get_weapon" ? "sword" : "none",
@@ -371,7 +413,7 @@ export function newBeat(type: BeatType, who: string | null, target: string | nul
 export function newScene(after?: FilmScene): FilmScene {
   return {
     id: newId("c"), title: "", context: "", background: after?.background ?? "sunset",
-    background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", caption: "",
+    background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", air: after?.air ?? [], air_own: false, caption: "",
     music: after?.music ?? "tense", music_file: after?.music_file ?? null, music_volume: after?.music_volume ?? 1, music_follow: after?.music_follow ?? true, beats: [], approved_hash: "",
   };
 }

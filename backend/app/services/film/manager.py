@@ -124,10 +124,12 @@ class FilmManager:
             raise FilmError("Phim chưa có nhân vật nào. Hãy tạo nhân vật trước khi viết kịch bản.")
         if req.action != "write" and not episode.scenes:
             raise FilmError("Tập này chưa có phân cảnh nào.")
-        if req.action == "rewrite_scene":
-            store.scene_of(episode, req.scene_id or "")
+        if req.action in ("rewrite_scene", "rewrite_beat"):
+            scene = store.scene_of(episode, req.scene_id or "")
             if not req.instruction.strip():
-                raise FilmError("Hãy tả cảnh bạn muốn trước đã.")
+                raise FilmError("Hãy tả điều bạn muốn trước đã.")
+            if (req.beat_id or req.action == "rewrite_beat") and not any(b.id == req.beat_id for b in scene.beats):
+                raise FilmError("Khung này không còn trong cảnh. Hãy tải lại trang.")
         job = Job("ai", project_id, episode_id, [req.scene_id] if req.scene_id else [])
 
         async def work(job: Job):
@@ -135,7 +137,9 @@ class FilmManager:
             if req.action == "write":
                 new = await writer.write(project, episode, req.instruction.strip(), req.minutes)
             elif req.action == "rewrite_scene":
-                new = await writer.rewrite_scene(project, episode, req.scene_id, req.instruction.strip())
+                new = await writer.rewrite_scene(project, episode, req.scene_id, req.instruction.strip(), req.beat_id)
+            elif req.action == "rewrite_beat":
+                new = await writer.rewrite_beat(project, episode, req.scene_id, req.beat_id, req.instruction.strip())
             elif req.action in ("fix", "polish"):
                 polish = req.action == "polish"
                 job.report("Trau chuốt lời thoại" if polish else "Biên kịch đang sửa theo góp ý", .2)

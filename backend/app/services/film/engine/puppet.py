@@ -7,6 +7,7 @@ import numpy as np
 
 from .draw import Ht, W
 from .motion import HEAD, HIP, LE, LF, LH, LK, NECK, RE, RF, RH, RK
+from .weather import blow
 
 # Điểm khớp người dùng đánh dấu trên hình (toạ độ 0..1). "a" = tay/chân gần người xem, "b" = phía xa.
 JOINTS = ["head", "neck", "hip", "shoulder_a", "elbow_a", "hand_a", "shoulder_b", "elbow_b", "hand_b",
@@ -193,8 +194,23 @@ def _face(path, src, joints, cape):
     return face, np.array([[g, 0, c[0] - g * c2[0]], [0, g, c[1] - g * c2[1]], [0, 0, 1]]), under
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None):
-    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu."""
+@lru_cache(maxsize=48)
+def _roomy(which, face, path, joints, cape):
+    """Hình đầu (head), khuôn mặt (face) hay phần dưới cằm (under) thêm lề trống cho tóc bay ra: (hình, tâm sọ, bán kính, bề rộng lề)."""
+    head = _pieces(path, joints, cape)[0]["head"][0]
+    img = head if which == "head" else _face(face, path, joints, cape)[0 if which == "face" else 2]
+    c, r = _skull(head if which == "under" else img)
+    m = int(r * .9)
+    return cv2.copyMakeBorder(img, m, m, m, m, cv2.BORDER_CONSTANT, value=(0, 0, 0, 0)), c + m, r, m
+
+
+def _windy(which, face, path, joints, cape, facing, i):
+    img, c, r, m = _roomy(which, face, path, joints, cape)
+    return blow(img, c, r, -facing, i), np.array([[1, 0, -m], [0, 1, -m], [0, 0, 1.]])
+
+
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None):
+    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió."""
     joints = tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items()))
     pieces, size = _pieces(path, joints, cape)
     q = np.array([v.p(*a) for a in p])
@@ -223,8 +239,17 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
             piece[..., :3] = flat
         elif face and name == "head":
             img, put, piece = _face(face, path, joints, cape)
-            paste(im, piece, M)
-            piece, M = img, M @ put
+            if wind is not None:
+                under, room = _windy("under", face, path, joints, cape, facing, wind)
+                paste(im, under, M @ room)
+                piece, room = _windy("face", face, path, joints, cape, facing, wind)
+                M = M @ put @ room
+            else:
+                paste(im, piece, M)
+                piece, M = img, M @ put
+        elif wind is not None and name == "head":
+            piece, room = _windy("head", None, path, joints, cape, facing, wind)
+            M = M @ room
         paste(im, piece, M)
 
 

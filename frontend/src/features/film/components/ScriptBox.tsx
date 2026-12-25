@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { EPISODE_LENGTHS, formatSeconds } from "../options";
-import type { EpisodeView, FilmJob } from "../types";
-import { Btn, Confirm, Field, inputClass, Progress, Select } from "./ui";
+import type { EpisodeView, FilmJob, ScriptDraft } from "../types";
+import { OutsideWriter } from "./OutsideWriter";
+import { Btn, Confirm, Field, Icon, inputClass, Progress, Select } from "./ui";
 
 interface ScriptBoxProps {
   view: EpisodeView;
@@ -16,16 +17,24 @@ interface ScriptBoxProps {
   onExtend: (minutes: number) => void;
   onCancel: () => void;
   onAddScene: () => void;
+  onUseDraft: (draft: ScriptDraft, idea: string, minutes: number) => Promise<boolean>;
+  onWrapUp: () => void;
 }
+
+const WAYS = [
+  { outside: false, label: "AI trong app viết", icon: "auto_awesome" },
+  { outside: true, label: "Nhờ AI ngoài, dán vào", icon: "content_paste" },
+];
 
 const empty = (view: EpisodeView) => !view.episode.scenes.length;
 
 /** Bước 1: viết kịch bản và nghe người kiểm duyệt AI góp ý. */
-export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene }: ScriptBoxProps) {
+export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene, onUseDraft, onWrapUp }: ScriptBoxProps) {
   const { episode, project } = view;
   const [idea, setIdea] = useState(episode.idea);
   const [minutes, setMinutes] = useState(String(episode.minutes));
   const [rewriting, setRewriting] = useState(false);
+  const [outside, setOutside] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // Thời lượng thật: cảnh dựng rồi lấy đúng số giây, cảnh chưa dựng thì ước tính theo kịch bản
   const long = view.states.reduce((n, s) => n + (s.video_url ? s.seconds : s.guess), 0);
@@ -55,6 +64,20 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
       {none || rewriting ? (
         <>
           <h2 className="text-lg font-semibold text-on-surface">{!none ? "Viết lại cả tập" : hasSource ? "Viết phân cảnh từ kịch bản gốc" : "Tập này kể chuyện gì?"}</h2>
+          <div role="radiogroup" aria-label="Ai viết kịch bản" className="grid grid-cols-1 sm:grid-cols-2 gap-1 self-start rounded-xl bg-white/5 p-1">
+            {WAYS.map((w) => (
+              <button
+                key={w.label}
+                type="button"
+                role="radio"
+                aria-checked={w.outside === outside}
+                onClick={() => setOutside(w.outside)}
+                className={cn("inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm transition-colors", w.outside === outside ? "bg-primary/20 text-primary font-medium" : "text-on-surface-variant hover:text-on-surface")}
+              >
+                <Icon name={w.icon} className="text-lg" /> {w.label}
+              </button>
+            ))}
+          </div>
           {hasSource && (
             <details className="rounded-lg border border-white/10 p-4">
               <summary className="text-sm text-on-surface cursor-pointer">Kịch bản gốc ({episode.source.length.toLocaleString("vi-VN")} ký tự), bấm để xem và sửa</summary>
@@ -81,9 +104,22 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
           </Field>
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Độ dài"><Select value={minutes} options={lengths} onChange={setMinutes} /></Field>
-            <Btn tone="primary" icon="auto_awesome" disabled={!project.characters.length} onClick={() => (none ? onWrite(idea, Number(minutes)) : setConfirming(true))}>Viết kịch bản</Btn>
+            {!outside && <Btn tone="primary" icon="auto_awesome" disabled={!project.characters.length} onClick={() => (none ? onWrite(idea, Number(minutes)) : setConfirming(true))}>Viết kịch bản</Btn>}
             {none ? <Btn icon="edit" disabled={!project.characters.length} onClick={onAddScene}>Tự viết tay</Btn> : <Btn onClick={() => setRewriting(false)}>Thôi</Btn>}
           </div>
+          {outside && !!project.characters.length && (
+            <OutsideWriter
+              view={view}
+              idea={idea}
+              minutes={Number(minutes)}
+              onUse={async (draft) => {
+                const ok = await onUseDraft(draft, idea, Number(minutes));
+                if (ok) setRewriting(false);
+                return ok;
+              }}
+              onAsSource={async (text) => { await onSource(text.slice(0, 60000)); setOutside(false); }}
+            />
+          )}
           {!project.characters.length && <p className="text-sm text-amber-200">Phim chưa có nhân vật. Quay lại trang phim để thêm nhân vật trước nhé.</p>}
         </>
       ) : (
@@ -100,6 +136,7 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
               <Btn icon="record_voice_over" disabled={!!job} onClick={onPolish}>Trau chuốt lời thoại</Btn>
               <Btn icon="movie_edit" disabled={!!job} onClick={onIllustrate}>Dàn dựng hình ảnh</Btn>
               <Btn icon="rate_review" disabled={!!job} onClick={onReview}>{review ? "Kiểm duyệt lại" : "Nhờ AI kiểm duyệt"}</Btn>
+              <Btn icon="bookmark_added" disabled={!!job} title="AI đọc lại tập, ghi tóm tắt và tình trạng từng người để tập sau nối đúng" onClick={onWrapUp}>Ghi nhớ cho tập sau</Btn>
               <Btn tone="ghost" icon="restart_alt" disabled={!!job} onClick={() => setRewriting(true)}>Viết lại cả tập</Btn>
             </div>
           </div>

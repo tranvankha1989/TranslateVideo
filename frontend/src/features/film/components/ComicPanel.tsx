@@ -5,7 +5,7 @@ import { playLine } from "../api";
 import { BEATS, describeBeat, formNameOf } from "../options";
 import type { FilmBase, FilmBeat, PanelImage } from "../types";
 import { BeatForm } from "./BeatForm";
-import { Btn, Icon } from "./ui";
+import { Btn, Icon, inputClass } from "./ui";
 
 interface ComicPanelProps {
   beat: FilmBeat;
@@ -19,11 +19,14 @@ interface ComicPanelProps {
   onChange: (patch: Partial<FilmBeat>) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
+  /** Nhờ AI sửa theo lời tả: chỉ khung này hoặc cả phân cảnh. */
+  onAsk: (wish: string, whole: boolean) => Promise<boolean>;
 }
 
-export function ComicPanel({ beat, project, image, fresh, locked, first, last, onChange, onMove, onRemove }: ComicPanelProps) {
+export function ComicPanel({ beat, project, image, fresh, locked, first, last, onChange, onMove, onRemove, onAsk }: ComicPanelProps) {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
+  const [asking, setAsking] = useState(false);
   const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "…";
   const told = describeBeat(beat, name, formNameOf(project.characters.find((c) => c.id === beat.who), beat.form));
   const spoken = beat.type === "say" || beat.type === "narrate";
@@ -85,6 +88,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
             </>
           )}
           <Btn tone="ghost" icon="tune" disabled={locked} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Xong" : "Sửa"}</Btn>
+          <Btn tone="ghost" icon="auto_awesome" disabled={locked} aria-expanded={asking} title="Viết yêu cầu để AI sửa khung này hoặc cả phân cảnh" onClick={() => setAsking((v) => !v)}>AI sửa</Btn>
           {open && (
             <span className="ml-auto flex">
               <Btn tone="ghost" icon="arrow_back" aria-label="Chuyển lên trước" title="Chuyển lên trước" disabled={locked || first} onClick={() => onMove(-1)} />
@@ -93,9 +97,70 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
             </span>
           )}
         </div>
+        {asking && !locked && <AskBox onAsk={onAsk} onClose={() => setAsking(false)} />}
         {open && !locked && <BeatForm beat={beat} project={project} onChange={onChange} />}
       </div>
     </article>
+  );
+}
+
+interface AskBoxProps {
+  onAsk: ComicPanelProps["onAsk"];
+  onClose: () => void;
+}
+
+const SCOPES = [
+  { whole: false, label: "Chỉ khung này", hint: "Các khung khác giữ nguyên.", example: "Ví dụ: nói lạnh lùng hơn, hoặc đổi thành bay xuống từ trên trời" },
+  { whole: true, label: "Cả phân cảnh", hint: "AI viết lại mọi khung của cảnh này, đổi được cả nơi chốn và thời tiết.", example: "Ví dụ: cho trời mưa, đánh nhau dài hơn và sư phụ tới cứu ở cuối cảnh" },
+];
+
+/** Ô viết yêu cầu cho AI ngay dưới khung tranh. */
+function AskBox({ onAsk, onClose }: AskBoxProps) {
+  const [wish, setWish] = useState("");
+  const [whole, setWhole] = useState(false);
+  const [sending, setSending] = useState(false);
+  const scope = SCOPES[whole ? 1 : 0];
+
+  const send = async () => {
+    if (!wish.trim() || sending) return;
+    setSending(true);
+    if (await onAsk(wish.trim(), whole)) onClose();
+    else setSending(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-emerald-400/20 bg-emerald-500/5 p-3">
+      <div role="radiogroup" aria-label="Phạm vi sửa" className="grid grid-cols-2 gap-1 rounded-lg bg-white/5 p-1">
+        {SCOPES.map((s) => (
+          <button
+            key={s.label}
+            type="button"
+            role="radio"
+            aria-checked={s.whole === whole}
+            onClick={() => setWhole(s.whole)}
+            className={cn("min-h-10 rounded-md px-2 text-sm transition-colors", s.whole === whole ? "bg-primary/20 text-primary font-medium" : "text-on-surface-variant hover:text-on-surface")}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <textarea
+        autoFocus
+        rows={3}
+        value={wish}
+        maxLength={3000}
+        aria-label="Yêu cầu cho AI"
+        placeholder={scope.example}
+        className={cn(inputClass, "resize-y")}
+        onChange={(e) => setWish(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && void send()}
+      />
+      <p className="text-xs text-on-surface-variant">{scope.hint}</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn tone="primary" icon="auto_awesome" busy={sending} disabled={!wish.trim()} onClick={() => void send()}>{whole ? "Sửa cả cảnh" : "Sửa khung này"}</Btn>
+        <Btn onClick={onClose}>Thôi</Btn>
+      </div>
+    </div>
   );
 }
 

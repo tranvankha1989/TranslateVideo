@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, elements, genres, moves, wounds
+from . import arms, elements, genres, moves, weather, wounds
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
 from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, pose, ss
 from .stage import BLADES, NV, Canh, cape, scarf
@@ -162,7 +162,7 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
 
 class Director:
     def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None):
-        self.files, self.cache = files_dir, cache_dir
+        self.files, self.cache, self.genre_id = files_dir, cache_dir, genre
         self.scene, self.weapons = scene, dict(weapons)
         key = "image" if "image" in art else scene.get("background") or "sunset"
         self.S = S = Canh(scene.get("id", "canh"), key, art)
@@ -233,13 +233,15 @@ class Director:
                 self._mark(b, start, hits, cams)
         S.end = max(self.t + 14, 50)
         S.bar = S.bar or [(0, 1)]
+        weather.setup(S, self.scene)
         S.cams.sort(key=lambda c: c[0])
         S.xong()
         for a in S.nv:
+            a.windy = S.wind > 0
             if a.look.get("scarf"):
-                a.P = scarf(a, S.CLK)
+                a.P = scarf(a, S.CLK, S.wind)
             if a.look.get("cape"):
-                a.cape = cape(a, S.CLK)
+                a.cape = cape(a, S.CLK, S.wind)
         return S
 
     def _mark(self, b, start, hits, cams):
@@ -648,17 +650,40 @@ class Director:
             self._illustrate(b, t)
 
     def _illustrate(self, b, t):
-        """Lời kể có hình riêng thì chiếu hình đó thay cho sân khấu."""
-        image, story, place = b.get("image"), self.S.story, b.get("place")
-        if image and not (self.files / image).is_file():
-            image = None
-        if not image and not place and not b.get("sign"):
+        """Lời kể có hình riêng thì chiếu lần lượt các hình đó thay cho sân khấu, đổi hình chừng ba giây một lần."""
+        from . import flashback, murals
+
+        pics = [p for p in b.get("pics") or [] if p.get("place") or p.get("sign") or p.get("image")]
+        for p in pics:
+            if p.get("image") and not (self.files / p["image"]).is_file():
+                p["image"] = None
+        if not pics:
             return
-        fr = b.get("image_frame") or {}
         t0 = 0 if t < 15 else t  # mở màn bằng lời kể thì chiếu hình ngay từ khung đầu
-        story.append({"t0": t0, "t1": self.t, "cache": str(self.cache), "turn": 1 if len(story) % 2 else -1, "sign": b.get("sign"),
-                      "place": place or (self.scene.get("background") or "sunset"), "image": str(self.files / image) if image else None,
-                      "window": (fr.get("x", .5), fr.get("y", .5), fr.get("zoom", 1))})
+        total, acted = self.t - t0, lambda p: p.get("sign") in flashback.ACTS and not p.get("image")
+        shots = list(pics)
+        while total / len(shots) > 100 and len(shots) < 2 * len(pics):  # hình đứng lâu quá thì quay thêm góc khác; cảnh diễn thì cứ diễn tiếp
+            k = next((k for k in range(len(shots)) if not acted(shots[k]) and (k + 1 == len(shots) or shots[k + 1] is not shots[k]) and (k == 0 or shots[k - 1] is not shots[k])), None)
+            if k is None:
+                break
+            shots.insert(k + 1, shots[k])
+        double = [k for k in range(1, len(shots)) if shots[k] is shots[k - 1]]  # góc quay thứ hai của cùng một hình: diễn biến chạy tiếp
+        parts = np.cumsum([0.0] + [1.35 if acted(p) else 1.0 for p in shots])
+        story, S = self.S.story, self.S
+        for k, p in enumerate(shots):
+            a, z = (t0 + total * parts[j] / parts[-1] for j in (k, k + 1))
+            fr, sign, place = p.get("image_frame") or {}, p.get("sign"), p.get("place") or self.scene.get("background") or "sunset"
+            shot = {"t0": a, "t1": z, "n": int(z - a), "cache": str(self.cache), "cam": len(story), "sign": sign, "place": place, "span": (.5, 1) if k in double else (0, .5) if k + 1 in double else (0, 1),
+                    "image": str(self.files / p["image"]) if p.get("image") else None, "window": (fr.get("x", .5), fr.get("y", .5), fr.get("zoom", 1))}
+            if acted(p):
+                sub, start, sounds = flashback.make(sign, p.get("who"), p.get("target"), place, f"{b['id']}{k}", self.cast, self.weapons, self.files, self.cache,
+                                                    self.genre_id, shot["n"])
+                shot["act"] = (sub, start)
+                S.sfx += [(a + max(1, j), n, g, x) for j, n, g, x in sounds]
+            elif sign in murals.SOUND and not p.get("image") and (k == 0 or shots[k - 1] is not p):
+                name, much = murals.SOUND[sign]
+                S.sfx.append((a + 3, name, much, 0))
+            story.append(shot)
 
     def do_wait(self, b):
         self._cam_wide(self.t, True, .12)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { isJobActive, useFilmStore } from "@/store/useFilmStore";
 import { filmApi } from "./api";
-import type { EpisodeView, FilmEpisode, FilmJob, FilmScene, PanelImage } from "./types";
+import type { EpisodeView, FilmEpisode, FilmJob, FilmScene, PanelImage, ScriptDraft } from "./types";
 
 const SAVE_DELAY_MS = 700;
 
@@ -111,6 +111,25 @@ export function useEpisode(projectId: string, episodeId: string) {
     [flush, track],
   );
 
+  /** Đưa kịch bản đọc từ AI ngoài vào tập. */
+  const applyDraft = useCallback(
+    async (draft: ScriptDraft, idea: string, minutes: number) => {
+      if (!(await flush())) return false;
+      try {
+        const { title, summary, scenes: list, memory } = draft;
+        const v = await filmApi.updateEpisode(projectId, episodeId, { scenes: list, idea, minutes, ...(title && { title }), ...(summary && { summary }), ...(memory && { memory }) });
+        accept(v);
+        toast.success("Đã đưa kịch bản vào tập. Xem từng cảnh bên dưới nhé.");
+        void drawPanels(v).catch(() => undefined);
+        return true;
+      } catch (e) {
+        toast.error((e as Error).message);
+        return false;
+      }
+    },
+    [flush, projectId, episodeId, accept, drawPanels],
+  );
+
   const approve = useCallback(
     async (ids: string[], approved: boolean) => {
       if (!(await flush())) return;
@@ -152,7 +171,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   }, [pulse, jobs, reload, drawPanels]);
 
   const job = (...kinds: FilmJob["kind"][]) => jobs.find((j) => kinds.includes(j.kind) && isJobActive(j)) ?? null;
-  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, flush, reload };
+  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, applyDraft, flush, reload };
 }
 
 export type EpisodeApi = ReturnType<typeof useEpisode>;

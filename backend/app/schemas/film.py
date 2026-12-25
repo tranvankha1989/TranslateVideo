@@ -6,7 +6,7 @@ Schema cho tính năng Làm phim người que: dự án → nhân vật + các t
 from typing import Annotated, Literal, Optional
 from uuid import uuid4
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def _weapon(value: str) -> str:
@@ -23,7 +23,10 @@ BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "specia
                    "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train"]
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
 Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red", "abyss", "ruins", "storm"]
-Sign = Literal["demon", "army", "seal"]
+Sign = Literal["demon", "army", "seal", "village", "burning", "sect", "dragon", "rift", "relic", "war", "omen",
+               "heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn"]  # dòng đầu là tranh, dòng sau do nhân vật diễn
+MAX_PICS = 4
+Air = Literal["wind", "snow", "leaves", "petals", "fog", "thunder", "embers", "fireflies", "dust"]  # mưa và chùa cháy lưu ở rain, prop như bản cũ
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
 Face = Literal["normal", "talk", "closed", "angry", "angry_talk", "sad", "sad_talk", "scared", "surprised"]
 Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash"]
@@ -104,6 +107,16 @@ class ImageFrame(_Model):
     zoom: float = Field(default=1, ge=1, le=3)
 
 
+class Picture(_Model):
+    """Một hình minh hoạ chiếu trong lúc người kể chuyện nói."""
+    place: Optional[Background] = None
+    sign: Optional[Sign] = None  # điều diễn ra ở nơi đó
+    who: Optional[str] = Field(default=None, max_length=40)  # nhân vật diễn; trống thì là người vô danh
+    target: Optional[str] = Field(default=None, max_length=40)
+    image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # ảnh của người dùng, thay cho tất cả mục trên
+    image_frame: Optional[ImageFrame] = None
+
+
 class FilmBeat(_Model):
     id: str = Field(default_factory=lambda: new_id("b"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
     type: BeatType
@@ -123,11 +136,15 @@ class FilmBeat(_Model):
     take: int = Field(default=0, ge=0, le=999)  # số lần "đọc lại"
     shield: Optional[str] = Field(default=None, max_length=40)  # chiêu "special": ai lao ra đỡ thay cho target
     area: bool = False  # chiêu "special": đánh trúng cả nhóm đứng quanh target
-    # Hình minh hoạ riêng cho lời kể chuyện; trống hết thì giữ nguyên cảnh đang có
-    place: Optional[Background] = None
-    sign: Optional[Sign] = None  # bóng hình hiện trên nơi đó
-    image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # ảnh của người dùng, thay cho place và sign
-    image_frame: Optional[ImageFrame] = None
+    pics: list[Picture] = Field(default_factory=list, max_length=MAX_PICS)  # hình chiếu lần lượt trong lời kể; trống thì giữ nguyên cảnh đang có
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_picture(cls, data):
+        """Bản 3.19 chỉ có một hình cho mỗi câu kể, ghi thẳng vào bước."""
+        if isinstance(data, dict) and not data.get("pics") and any(data.get(k) for k in ("place", "sign", "image")):
+            return {**data, "pics": [{k: data.get(k) for k in ("place", "sign", "image", "image_frame")}]}
+        return data
 
 
 class SceneMusic(_Model):
@@ -147,6 +164,8 @@ class FilmScene(SceneMusic):
     background_frame: Optional[ImageFrame] = None
     rain: bool = False
     prop: Literal["none", "burning_temple"] = "none"
+    air: list[Air] = Field(default_factory=list, max_length=12)  # không khí: gió, tuyết, sương...
+    air_own: bool = False  # người dùng tự chọn hiệu ứng thì không đổi theo lời tả nữa
     caption: str = Field(default="", max_length=60)
     beats: list[FilmBeat] = Field(default_factory=list, max_length=40)
     approved_hash: str = Field(default="", max_length=64)
@@ -179,12 +198,26 @@ class FilmOutput(_Model):
     created_at: str = ""
 
 
+class CharacterMemory(_Model):
+    id: str = Field(max_length=40)
+    status: str = Field(default="", max_length=600)
+    condition: Condition = ""
+
+
+class EpisodeMemory(_Model):
+    """Những điều phải nhớ sau một tập để tập sau nối đúng."""
+    characters: list[CharacterMemory] = Field(default_factory=list, max_length=20)
+    threads: Optional[list[Annotated[str, Field(max_length=300)]]] = Field(default=None, max_length=30)  # None là không nói tới
+
+
 class FilmEpisode(_Model):
     id: str = Field(default_factory=lambda: new_id("tap"))
     title: str = Field(default="", max_length=120)
     idea: str = Field(default="", max_length=3000)
     summary: str = Field(default="", max_length=1500)
     source: str = Field(default="", max_length=MAX_SOURCE)  # nguyên văn kịch bản nhập từ file
+    memory: Optional[EpisodeMemory] = None  # tình trạng sau tập này
+    start: Optional[EpisodeMemory] = None   # tình trạng ngay trước khi ghi nhớ tập này lần đầu, để viết lại tập không bị lẫn chuyện về sau
     minutes: float = Field(default=2, ge=.5, le=8)
     title_card: bool = True
     subtitles: bool = True
@@ -254,6 +287,8 @@ class UpdateEpisodeRequest(_Model):
     source: Optional[str] = Field(default=None, max_length=MAX_SOURCE)
     title_card: Optional[bool] = None
     subtitles: Optional[bool] = None
+    minutes: Optional[float] = Field(default=None, ge=.5, le=8)
+    memory: Optional[EpisodeMemory] = None
     scenes: Optional[list[FilmScene]] = Field(default=None, max_length=30)
 
 
@@ -324,6 +359,20 @@ class SaveWeaponsRequest(_Model):
     weapons: list[WeaponChoice] = Field(min_length=1, max_length=20)
 
 
+class ScriptFormRequest(_Model):
+    idea: str = Field(default="", max_length=3000)
+    minutes: float = Field(default=2, ge=.5, le=8)
+    revise: bool = False  # chép kèm kịch bản hiện tại để AI sửa lại
+
+
+class ReadScriptRequest(_Model):
+    text: str = Field(min_length=1, max_length=200_000)
+
+
+class PicturesRequest(_Model):
+    text: str = Field(max_length=400)
+
+
 class ImportPlan(_Model):
     """Cách AI chia file kịch bản, chờ người dùng xem lại."""
     minutes: float = Field(default=2, ge=.5, le=8)
@@ -354,9 +403,10 @@ class SceneIdsRequest(_Model):
 
 
 class AiRequest(_Model):
-    action: Literal["write", "rewrite_scene", "fix", "polish", "illustrate", "extend", "review", "wrap_up"]
+    action: Literal["write", "rewrite_scene", "rewrite_beat", "fix", "polish", "illustrate", "extend", "review", "wrap_up"]
     instruction: str = Field(default="", max_length=3000)
     scene_id: Optional[str] = None
+    beat_id: Optional[str] = None  # khung người dùng đang chỉ vào (rewrite_beat bắt buộc, rewrite_scene thì tuỳ)
     minutes: float = Field(default=2, ge=.5, le=8)
     api_key: Optional[str] = None
 

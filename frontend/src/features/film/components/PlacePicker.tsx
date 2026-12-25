@@ -25,6 +25,18 @@ interface PlacePickerProps {
   onChange: (patch: { place?: Background | null; image?: string | null; frame?: ImageFrame | null }) => void;
 }
 
+/** Hình nhỏ của một nơi chốn, phủ kín khung chứa nó. */
+export function PlaceThumb({ id }: { id: Background }) {
+  const i = PLACE_ORDER.indexOf(id);
+  return (
+    <span
+      aria-hidden
+      className="absolute inset-0"
+      style={{ backgroundImage: `url(${sheet})`, backgroundSize: `${COLS * 100}% ${ROWS * 100}%`, backgroundPosition: `${((i % COLS) / (COLS - 1)) * 100}% ${(Math.floor(i / COLS) / (ROWS - 1)) * 100}%` }}
+    />
+  );
+}
+
 /** Chọn nơi chốn bằng hình, hoặc dùng ảnh riêng rồi kéo và phóng cho vừa. */
 export function PlacePicker({ projectId, value, image, frame, aspect, use, disabled, none, onChange }: PlacePickerProps) {
   const [busy, setBusy] = useState(false);
@@ -55,13 +67,9 @@ export function PlacePicker({ projectId, value, image, frame, aspect, use, disab
             {none}
           </button>
         )}
-        {PLACE_ORDER.map((k, i) => (
+        {PLACE_ORDER.map((k) => (
           <button key={k} type="button" title={BACKGROUNDS[k]} disabled={disabled} aria-pressed={!image && value === k} onClick={() => onChange({ place: k, image: null, frame: null })} className={tile(!image && value === k)}>
-            <span
-              aria-hidden
-              className="absolute inset-0"
-              style={{ backgroundImage: `url(${sheet})`, backgroundSize: `${COLS * 100}% ${ROWS * 100}%`, backgroundPosition: `${((i % COLS) / (COLS - 1)) * 100}% ${(Math.floor(i / COLS) / (ROWS - 1)) * 100}%` }}
-            />
+            <PlaceThumb id={k} />
             <span className={label}>{BACKGROUNDS[k]}</span>
           </button>
         ))}

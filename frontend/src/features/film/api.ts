@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, Aspect, CharacterDraft, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, Genre, ImportPlan, Point, SceneMusic, VoiceSuggestion, Weapon, WeaponSuggestion,
+  AiAction, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, ScriptDraft, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -45,6 +45,7 @@ export const filmApi = {
   suggestWeapons: (pid: string) =>
     request<{ weapons: WeaponSuggestion[] }>(`/projects/${pid}/weapons/suggest`, "POST", { api_key: getGeminiKey() || null }),
   saveWeapons: (pid: string, weapons: { id: string; weapon: Weapon }[]) => request<FilmOverview>(`/projects/${pid}/weapons`, "PUT", { weapons }),
+  suggestPictures: (pid: string, text: string) => request<{ pics: Picture[] }>(`/projects/${pid}/pictures`, "POST", { text }),
   removeCharacter: (pid: string, cid: string) => request<FilmOverview>(`/projects/${pid}/characters/${cid}`, "DELETE"),
   readCharacters: (pid: string, from: File | string) => {
     const form = new FormData();
@@ -100,13 +101,17 @@ export const filmApi = {
   createEpisode: (pid: string, title: string, idea: string) =>
     request<EpisodeView>(`/projects/${pid}/episodes`, "POST", { title, idea }),
   episode: (pid: string, eid: string) => request<EpisodeView>(ep(pid, eid)),
-  updateEpisode: (pid: string, eid: string, body: Partial<Omit<FilmEpisode, "id" | "review" | "output">>) =>
+  updateEpisode: (pid: string, eid: string, body: Partial<Omit<FilmEpisode, "id" | "review" | "output">> & { memory?: EpisodeMemory }) =>
     request<EpisodeView>(ep(pid, eid), "PUT", body),
+  /** Câu lệnh kèm mẫu kịch bản để dán vào ChatGPT, Gemini... */
+  scriptForm: (pid: string, eid: string, body: { idea: string; minutes: number; revise: boolean }) =>
+    request<{ text: string; past: PastEpisode[] }>(`${ep(pid, eid)}/form`, "POST", body),
+  readScript: (pid: string, eid: string, text: string) => request<ScriptDraft>(`${ep(pid, eid)}/form/read`, "POST", { text }),
   removeEpisode: (pid: string, eid: string) => request<FilmOverview>(ep(pid, eid), "DELETE"),
   approve: (pid: string, eid: string, scene_ids: string[], approved: boolean) =>
     request<EpisodeView>(`${ep(pid, eid)}/approve`, "POST", { scene_ids, approved }),
 
-  ai: (pid: string, eid: string, action: AiAction, more: { instruction?: string; scene_id?: string; minutes?: number } = {}) =>
+  ai: (pid: string, eid: string, action: AiAction, more: { instruction?: string; scene_id?: string; beat_id?: string; minutes?: number } = {}) =>
     request<FilmJob>(`${ep(pid, eid)}/ai`, "POST", { action, ...more, api_key: getGeminiKey() || null }),
   panels: (pid: string, eid: string) => request<{ job: FilmJob | null }>(`${ep(pid, eid)}/panels`, "POST"),
   render: (pid: string, eid: string, scene_ids: string[]) => request<FilmJob>(`${ep(pid, eid)}/render`, "POST", { scene_ids }),

@@ -23,8 +23,9 @@ def _load_scene(job, stills=False):
     image = files / scene["background_image"] if scene.get("background_image") else None
     art = load_background(scene.get("background") or "sunset", Path(job["cache_dir"]), image if image and image.is_file() else None, scene.get("background_frame"))
     for b in scene.get("beats") or []:  # nền của các hình minh hoạ: vẽ sẵn vào đĩa một lần cho các tiến trình cùng dùng
-        if b.get("place") and not b.get("image") and not cached(b["place"], Path(job["cache_dir"])):
-            load_background(b["place"], Path(job["cache_dir"]))
+        for p in b.get("pics") or []:
+            if p.get("place") and not p.get("image") and not cached(p["place"], Path(job["cache_dir"])):
+                load_background(p["place"], Path(job["cache_dir"]))
     voices, files_by_beat = {}, {}
     for b in scene.get("beats") or []:
         if b.get("type") not in ("say", "narrate"):

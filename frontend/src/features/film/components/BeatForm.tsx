@@ -1,6 +1,6 @@
-import { ARRIVALS, CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, SIGNS } from "../options";
-import type { Arrival, BeatType, FilmBase, FilmBeat, Sign } from "../types";
-import { PlacePicker } from "./PlacePicker";
+import { ARRIVALS, CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat } from "../options";
+import type { Arrival, BeatType, FilmBase, FilmBeat } from "../types";
+import { Pictures } from "./Pictures";
 import { Check, Field, Select } from "./ui";
 import { WeaponPicker } from "./WeaponPicker";
 
@@ -133,24 +133,7 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
         </>
       )}
       {t === "narrate" && (
-        <div className="col-span-2 flex flex-col gap-3">
-          <span className="text-xs font-medium text-on-surface-variant">Hình minh hoạ cho câu kể</span>
-          <PlacePicker
-            projectId={project.id}
-            use="narrate"
-            aspect={project.aspect}
-            value={beat.place}
-            image={beat.image}
-            frame={beat.image_frame}
-            none="Giữ cảnh đang có"
-            onChange={({ place, image, frame }) => onChange({ ...(place !== undefined && { place, ...(place === null && { sign: null }) }), ...(image !== undefined && { image }), ...(frame !== undefined && { image_frame: frame }) })}
-          />
-          {beat.place && !beat.image && (
-            <Field label="Bóng hình hiện trên nơi đó">
-              <Select value={beat.sign ?? ""} options={[{ value: "", label: "Không có" }, ...Object.entries(SIGNS).map(([value, label]) => ({ value, label }))]} onChange={(v) => onChange({ sign: (v || null) as Sign | null })} />
-            </Field>
-          )}
-        </div>
+        <Pictures project={project} text={beat.text} value={beat.pics} onChange={(pics) => onChange({ pics })} />
       )}
       {t === "get_weapon" && (
         <Field label="Cầm">

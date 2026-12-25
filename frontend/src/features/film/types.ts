@@ -6,7 +6,11 @@ export type BeatType =
   | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait"
   | "hurt" | "heal" | "train";
 export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "snow" | "red" | "abyss" | "ruins" | "storm";
-export type Sign = "demon" | "army" | "seal";
+/** Tranh động. */
+export type Mural = "demon" | "army" | "seal" | "village" | "burning" | "sect" | "dragon" | "rift" | "relic" | "war" | "omen";
+/** Cảnh do nhân vật diễn. */
+export type Act = "heroes" | "faceoff" | "duel" | "spell" | "power" | "journey" | "fly" | "train" | "wounded" | "mourn";
+export type Sign = Mural | Act;
 export type Arrival = "sword" | "sky" | "blink" | "leap";
 export type Genre = "wuxia" | "action" | "horror" | "comedy" | "drama" | "detective" | "scifi" | "fairy";
 export type MusicCue = "none" | "sad" | "tense" | "battle" | "memory" | "epic" | "hope";
@@ -159,12 +163,23 @@ export interface FilmBeat {
   shield: string | null;
   /** Tung chưởng: trúng cả nhóm đứng quanh đối thủ. */
   area: boolean;
-  /** Hình minh hoạ riêng cho lời kể; trống hết thì giữ cảnh đang có. */
+  /** Các hình chiếu lần lượt trong lời kể; trống thì giữ cảnh đang có. */
+  pics: Picture[];
+}
+
+export interface Picture {
   place: Background | null;
+  /** Điều diễn ra ở nơi đó: một bức tranh động, hoặc nhân vật diễn. */
   sign: Sign | null;
+  /** Người diễn; null là người vô danh. */
+  who: string | null;
+  target: string | null;
+  /** Ảnh của người dùng, thay cho tất cả mục trên. */
   image: string | null;
   image_frame: ImageFrame | null;
 }
+
+export type Air = "wind" | "snow" | "leaves" | "petals" | "fog" | "thunder" | "embers" | "fireflies" | "dust";
 
 export interface FilmScene extends SceneMusic {
   id: string;
@@ -175,6 +190,9 @@ export interface FilmScene extends SceneMusic {
   background_frame: ImageFrame | null;
   rain: boolean;
   prop: "none" | "burning_temple";
+  air: Air[];
+  /** Người dùng tự chọn hiệu ứng, không theo lời tả nữa. */
+  air_own: boolean;
   caption: string;
   beats: FilmBeat[];
   approved_hash: string;
@@ -323,4 +341,29 @@ export interface FilmJob {
   result: WrapUp | null;
 }
 
-export type AiAction = "write" | "rewrite_scene" | "fix" | "polish" | "illustrate" | "extend" | "review" | "wrap_up";
+/** Điều cần nhớ sau một tập để tập sau nối đúng. */
+export interface EpisodeMemory {
+  characters: WrapUp["characters"];
+  threads: string[] | null;
+}
+
+/** Tập đã qua, đưa vào câu lệnh cho AI ngoài. guess là tóm tắt app ghép tạm khi chưa có. */
+export interface PastEpisode {
+  id: string;
+  number: number;
+  title: string;
+  summary: string;
+  guess: string;
+}
+
+/** Kịch bản đọc được từ câu trả lời của AI ngoài, chưa lưu. */
+export interface ScriptDraft {
+  title: string;
+  summary: string;
+  scenes: FilmScene[];
+  memory: EpisodeMemory | null;
+  skipped: { line: string; why: string }[];
+  seconds: number;
+}
+
+export type AiAction = "write" | "rewrite_scene" | "rewrite_beat" | "fix" | "polish" | "illustrate" | "extend" | "review" | "wrap_up";

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { BEATS, formatSeconds, formNameOf, newBeat } from "../options";
+import { AIR, AIR_KEYS, airOf, BEATS, formatSeconds, formNameOf, newBeat, withAir } from "../options";
 import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneMusic, SceneState } from "../types";
 import { ComicPanel } from "./ComicPanel";
 import { MusicBox } from "./MusicBox";
 import { PlacePicker } from "./PlacePicker";
-import { Btn, Check, Confirm, Field, Icon, inputClass, Progress } from "./ui";
+import { Btn, Confirm, Field, Icon, inputClass, Progress } from "./ui";
 import { WeaponTag } from "./WeaponPicker";
 
 interface SceneCardProps {
@@ -23,7 +23,8 @@ interface SceneCardProps {
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
   onApprove: (approved: boolean) => void;
-  onRewrite: (wish: string) => Promise<boolean>;
+  /** Có beatId và không phải cả cảnh thì chỉ sửa khung đó. */
+  onRewrite: (wish: string, beatId?: string, whole?: boolean) => Promise<boolean>;
   onRender: () => void;
   onMusicAll: (music: SceneMusic) => void;
   onSongs: () => Promise<unknown>;
@@ -46,6 +47,7 @@ export function SceneCard(props: SceneCardProps) {
   const rendering = renderJob?.scene_id === scene.id && renderJob.status === "running";
   const waiting = !rendering && !!renderJob?.scene_ids.includes(scene.id) && !state?.video_url;
   const approved = !!state?.approved;
+  const air = airOf(scene);
   const video = state?.video_url;
   const armed = Object.entries(state?.weapons ?? {}).filter(([, w]) => w !== "none");
   const wounded = Object.entries(state?.wounds ?? {});
@@ -130,7 +132,7 @@ export function SceneCard(props: SceneCardProps) {
             maxLength={800}
             rows={2}
             aria-label="Ngữ cảnh"
-            placeholder="Ngữ cảnh: ở đâu, ai đang làm gì…"
+            placeholder="Tả cảnh: ở đâu, ai đang làm gì, gió mưa ra sao. Ví dụ: gió lùa qua rừng trúc, tóc bay phấp phới, lá rơi lả tả"
             onChange={(e) => onChange({ context: e.target.value })}
             className={cn(inputClass, "flex-1 min-w-64 resize-y")}
           />
@@ -188,9 +190,29 @@ export function SceneCard(props: SceneCardProps) {
                 <Field label="Chữ hiện đầu cảnh">
                   <input className={inputClass} readOnly={locked} value={scene.caption} maxLength={60} placeholder="Ví dụ: Mười năm sau" onChange={(e) => onChange({ caption: e.target.value })} />
                 </Field>
-                <div className="flex flex-wrap gap-x-6">
-                  <Check checked={scene.rain} onChange={(rain) => onChange({ rain })}>Trời mưa</Check>
-                  <Check checked={scene.prop === "burning_temple"} onChange={(on) => onChange({ prop: on ? "burning_temple" : "none" })}>Có ngôi chùa cháy</Check>
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-medium text-on-surface-variant">Không khí trong cảnh</span>
+                  <div className="flex flex-wrap gap-2">
+                    {AIR_KEYS.map((k) => {
+                      const on = air.includes(k);
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          aria-pressed={on}
+                          disabled={locked}
+                          onClick={() => onChange({ ...withAir(on ? air.filter((x) => x !== k) : [...air, k]), air_own: true })}
+                          className={cn("inline-flex items-center gap-2 min-h-10 rounded-full border px-3 text-sm transition-colors disabled:opacity-50", on ? "border-primary/60 bg-primary/15 text-primary" : "border-white/10 text-on-surface-variant hover:text-on-surface hover:bg-white/5")}
+                        >
+                          <Icon name={AIR[k].icon} className="text-lg" /> {AIR[k].label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-on-surface-variant leading-relaxed">
+                    {scene.air_own ? "Bạn đang tự chọn, app không đổi theo lời tả nữa." : "App tự chọn theo ô Ngữ cảnh. Gió thổi thì tóc, khăn và áo choàng bay."}
+                  </p>
+                  {scene.air_own && <Btn icon="auto_awesome" className="self-start" disabled={locked} onClick={() => onChange({ air_own: false })}>Chọn theo lời tả</Btn>}
                 </div>
               </div>
             </div>
@@ -202,6 +224,12 @@ export function SceneCard(props: SceneCardProps) {
               </span>
             </div>
           </div>
+        )}
+        {!!air.length && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
+            Không khí:
+            {air.map((k) => <span key={k} className="inline-flex items-center gap-1 text-primary"><Icon name={AIR[k].icon} className="text-base" /> {AIR[k].label}</span>)}
+          </p>
         )}
         {!!armed.length && (
           <p className="text-xs text-on-surface-variant">
@@ -238,6 +266,7 @@ export function SceneCard(props: SceneCardProps) {
               onChange={(patch) => setBeat(b.id, patch)}
               onMove={(by) => move(i, by)}
               onRemove={() => onChange({ beats: scene.beats.filter((x) => x.id !== b.id) })}
+              onAsk={(text, whole) => props.onRewrite(text, b.id, whole)}
             />
           ))}
           <div className="rounded-xl border-2 border-dashed border-white/15 min-h-40 flex items-center justify-center p-3">
