@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  AiAction, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, ScriptDraft, VoiceSuggestion, Weapon, WeaponSuggestion,
+  AiAction, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -24,19 +24,27 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
           : `Lỗi máy chủ (HTTP ${res.status})`,
     );
   }
-  // Đường dẫn file trong phản hồi bắt đầu bằng /outputs: ghép địa chỉ máy chủ vào
-  return JSON.parse((await res.text()).replaceAll('"/outputs/', `"${API_BASE_URL}/outputs/`)) as T;
+  // Đường dẫn file trong phản hồi bắt đầu bằng /outputs hoặc /api/film/files: ghép địa chỉ máy chủ vào
+  return JSON.parse((await res.text()).replace(/"(\/outputs\/|\/api\/film\/files\/)/g, (_, path: string) => `"${API_BASE_URL}${path}`)) as T;
 }
 
 const ep = (pid: string, eid: string) => `/projects/${pid}/episodes/${eid}`;
 
 export const filmApi = {
   list: () => request<FilmCard[]>("/projects"),
-  create: (body: { name?: string; story?: string; sample?: boolean; aspect?: Aspect; genre?: Genre }) => request<FilmOverview>("/projects", "POST", body),
+  create: (body: { name?: string; story?: string; sample?: boolean; aspect?: Aspect; genre?: Genre; voice_mode?: VoiceMode; narrator?: FilmVoice; folder?: string }) => request<FilmOverview>("/projects", "POST", body),
   get: (pid: string) => request<FilmOverview>(`/projects/${pid}`),
-  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "genre" | "logo">>) =>
+  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "voice_mode" | "aspect" | "genre" | "logo">>) =>
     request<FilmOverview>(`/projects/${pid}`, "PUT", body),
-  remove: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}`, "DELETE"),
+  /** keep: chỉ bỏ khỏi danh sách, giữ nguyên file trong thư mục người dùng chọn. */
+  remove: (pid: string, keep = false) => request<{ ok: boolean }>(`/projects/${pid}${keep ? "?keep=true" : ""}`, "DELETE"),
+  /** Mở hộp chọn thư mục của Windows; bấm Huỷ thì trả về chuỗi rỗng. */
+  pickFolder: (folder: string) => request<{ folder: string }>("/folders/pick", "POST", { folder }),
+  inspectFolder: (folder: string) => request<{ films: FoundFilm[] }>("/folders/inspect", "POST", { folder }),
+  openFolder: (folder: string) => request<FilmOverview>("/folders/open", "POST", { folder }),
+  /** Chuyển phim sang thư mục khác; để trống là về chỗ mặc định. */
+  move: (pid: string, folder: string) => request<FilmOverview>(`/projects/${pid}/move`, "POST", { folder }),
+  show: (pid: string) => request<{ folder: string }>(`/projects/${pid}/show`, "POST"),
 
   saveCharacter: (pid: string, c: FilmCharacter) => request<FilmOverview>(`/projects/${pid}/characters`, "PUT", c),
   suggestVoices: (pid: string, character?: FilmCharacter) =>
@@ -81,7 +89,7 @@ export const filmApi = {
   /** Video của một cảnh đã dựng, có nhạc nền như lúc ghép. */
   sceneWithMusic: (pid: string, eid: string, sid: string, music: SceneMusic) =>
     request<{ url: string }>(`${ep(pid, eid)}/scenes/${sid}/with-music`, "POST", music),
-  fileUrl: (pid: string, file: string) => `${API_BASE_URL}/outputs/films/${pid}/files/${file}`,
+  fileUrl: (pid: string, file: string) => `${BASE}/files/${pid}/files/${file}`,
 
   importScript: (pid: string, o: { file: File | null; text: string; minutes: string; mode: string; use_headings: boolean }) => {
     const form = new FormData();

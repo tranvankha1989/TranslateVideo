@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from app.core.config import OUTPUTS_DIR, logger
 from app.routers.settings.env_helper import update_env_file
+from app.services.folder_dialog import pick_folder
 
 router = APIRouter()
 
@@ -90,32 +91,16 @@ async def update_output_directory(req: UpdateOutputDirRequest):
 
 
 @router.post("/browse-directory", summary="Mở hộp thoại chọn thư mục gốc Windows")
-async def browse_directory():
+def browse_directory():
     """Mở Folder Browser Dialog của hệ điều hành Windows để người dùng chọn thư mục bằng chuột."""
     if sys.platform != "win32":
         return {"status": "unsupported", "selected_path": ""}
-
-    ps_script = (
-        "[System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; "
-        "$f = New-Object System.Windows.Forms.FolderBrowserDialog; "
-        "$f.Description = 'Chọn thư mục lưu trữ Audio & Video xuất ra'; "
-        "$f.ShowNewFolderButton = $true; "
-        "if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }"
-    )
     try:
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", ps_script],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        selected = result.stdout.strip()
-        if selected and os.path.isdir(selected):
-            return {"status": "ok", "selected_path": selected}
-        return {"status": "cancelled", "selected_path": ""}
-    except Exception as e:
+        selected = pick_folder("Chọn thư mục lưu trữ Audio & Video xuất ra")
+    except (OSError, subprocess.SubprocessError) as e:
         logger.warning(f"Lỗi khi mở Folder Browser Dialog: {e}")
         return {"status": "error", "error": str(e), "selected_path": ""}
+    return {"status": "ok" if selected else "cancelled", "selected_path": selected}
 
 
 @router.post("/open-output-directory", summary="Mở thư mục lưu trữ trong Windows Explorer")

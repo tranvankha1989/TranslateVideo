@@ -6,11 +6,12 @@ import { AutoVoices } from "@/features/film/components/AutoVoices";
 import { CharacterEditor } from "@/features/film/components/CharacterEditor";
 import { ConditionBadges } from "@/features/film/components/ConditionBadge";
 import { FilmFrame } from "@/features/film/components/FilmFrame";
+import { FilmPlace } from "@/features/film/components/FilmPlace";
 import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
 import { ChooseWeapons } from "@/features/film/components/ChooseWeapons";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
-import { VoicePicker } from "@/features/film/components/VoicePicker";
+import { FilmVoices } from "@/features/film/components/VoiceMode";
 import { conditionOf, CONDITIONS, newCharacter, roleName, WEAPONS } from "@/features/film/options";
 import { cn } from "@/lib/utils";
 import type { EpisodeCard, FilmBase, FilmCharacter, FilmOverview, Known } from "@/features/film/types";
@@ -46,7 +47,7 @@ export default function FilmProject() {
   }, [characters, projectId]);
 
   const save = useCallback(
-    async (patch: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "aspect" | "genre" | "logo">>) => {
+    async (patch: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "voice_mode" | "aspect" | "genre" | "logo">>) => {
       try {
         setFilm(await filmApi.update(projectId, patch));
       } catch (e) {
@@ -100,6 +101,7 @@ export default function FilmProject() {
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           className="w-full bg-transparent text-2xl font-bold text-on-surface rounded-lg border border-transparent hover:border-white/10 focus:border-primary focus:outline-none px-2 -mx-2 py-1"
         />
+        <FilmPlace film={film} onDone={setFilm} />
       </header>
 
       <section className="flex flex-col gap-4">
@@ -132,7 +134,7 @@ export default function FilmProject() {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold text-on-surface mr-auto">Nhân vật</h2>
           <ChooseWeapons film={film} onDone={setFilm} />
-          <AutoVoices film={film} onDone={setFilm} />
+          {film.voice_mode === "dub" && <AutoVoices film={film} onDone={setFilm} />}
           <ImportCharacters film={film} onDone={setFilm} />
           <Btn icon="person_add" onClick={() => setEditing({ character: newCharacter(film.characters.length), isNew: true })}>Thêm nhân vật</Btn>
         </div>
@@ -180,13 +182,13 @@ export default function FilmProject() {
             />
           </Field>
         </div>
-        <Narrator film={film} onSave={(narrator) => save({ narrator })} />
+        <FilmVoices film={film} onSave={save} />
       </section>
 
       <FilmFrame film={film} onSave={save} />
 
       {editing && (
-        <CharacterEditor projectId={projectId} character={editing.character} isNew={editing.isNew} onClose={() => setEditing(null)} onSaved={setFilm} />
+        <CharacterEditor projectId={projectId} character={editing.character} isNew={editing.isNew} narration={film.voice_mode === "narration"} onClose={() => setEditing(null)} onSaved={setFilm} />
       )}
       {removing?.character && (
         <Confirm
@@ -220,16 +222,4 @@ function tally(film: FilmOverview): string {
     ...(["hurt", "dead", "missing"] as const).filter((k) => of(k).length).map((k) => `${CONDITIONS[k]}: ${names(of(k))}`),
     ...(unseen.length ? [`Chưa xuất hiện: ${unseen.length === film.characters.length ? "tất cả" : names(unseen)}`] : []),
   ].join(" · ");
-}
-
-function Narrator({ film, onSave }: { film: FilmOverview; onSave: (v: FilmBase["narrator"]) => Promise<void> }) {
-  const [voice, setVoice] = useState(film.narrator);
-  const changed = JSON.stringify(voice) !== JSON.stringify(film.narrator);
-  return (
-    <div className="glass-card rounded-2xl border border-white/5 p-6 flex flex-col gap-4">
-      <h2 className="text-lg font-semibold text-on-surface">Giọng người kể chuyện</h2>
-      <VoicePicker projectId={film.id} value={voice} onChange={setVoice} sample="Mười năm trước, ngôi chùa cháy trong đêm mưa." />
-      {changed && <Btn tone="primary" icon="check" className="self-start" onClick={() => onSave(voice).then(() => toast.success("Đã lưu giọng kể chuyện."))}>Lưu giọng</Btn>}
-    </div>
-  );
 }

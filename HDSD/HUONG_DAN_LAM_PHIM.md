@@ -10,6 +10,22 @@ Lần đầu, bấm **Mở phim mẫu** để có sẵn phim "Chiếc nón của
 
 **Logo bản quyền:** ở cuối trang phim, bấm **Tải logo lên**, chọn một trong 4 góc, kéo kích thước và độ rõ, rồi **Lưu logo**. Logo hiện suốt mọi tập, được gắn lúc ghép tập. Đổi logo thì chỉ cần ghép lại.
 
+**Lồng tiếng hay thuyết minh:** chọn lúc tạo phim, hoặc đổi ở khung **Giọng đọc của phim**.
+
+- **Lồng tiếng:** mỗi nhân vật một giọng riêng, lời kể có giọng người kể.
+- **Thuyết minh:** một giọng đọc hết cả lời kể lẫn lời thoại, chỉ cần chọn giọng một lần.
+
+Đổi cách đọc thì các cảnh đã dựng có lời thoại phải dựng lại. Giọng đã chọn cho từng nhân vật vẫn được giữ.
+
+## Chọn nơi lưu phim
+
+- **Phim mới:** ở ô **Nơi lưu phim**, bấm **Chọn thư mục**. App tạo trong đó một thư mục con mang tên phim. Bỏ trống thì phim lưu ở chỗ mặc định của app.
+- **Phim đang có:** mở phim, bấm **Đổi chỗ lưu** dưới tên phim. App chép sang chỗ mới, kiểm tra đủ file rồi mới bỏ chỗ cũ. Phim đang dựng hay đang viết thì đợi xong mới chuyển được.
+- **Mở lại phim từ thư mục:** ở trang Làm phim bấm **Mở phim từ thư mục**, chọn thư mục rồi bấm **Xem trong thư mục**. App cho biết phim có mấy tập, từng tập làm tới đâu và đang dở ở tập nào, rồi bạn bấm **Mở phim này**. Dùng cách này khi cài lại app, đổi máy, hoặc sau khi tự dời thư mục.
+- **Xoá phim ở thư mục riêng:** app hỏi bạn chỉ bỏ khỏi danh sách (file vẫn còn) hay xoá luôn file. File khác của bạn trong thư mục đó app không đụng tới.
+
+Khi chép phim sang máy khác, giọng đọc tự tạo không đi theo. Câu đã đọc vẫn dùng được, câu mới thì phải chọn lại giọng.
+
 ## 1. Tạo nhân vật
 
 Trong trang phim, bấm **Thêm nhân vật**. Lưu xong một người thì bấm lại để thêm người tiếp theo, mỗi phim tối đa 20 người, mỗi cảnh nên có không quá 4 người. Ghi **Vai trò** (chọn gợi ý như Nhân vật chính, Sư phụ, Trùm cuối, hoặc tự gõ) để biên kịch AI viết đúng vai. Có 3 cách làm ngoại hình:
@@ -60,7 +76,7 @@ Trong khung **Tung chưởng**, chọn **Chiêu** để ra đúng kỹ năng mì
 
 Sau đó vũ khí và khung **Tung chưởng** tự mang hiệu ứng của hệ đang dùng. Nhân vật giữ hình thái qua các cảnh và tập sau, tới khi có khung **Hết thức tỉnh**.
 
-Phần **Lồng tiếng**: khung **Lời thoại** do chính nhân vật nói bằng giọng này, khung **Người kể chuyện** dùng giọng người kể. App tự chọn giọng cho nhân vật mới theo giới tính, tuổi, vai trò và tính cách: sư phụ trầm và chậm, trùm cuối trầm lạnh, trẻ em cao và nhanh, người nóng nảy nói nhanh. Mỗi người một giọng, hết giọng mới dùng lại và đổi độ trầm bổng.
+Phần **Lồng tiếng** (phim thuyết minh không có phần này): khung **Lời thoại** do chính nhân vật nói bằng giọng này, khung **Người kể chuyện** dùng giọng người kể. App tự chọn giọng cho nhân vật mới theo giới tính, tuổi, vai trò và tính cách: sư phụ trầm và chậm, trùm cuối trầm lạnh, trẻ em cao và nhanh, người nóng nảy nói nhanh. Mỗi người một giọng, hết giọng mới dùng lại và đổi độ trầm bổng.
 
 - Phim đã có nhân vật: bấm **Tự chọn giọng cho cả phim**, nghe từng giọng đề xuất, bỏ dấu người nào không muốn đổi rồi lưu. Người bạn đã tự chọn giọng thì app không đánh dấu sẵn. Đổi giọng xong, cảnh đã dựng có người đó phải dựng lại.
 - Một người: mở nhân vật, bấm **Tự chọn giọng**, hoặc chọn tay rồi chỉnh trầm bổng và tốc độ. Bấm **Nghe thử** trước khi lưu.
@@ -182,5 +198,6 @@ Vũ khí được nhớ tự động: kiếm đã gãy thì các cảnh và tậ
 | :--- | :--- |
 | Máy đọc giọng đang lỗi hoặc đã hết lượt GPU | Đợi rồi thử lại, hoặc đổi máy GPU trong Cài đặt. Câu đã đọc được giữ lại |
 | Máy Nhạc AI đang tạo bài hát | Bạn đang dùng chung máy với Nhạc AI. Đợi bài hát xong rồi bấm lại, hoặc chọn GPU riêng trong Cài đặt |
+| Không tìm thấy thư mục của phim | Cắm lại ổ đĩa. Nếu bạn đã dời thư mục thì bấm **Mở phim từ thư mục** và chọn chỗ mới |
 | Chưa có Gemini API Key | Nhập key ở trang Dịch Video, phần dịch bằng Gemini |
 | Hình trống hoặc nền không tách được | Dùng hình PNG nền trong suốt, hoặc nền một màu |

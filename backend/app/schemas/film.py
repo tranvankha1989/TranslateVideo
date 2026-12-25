@@ -243,6 +243,7 @@ class FilmLogo(_Model):
 
 
 Aspect = Literal["landscape", "portrait"]
+VoiceMode = Literal["dub", "narration"]  # lồng tiếng: mỗi người một giọng; thuyết minh: một giọng đọc hết
 Genre = Literal["wuxia", "action", "horror", "comedy", "drama", "detective", "scifi", "fairy"]
 
 
@@ -252,6 +253,7 @@ class FilmProject(_Model):
     story: str = Field(default="", max_length=3000)
     threads: list[str] = Field(default_factory=list, max_length=30)  # chuyện còn dang dở
     narrator: FilmVoice = Field(default_factory=FilmVoice)
+    voice_mode: VoiceMode = "dub"
     aspect: Aspect = "landscape"
     genre: Genre = "wuxia"  # quyết định màu phim, nhịp máy quay, có máu hay không và cách AI viết
     logo: Optional[FilmLogo] = None
@@ -269,6 +271,13 @@ class CreateFilmRequest(_Model):
     sample: bool = False
     aspect: Aspect = "landscape"
     genre: Genre = "wuxia"
+    voice_mode: VoiceMode = "dub"
+    narrator: Optional[FilmVoice] = None  # bỏ trống thì app chọn sẵn
+    folder: str = Field(default="", max_length=400)  # thư mục người dùng chọn, bỏ trống là chỗ mặc định
+
+
+class FolderRequest(_Model):
+    folder: str = Field(default="", max_length=400)
 
 
 class UpdateFilmRequest(_Model):
@@ -276,6 +285,7 @@ class UpdateFilmRequest(_Model):
     story: Optional[str] = Field(default=None, max_length=3000)
     threads: Optional[list[str]] = None
     narrator: Optional[FilmVoice] = None
+    voice_mode: Optional[VoiceMode] = None
     aspect: Optional[Aspect] = None
     genre: Optional[Genre] = None
     logo: Optional[FilmLogo] = None  # gửi null là bỏ logo

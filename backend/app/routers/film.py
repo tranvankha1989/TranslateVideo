@@ -4,10 +4,15 @@ app/routers/film.py
 API Làm phim người que theo dự án: nhân vật, kịch bản, truyện tranh, dựng từng cảnh, ghép tập.
 """
 import asyncio
+import os
+import subprocess
+import sys
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from app.schemas.film import (
     AiRequest,
@@ -20,6 +25,7 @@ from app.schemas.film import (
     FilmEpisode,
     FilmProject,
     FilmVoice,
+    FolderRequest,
     ImportApplyRequest,
     ReadLineRequest,
     PicturesRequest,
@@ -35,7 +41,7 @@ from app.schemas.film import (
     WeaponSuggestRequest,
     new_id,
 )
-from app.services.film import armory, casting, importer, pictures, profiles, script_form, songs, store
+from app.services.film import armory, casting, folders, importer, pictures, profiles, script_form, songs, store
 from app.services.film.engine import sheet, weather
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
@@ -43,11 +49,13 @@ from app.services.film.sample import sample_project
 from app.services.film.store import FilmError
 from app.services.film.voices import default_voices, read_line
 from app.services.film.writer import Writer
+from app.services.folder_dialog import pick_folder
 
 router = APIRouter(prefix="/api/film", tags=["Film"])
 MAX_IMAGE = 15 * 1024 * 1024
 MAX_SONG = 80 * 1024 * 1024
 MAX_SCRIPT = 5 * 1024 * 1024
+MEDIA = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".wav", ".ogg"}
 
 
 @contextmanager
@@ -60,13 +68,19 @@ def friendly():
 
 def _card(p: FilmProject) -> dict:
     """Thông tin gọn cho danh sách dự án."""
-    done, cover = 0, None
+    cover = None
     for e in p.episodes:
-        done += bool(e.output and (store.project_dir(p.id) / e.output.file).is_file())
         for s in e.scenes:
             cover = cover or next(iter(sorted(store.scene_dir(p.id, s.id).glob("tranh-*/*.jpg"))), None)
     return {"id": p.id, "name": p.name, "story": p.story, "updated_at": p.updated_at, "characters": len(p.characters),
-            "episodes": len(p.episodes), "finished": done, "cover_url": store.url(cover) if cover else None}
+            "episodes": len(p.episodes), "finished": sum(folders.finished(p, e) for e in p.episodes), "cover_url": store.url(cover) if cover else None,
+            "progress": folders.progress(p)["text"], **_place(p.id)}
+
+
+def _place(pid: str) -> dict:
+    """Phim nằm ở đâu. missing: người dùng đã chọn thư mục mà giờ không thấy (rút ổ đĩa, dời thư mục)."""
+    folder = store.project_dir(pid)
+    return {"folder": str(folder), "own_folder": bool(store.placed(pid)), "missing": not (folder / "project.json").is_file()}
 
 
 def _overview(p: FilmProject) -> dict:
@@ -80,13 +94,58 @@ def _overview(p: FilmProject) -> dict:
                          "has_source": bool(e.source.strip()),
                          "output_url": store.url(out) if out and out.is_file() else None})
     seen = {c.id: [k + 1 for k, e in enumerate(p.episodes) if any(c.id in store.cast_ids(s) for s in e.scenes)] for c in p.characters}
-    return {**p.model_dump(exclude={"episodes"}), "episodes": episodes, "seen": seen}
+    return {**p.model_dump(exclude={"episodes"}), "episodes": episodes, "seen": seen, "progress": folders.progress(p)["text"], **_place(p.id)}
 
 
 # ── Dự án ───────────────────────────────────────────────────────────────────
 @router.get("/projects")
 def list_films():
-    return [_card(p) for p in store.list_projects()]
+    cards = [_card(p) for p in store.list_projects()]
+    seen = {c["id"] for c in cards}
+    lost = [{"id": k, "name": v["name"] or "Phim", "story": "", "updated_at": "", "characters": 0, "episodes": 0, "finished": 0, "cover_url": None,
+             "progress": "Không tìm thấy thư mục của phim", **_place(k), "missing": True} for k, v in store.places().items() if k not in seen]
+    return cards + lost
+
+
+@router.post("/folders/pick")
+def choose_folder(req: FolderRequest):
+    """Mở hộp chọn thư mục của Windows."""
+    try:
+        return {"folder": pick_folder("Chọn thư mục cho phim", req.folder if os.path.isdir(req.folder) else "")}
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(500, "Không mở được hộp chọn thư mục. Bạn dán đường dẫn vào ô giúp nhé.") from exc
+
+
+@router.post("/folders/inspect")
+def inspect_folder(req: FolderRequest):
+    """Xem trong thư mục có phim nào, mỗi phim làm tới đâu. Chưa thêm gì vào app."""
+    with friendly():
+        out = []
+        for folder, p in folders.find(req.folder):
+            state = folders.status_in_list(folder, p)
+            with store.looking(p.id, folder):
+                view = _overview(p)
+                out.append({**_card(p), "folder": str(folder), "state": state,
+                            "list": [{k: e[k] for k in ("title", "scenes", "approved", "rendered", "has_source")} | {"finished": bool(e["output_url"])} for e in view["episodes"]]})
+    return {"films": out}
+
+
+@router.post("/folders/open")
+def open_folder(req: FolderRequest):
+    """Thêm một phim có sẵn trong thư mục vào danh sách."""
+    with friendly():
+        return _overview(store.load(folders.open_film(req.folder)))
+
+
+@router.get("/files/{pid}/{name:path}", include_in_schema=False)
+def film_file(pid: str, name: str):
+    """Tranh, video, giọng đọc của phim, dù phim nằm ở thư mục nào."""
+    with friendly():
+        root = store.project_dir(pid)
+    path = Path(os.path.abspath(root / name))
+    if not path.is_relative_to(root) or path.suffix.lower() not in MEDIA or not path.is_file():
+        raise HTTPException(404, "Không tìm thấy file.")
+    return FileResponse(path)
 
 
 @router.post("/projects")
@@ -98,8 +157,17 @@ def create_film(req: CreateFilmRequest):
         if not req.name.strip():
             raise HTTPException(400, "Hãy đặt tên cho phim.")
         project = FilmProject(name=req.name.strip(), story=req.story, narrator=FilmVoice(voice_id=male))
-    project.aspect, project.genre = req.aspect, req.genre
-    return _overview(store.save(project))
+    project.aspect, project.genre, project.voice_mode = req.aspect, req.genre, req.voice_mode
+    if req.narrator and req.narrator.voice_id:
+        project.narrator = req.narrator
+    with friendly():
+        if req.folder.strip():
+            store.place(project.id, folders.new_place(project, req.folder), project.name)
+        try:
+            return _overview(store.save(project))
+        except OSError as exc:
+            store.place(project.id, None)
+            raise FilmError(f"Không ghi được vào thư mục đã chọn: {exc}") from exc
 
 
 @router.get("/projects/{pid}")
@@ -120,11 +188,32 @@ def update_film(pid: str, req: UpdateFilmRequest):
 
 
 @router.delete("/projects/{pid}")
-def delete_film(pid: str):
+def delete_film(pid: str, keep: bool = False):
+    """keep: chỉ bỏ khỏi danh sách, giữ nguyên file trong thư mục người dùng chọn."""
     with friendly():
         film_manager.stop_project(pid)
-        store.delete(pid)
+        folders.delete(pid, keep)
     return {"ok": True}
+
+
+@router.post("/projects/{pid}/move")
+def move_film(pid: str, req: FolderRequest):
+    """Chuyển phim sang thư mục khác; để trống là về chỗ mặc định."""
+    with friendly():
+        with film_manager.moving(pid):
+            folders.move(pid, req.folder)
+        return _overview(store.load(pid))
+
+
+@router.post("/projects/{pid}/show")
+def show_folder(pid: str):
+    """Mở thư mục của phim trong File Explorer."""
+    with friendly():
+        store.load(pid)
+        folder = store.project_dir(pid)
+    if sys.platform == "win32":
+        os.startfile(folder)
+    return {"folder": str(folder)}
 
 
 # ── Nhân vật ────────────────────────────────────────────────────────────────

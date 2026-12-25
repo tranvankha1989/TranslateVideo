@@ -35,3 +35,9 @@ def spec(a: FilmScene, b: FilmScene) -> dict:
 
 def added_seconds(scenes: list[FilmScene]) -> float:
     return sum(seconds(key(a), key(b)) for a, b in zip(scenes, scenes[1:]) if how(a, b) == "bridge")
+
+
+def concat_line(path, frames: int) -> str:
+    """Một mục trong danh sách nối của ffmpeg. Tên thư mục do người dùng đặt có thể chứa dấu nháy đơn."""
+    name = path.as_posix().replace("'", "'\\''")
+    return f"file '{name}'\nduration {frames / 30:.6f}\n"

@@ -30,7 +30,7 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
   const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "…";
   const told = describeBeat(beat, name, formNameOf(project.characters.find((c) => c.id === beat.who), beat.form));
   const spoken = beat.type === "say" || beat.type === "narrate";
-  const voice = beat.type === "narrate" ? project.narrator : project.characters.find((c) => c.id === beat.who)?.voice;
+  const voice = beat.type === "narrate" || (project.voice_mode === "narration" && beat.who) ? project.narrator : project.characters.find((c) => c.id === beat.who)?.voice;
   const head = beat.who ? image?.heads[beat.who] : undefined;
 
   const listen = async (take: number) => {

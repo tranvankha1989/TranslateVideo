@@ -174,7 +174,8 @@ def splice(job):
         if end is None:
             raise RuntimeError(f"Không đọc được khung cuối của {src.name}")
         last = end
-    (d / "list.txt").write_text("".join(f"file '{p.as_posix()}'\nduration {n / 30:.6f}\n" for p, n in lines), encoding="utf-8")
+    from app.services.film.joins import concat_line
+    (d / "list.txt").write_text("".join(concat_line(p, n) for p, n in lines), encoding="utf-8")
 
 
 def render_audio(job):

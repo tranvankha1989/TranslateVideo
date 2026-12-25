@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 from uuid import uuid4
@@ -63,6 +64,7 @@ class FilmManager:
         self.jobs: dict[str, Job] = {}
         self._tasks: set[asyncio.Task] = set()
         self._locks: dict[str, asyncio.Lock] = {}
+        self._moving: set[str] = set()
 
     # ── Hàng đợi ────────────────────────────────────────────────────────────
     def views(self, project_id: str = "") -> list[dict]:
@@ -84,7 +86,22 @@ class FilmManager:
             if j.project_id == project_id:
                 self.stop(j.id)
 
+    @contextmanager
+    def moving(self, project_id: str):
+        """Trong lúc chuyển thư mục không việc nào được chạy trên phim đó."""
+        if any(j.active and j.project_id == project_id for j in self.jobs.values()):
+            raise FilmError("Phim đang có việc chạy dở. Đợi xong hoặc bấm dừng rồi hãy chuyển thư mục nhé.")
+        if project_id in self._moving:
+            raise FilmError("Phim đang được chuyển thư mục rồi.")
+        self._moving.add(project_id)
+        try:
+            yield
+        finally:
+            self._moving.discard(project_id)
+
     def _start(self, job: Job, lane: str, work) -> Job:
+        if job.project_id in self._moving:
+            raise FilmError("Phim đang được chuyển sang thư mục khác. Đợi xong đã nhé.")
         for old in [j for j in self.jobs.values() if not j.active][:-KEEP_JOBS]:
             self.jobs.pop(old.id, None)
         self.jobs[job.id] = job
@@ -358,12 +375,12 @@ class FilmManager:
         folder = scene_dir(project_id, scene_id) / f"phim-{store.video_hash(project, episode, scene, weapons)}"
         if (folder / "scene.mp4").is_file():
             return
-        voices, people = {}, {c.id: c.voice for c in project.characters}
+        voices, people = {}, {c.id for c in project.characters}
         lines = [b for b in scene.beats if b.type in ("say", "narrate") and b.text.strip()]
         for k, b in enumerate(lines):
             job.report(f"{name}: đọc thoại {k + 1}/{len(lines)}", span(.25 * k / len(lines)))
-            voice = project.narrator if b.type == "narrate" else people.get(b.who)
-            if voice is None:
+            voice = store.speaker(project, b)
+            if voice is None or b.type == "say" and b.who not in people:
                 raise FilmError("Có câu thoại chưa chọn người nói.")
             voices[b.id] = str(await asyncio.to_thread(read_line, project_id, b.text, voice, b.emotion, b.take))
             if job.cancel.is_set():
@@ -496,9 +513,9 @@ class FilmManager:
         """Cảnh dựng từ bản cũ chưa có mốc nhạc: tính bù. Không tính được thì nhạc chạy đều như trước."""
         if (folder / "cues.json").is_file() or not scene.music_follow:
             return
-        people, voices = {c.id: c.voice for c in project.characters}, {}
+        voices = {}
         for b in scene.beats:
-            voice = project.narrator if b.type == "narrate" else people.get(b.who) if b.type == "say" else None
+            voice = store.speaker(project, b)
             if voice and b.text.strip():
                 voices[b.id] = str(line_path(project.id, b.text, voice, b.emotion, b.take))
         if not all(Path(v).is_file() for v in voices.values()):
@@ -539,7 +556,7 @@ class FilmManager:
                 item = self._audio_part(project_id, folder, music)
                 self._worker(None, {"kind": "join", "scenes": [item], "out": str(tmp / "mix.wav")}, tmp)
                 # Ghi rõ độ dài: phần tiếng xem thử trong scene.mp4 có thể dài hơn hình vài mili giây
-                (tmp / "list.txt").write_text(f"file '{(folder / 'scene.mp4').as_posix()}'\nduration {item['frames'] / 30:.6f}\n", encoding="utf-8")
+                (tmp / "list.txt").write_text(joins.concat_line(folder / "scene.mp4", item["frames"]), encoding="utf-8")
                 self._mux_episode(tmp)
                 os.replace(tmp / "tap.mp4", out)
             finally:

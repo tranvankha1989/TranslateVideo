@@ -1,13 +1,16 @@
-"""Kho dự án phim: mỗi dự án một thư mục trong outputs/films, thông tin nằm ở project.json."""
+"""Kho dự án phim: mỗi dự án một thư mục (mặc định trong outputs/films, hoặc nơi người dùng chọn), thông tin nằm ở project.json."""
 import hashlib
 import json
 import os
 import re
 import shutil
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
+from urllib.parse import quote
 
 from app.core.config import OUTPUTS_DIR, logger
 from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmProject, FilmScene, SceneMusic
@@ -21,6 +24,8 @@ ENGINE_VERSION = "3"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, vide
 OLD_VERSIONS = ("2", "1")
 MUSIC_VERSION = "nhạc 2"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
+_places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
+_looking: ContextVar[dict[str, Path]] = ContextVar("looking", default={})  # phim đang xem thử, chưa thêm vào danh sách
 
 
 class FilmError(RuntimeError):
@@ -35,7 +40,51 @@ def digest(*parts) -> str:
 def project_dir(project_id: str) -> Path:
     if not re.fullmatch(r"phim_[0-9a-f]{8}", project_id or ""):
         raise FilmError("Không tìm thấy dự án phim.")
-    return FILMS_DIR / project_id
+    if project_id in _looking.get():
+        return _looking.get()[project_id]
+    where = places().get(project_id)
+    return Path(where["path"]) if where else FILMS_DIR / project_id
+
+
+def places() -> dict[str, dict]:
+    """Những phim lưu ngoài chỗ mặc định: mã phim -> {path, name}."""
+    book = FILMS_DIR / "cho_luu.json"
+    if book not in _places:
+        try:
+            _places[book] = json.loads(book.read_text(encoding="utf-8")) if book.is_file() else {}
+        except ValueError as exc:
+            logger.error(f"🎬 [Phim] Sổ chỗ lưu hỏng, phim ở thư mục riêng phải mở lại: {exc}")
+            os.replace(book, book.with_suffix(".hong"))
+            _places[book] = {}
+    return _places[book]
+
+
+def placed(project_id: str) -> Optional[dict]:
+    return places().get(project_id)
+
+
+def place(project_id: str, folder: Optional[Path], name: str = "") -> None:
+    """Ghi chỗ lưu của phim; None là chỗ mặc định (hoặc bỏ khỏi danh sách)."""
+    book = FILMS_DIR / "cho_luu.json"
+    with _lock:
+        new = {k: v for k, v in places().items() if k != project_id}
+        if folder:
+            new[project_id] = {"path": str(folder), "name": name}
+        book.parent.mkdir(parents=True, exist_ok=True)
+        tmp = book.with_suffix(".tmp")
+        tmp.write_text(json.dumps(new, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, book)
+        _places[book] = new
+
+
+@contextmanager
+def looking(project_id: str, folder: Path):
+    """Xem thử một phim nằm ở thư mục khác mà chưa thêm vào danh sách."""
+    token = _looking.set({**_looking.get(), project_id: folder})
+    try:
+        yield
+    finally:
+        _looking.reset(token)
 
 
 def files_dir(project_id: str) -> Path:
@@ -50,6 +99,8 @@ def _path(project_id: str) -> Path:
 
 def load(project_id: str) -> FilmProject:
     path = _path(project_id)
+    if not path.is_file() and placed(project_id):
+        raise FilmError(f"Không tìm thấy thư mục của phim: {path.parent}. Cắm lại ổ đĩa, hoặc mở phim từ chỗ mới nếu bạn đã dời thư mục.")
     if not path.is_file():
         raise FilmError("Không tìm thấy dự án phim.")
     return FilmProject.model_validate_json(path.read_text(encoding="utf-8"))
@@ -59,12 +110,15 @@ def save(project: FilmProject) -> FilmProject:
     with _lock:
         project.updated_at = datetime.now().isoformat(timespec="seconds")
         project.created_at = project.created_at or project.updated_at
-        path = _path(project.id)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(project.model_dump_json(indent=1), encoding="utf-8")
-        os.replace(tmp, path)
+        write(project_dir(project.id), project)
     return project
+
+
+def write(folder: Path, project: FilmProject) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / "project.tmp"
+    tmp.write_text(project.model_dump_json(indent=1), encoding="utf-8")
+    os.replace(tmp, folder / "project.json")
 
 
 def change(project_id: str, fn: Callable[[FilmProject], Optional[object]]) -> FilmProject:
@@ -76,8 +130,9 @@ def change(project_id: str, fn: Callable[[FilmProject], Optional[object]]) -> Fi
 
 
 def list_projects() -> list[FilmProject]:
-    out = []
-    for path in FILMS_DIR.glob("phim_*/project.json"):
+    out, away = [], places()
+    paths = [p for p in FILMS_DIR.glob("phim_*/project.json") if p.parent.name not in away]
+    for path in paths + [p for v in away.values() if (p := Path(v["path"]) / "project.json").is_file()]:
         try:
             out.append(FilmProject.model_validate_json(path.read_text(encoding="utf-8")))
         except ValueError as exc:
@@ -214,6 +269,13 @@ def cast_ids(scene: FilmScene, weapons: Optional[dict] = None) -> list[str]:
     return sorted(ids | {k[:-1] for k in weapons or {} if k.endswith(POSE)})
 
 
+def speaker(project: FilmProject, beat):
+    """Giọng đọc của một câu. Thuyết minh thì mọi câu đều do người kể đọc."""
+    if beat.type == "narrate" or beat.type == "say" and project.voice_mode == "narration":
+        return project.narrator
+    return next((c.voice for c in project.characters if c.id == beat.who), None) if beat.type == "say" else None
+
+
 def _cast(project: FilmProject, ids: list[str], voices: bool) -> list:
     keep = {"id", "look"} | ({"voice"} if voices else set())
     out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
@@ -252,8 +314,9 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
         data.pop(k)
     old = version == "1"  # bản trước chưa nhớ vết thương và phe
     ids = cast_ids(scene, None if old else weapons)
-    narrator = project.narrator.model_dump() if any(b.type == "narrate" for b in scene.beats) else None
-    return digest(version, data, _cast(project, ids, True), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, episode.subtitles, *shape(project))
+    one = project.voice_mode == "narration"  # một giọng: đổi giọng nhân vật không ảnh hưởng gì
+    narrator = project.narrator.model_dump() if any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
+    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, episode.subtitles, *shape(project))
 
 
 def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
@@ -267,7 +330,13 @@ def scene_dir(project_id: str, scene_id: str) -> Path:
 
 
 def url(path: Path) -> str:
-    return f"/outputs/{path.relative_to(OUTPUTS_DIR).as_posix()}"  # giao diện tự ghép địa chỉ máy chủ
+    """Địa chỉ xem file; giao diện tự ghép địa chỉ máy chủ."""
+    if path.is_relative_to(OUTPUTS_DIR):
+        return f"/outputs/{path.relative_to(OUTPUTS_DIR).as_posix()}"
+    for pid, folder in [*_looking.get().items(), *((k, Path(v["path"])) for k, v in places().items())]:
+        if path.is_relative_to(folder):
+            return f"/api/film/files/{pid}/{quote(path.relative_to(folder).as_posix())}"
+    raise FilmError("Không tìm thấy file của phim.")
 
 
 def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:

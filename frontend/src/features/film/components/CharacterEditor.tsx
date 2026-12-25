@@ -25,11 +25,13 @@ interface CharacterEditorProps {
   projectId: string;
   character: FilmCharacter;
   isNew: boolean;
+  /** Phim thuyết minh: một giọng đọc hết nên không cần giọng riêng. */
+  narration: boolean;
   onClose: () => void;
   onSaved: (p: FilmOverview) => void;
 }
 
-export function CharacterEditor({ projectId, character, isNew, onClose, onSaved }: CharacterEditorProps) {
+export function CharacterEditor({ projectId, character, isNew, narration, onClose, onSaved }: CharacterEditorProps) {
   const [c, setC] = useState(character);
   const [preview, setPreview] = useState("");
   const [found, setFound] = useState<CharacterDraft[]>([]); // đọc được nhiều người: chờ chọn
@@ -403,7 +405,7 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
             )}
           </section>
 
-          <section className="flex flex-col gap-3">
+          {!narration && <section className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold text-on-surface mr-auto">Lồng tiếng</h3>
               <Btn icon="auto_awesome" busy={busy === "voice"} onClick={autoVoice}>Tự chọn giọng</Btn>
@@ -412,7 +414,7 @@ export function CharacterEditor({ projectId, character, isNew, onClose, onSaved 
             <p className="text-xs text-on-surface-variant leading-relaxed">
               Mỗi nhân vật một giọng riêng nghe thật hơn hẳn. Bạn có thể thêm giọng ở trang Tạo giọng mới.
             </p>
-          </section>
+          </section>}
         </div>
       </div>
     </Modal>

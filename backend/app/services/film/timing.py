@@ -27,7 +27,7 @@ def beat_seconds(b, speeds: dict[str, float], narrator: float) -> float:
 
 
 def scene_seconds(project: FilmProject, scene: FilmScene) -> float:
-    speeds = {c.id: c.voice.speed for c in project.characters}
+    speeds = {c.id: project.narrator.speed if project.voice_mode == "narration" else c.voice.speed for c in project.characters}
     return SCENE + sum(beat_seconds(b, speeds, project.narrator.speed) for b in scene.beats)
 
 

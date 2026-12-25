@@ -235,7 +235,32 @@ export interface FilmCard {
   episodes: number;
   finished: number;
   cover_url: string | null;
+  /** Một câu cho biết phim làm tới đâu, ví dụ "Đang ở Tập 3: đã dựng 4/12 cảnh". */
+  progress: string;
+  folder: string;
+  /** Người dùng tự chọn thư mục, không nằm ở chỗ mặc định. */
+  own_folder: boolean;
+  /** Không thấy thư mục của phim: ổ đĩa đã rút hoặc thư mục bị dời. */
+  missing: boolean;
 }
+
+export interface FoundEpisode {
+  title: string;
+  scenes: number;
+  approved: number;
+  rendered: number;
+  has_source: boolean;
+  finished: boolean;
+}
+
+/** Phim tìm thấy trong một thư mục, chưa chắc đã có trong danh sách. */
+export interface FoundFilm extends FilmCard {
+  state: "new" | "known" | "copy";
+  list: FoundEpisode[];
+}
+
+/** Lồng tiếng: mỗi người một giọng. Thuyết minh: một giọng đọc hết. */
+export type VoiceMode = "dub" | "narration";
 
 export type Aspect = "landscape" | "portrait";
 export type Corner = "tl" | "tr" | "bl" | "br";
@@ -255,6 +280,7 @@ export interface FilmBase {
   story: string;
   threads: string[];
   narrator: FilmVoice;
+  voice_mode: VoiceMode;
   /** Khổ phim: ngang 16:9 hoặc dọc 9:16. */
   aspect: Aspect;
   genre: Genre;
@@ -275,7 +301,7 @@ export interface EpisodeCard {
   output_url: string | null;
 }
 
-export interface FilmOverview extends FilmBase {
+export interface FilmOverview extends FilmBase, Pick<FilmCard, "progress" | "folder" | "own_folder"> {
   episodes: EpisodeCard[];
   /** Mỗi nhân vật có mặt trong những tập số mấy. */
   seen: Record<string, number[]>;

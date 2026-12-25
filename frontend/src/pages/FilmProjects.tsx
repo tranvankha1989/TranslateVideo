@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { filmApi } from "@/features/film/api";
 import { AspectPicker, GenrePicker } from "@/features/film/components/FilmFrame";
+import { FolderField } from "@/features/film/components/FolderField";
+import { OpenFilm } from "@/features/film/components/OpenFilm";
 import { Btn, Confirm, Field, Icon, inputClass, Modal } from "@/features/film/components/ui";
-import type { Aspect, FilmCard, Genre } from "@/features/film/types";
+import { VoiceModePicker } from "@/features/film/components/VoiceMode";
+import { VoicePicker } from "@/features/film/components/VoicePicker";
+import type { Aspect, FilmCard, FilmVoice, Genre, VoiceMode } from "@/features/film/types";
 
 export default function FilmProjects() {
   const navigate = useNavigate();
@@ -15,6 +20,10 @@ export default function FilmProjects() {
   const [story, setStory] = useState("");
   const [aspect, setAspect] = useState<Aspect>("landscape");
   const [genre, setGenre] = useState<Genre>("wuxia");
+  const [mode, setMode] = useState<VoiceMode>("dub");
+  const [narrator, setNarrator] = useState<FilmVoice>({ voice_id: "", pitch: 0, speed: 1 });
+  const [folder, setFolder] = useState("");
+  const [opening, setOpening] = useState(false);
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
@@ -31,7 +40,7 @@ export default function FilmProjects() {
     }
     setBusy(sample ? "sample" : "new");
     try {
-      const film = await filmApi.create(sample ? { sample } : { name, story, aspect, genre });
+      const film = await filmApi.create(sample ? { sample } : { name, story, aspect, genre, voice_mode: mode, narrator, folder });
       navigate(`/film/${film.id}`);
     } catch (e) {
       toast.error((e as Error).message);
@@ -39,11 +48,11 @@ export default function FilmProjects() {
     }
   };
 
-  const remove = async (film: FilmCard) => {
+  const remove = async (film: FilmCard, keep = false) => {
     try {
-      await filmApi.remove(film.id);
+      await filmApi.remove(film.id, keep);
       setFilms((list) => list?.filter((f) => f.id !== film.id) ?? null);
-      toast.success(`Đã xoá phim "${film.name}".`);
+      toast.success(keep ? `Đã bỏ "${film.name}" khỏi danh sách. File vẫn còn ở ${film.folder}` : `Đã xoá phim "${film.name}".`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -56,7 +65,10 @@ export default function FilmProjects() {
           <h1 className="text-2xl font-bold text-on-surface">Làm phim</h1>
           <p className="text-sm text-on-surface-variant mt-1">Phim người que nhiều tập: duyệt kịch bản, xem truyện tranh, rồi mới dựng video.</p>
         </div>
-        <Btn tone="primary" icon="add" onClick={() => setCreating(true)}>Phim mới</Btn>
+        <div className="flex flex-wrap gap-2">
+          <Btn icon="folder_open" onClick={() => setOpening(true)}>Mở phim từ thư mục</Btn>
+          <Btn tone="primary" icon="add" onClick={() => setCreating(true)}>Phim mới</Btn>
+        </div>
       </header>
 
       {films === null && <p className="text-sm text-on-surface-variant">Đang tải…</p>}
@@ -82,9 +94,13 @@ export default function FilmProjects() {
               </div>
               <div className="p-4 pr-14 flex flex-col gap-1">
                 <h2 className="font-semibold text-on-surface truncate" title={f.name}>{f.name}</h2>
-                <p className="text-xs text-on-surface-variant">
-                  {f.episodes} tập, {f.finished} tập đã xong · {f.characters} nhân vật
-                </p>
+                <p className={cn("text-sm", f.missing ? "text-amber-300" : "text-on-surface")}>{f.progress}</p>
+                {!f.missing && (
+                  <p className="text-xs text-on-surface-variant">
+                    {f.episodes} tập, {f.finished} tập đã xong · {f.characters} nhân vật
+                  </p>
+                )}
+                {f.own_folder && <p className="text-xs text-on-surface-variant truncate" title={f.folder}>{f.folder}</p>}
               </div>
             </Link>
             <Btn tone="danger" icon="delete" aria-label={`Xoá phim ${f.name}`} className="absolute right-2 bottom-3" onClick={() => setRemoving(f)} />
@@ -110,13 +126,23 @@ export default function FilmProjects() {
               <AspectPicker value={aspect} onChange={setAspect} />
             </div>
             <GenrePicker value={genre} onChange={setGenre} />
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-on-surface-variant">Cách đọc thoại</span>
+              <VoiceModePicker value={mode} onChange={setMode} />
+            </div>
+            {mode === "narration" && <VoicePicker value={narrator} onChange={setNarrator} />}
+            <FolderField
+              label="Nơi lưu phim (có thể bỏ trống)" value={folder} onChange={setFolder} placeholder="Chỗ mặc định của app"
+              hint={folder.trim() ? "App tạo trong đó một thư mục con mang tên phim." : "Bỏ trống thì phim lưu trong thư mục của app."}
+            />
             <Field label="Cốt truyện chung (có thể để sau)" hint="Vài câu là đủ. Biên kịch AI đọc phần này trước khi viết mỗi tập.">
               <textarea className={inputClass} rows={4} value={story} maxLength={3000} onChange={(e) => setStory(e.target.value)} />
             </Field>
           </div>
         </Modal>
       )}
-      {removing && (
+      {opening && <OpenFilm onClose={() => setOpening(false)} />}
+      {removing && !removing.own_folder && (
         <Confirm
           title="Xoá phim này?"
           text={`Phim "${removing.name}" cùng toàn bộ nhân vật, kịch bản và video của ${removing.episodes} tập trong app sẽ bị xoá, không lấy lại được.`}
@@ -124,6 +150,24 @@ export default function FilmProjects() {
           onYes={() => remove(removing)}
           onClose={() => setRemoving(null)}
         />
+      )}
+      {removing?.own_folder && (
+        <Modal
+          title={`Bỏ phim "${removing.name}"?`}
+          onClose={() => setRemoving(null)}
+          footer={
+            <>
+              {!removing.missing && <Btn tone="danger" icon="delete" onClick={() => { setRemoving(null); void remove(removing); }}>Xoá luôn file</Btn>}
+              <Btn tone="primary" onClick={() => { setRemoving(null); void remove(removing, true); }}>Chỉ bỏ khỏi danh sách</Btn>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3 text-sm text-on-surface-variant leading-relaxed">
+            <p className="[overflow-wrap:anywhere]">Phim lưu ở {removing.folder}</p>
+            <p>Chỉ bỏ khỏi danh sách thì file vẫn còn, sau này bấm Mở phim từ thư mục để mở lại.</p>
+            {!removing.missing && <p>Xoá luôn file thì mất toàn bộ nhân vật, kịch bản và video, không lấy lại được. File khác của bạn trong thư mục đó app không đụng tới.</p>}
+          </div>
+        </Modal>
       )}
     </div>
   );

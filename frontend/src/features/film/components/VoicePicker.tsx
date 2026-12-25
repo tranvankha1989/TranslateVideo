@@ -6,7 +6,8 @@ import type { FilmVoice } from "../types";
 import { Btn, Field, inputClass, Select } from "./ui";
 
 interface VoicePickerProps {
-  projectId: string;
+  /** Bỏ trống khi phim chưa được tạo: chưa nghe thử được. */
+  projectId?: string;
   value: FilmVoice;
   onChange: (v: FilmVoice) => void;
   sample?: string;
@@ -23,6 +24,7 @@ export function VoicePicker({ projectId, value, onChange, sample = "Ta đã tìm
   }, [voices.length, fetchVoices]);
 
   const listen = async () => {
+    if (!projectId) return;
     setBusy(true);
     try {
       await playLine(projectId, text.trim() || sample, value);
@@ -59,10 +61,10 @@ export function VoicePicker({ projectId, value, onChange, sample = "Ta đã tìm
           />
         </Field>
       </div>
-      <div className="flex gap-2">
+      {projectId && <div className="flex gap-2">
         <input className={inputClass} value={text} maxLength={200} aria-label="Câu nghe thử" onChange={(e) => setText(e.target.value)} />
         <Btn icon="volume_up" busy={busy} disabled={!value.voice_id} onClick={listen}>Nghe thử</Btn>
-      </div>
+      </div>}
     </div>
   );
 }
