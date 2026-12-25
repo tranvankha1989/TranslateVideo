@@ -14,7 +14,7 @@ import numpy as np
 
 
 def _load_scene(job, stills=False):
-    from .backgrounds import cached, load_background
+    from .backgrounds import cached, load_background, place_key
     from .director import Director, card
     from .mixer import SR, read_mono
 
@@ -30,12 +30,12 @@ def _load_scene(job, stills=False):
 
         def side(s):
             image = Path(job["files_dir"]) / s["image"] if s["image"] else None
-            return {**s, "art": load_background(s["key"], Path(job["cache_dir"]), image if image and image.is_file() else None, s["frame"])}
+            return {**s, "art": load_background(s["key"], Path(job["cache_dir"]), image if image and image.is_file() else None, s["frame"], s.get("hour"), s.get("view") or 0)}
 
         return build(side(job["bridge"]["from"]), side(job["bridge"]["to"]), job.get("genre")), {}, {}
     scene, files = job["scene"], Path(job["files_dir"])
     image = files / scene["background_image"] if scene.get("background_image") else None
-    art = load_background(scene.get("background") or "sunset", Path(job["cache_dir"]), image if image and image.is_file() else None, scene.get("background_frame"))
+    art = load_background(place_key(scene.get("background") or "sunset", scene.get("hour")), Path(job["cache_dir"]), image if image and image.is_file() else None, scene.get("background_frame"), scene.get("hour"), (job.get("weapons") or {}).get("$", 0))
     for b in scene.get("beats") or []:  # nền của các hình minh hoạ: vẽ sẵn vào đĩa một lần cho các tiến trình cùng dùng
         for p in b.get("pics") or []:
             if p.get("place") and not p.get("image") and not cached(p["place"], Path(job["cache_dir"])):

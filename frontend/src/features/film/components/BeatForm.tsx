@@ -1,7 +1,9 @@
-import { ARRIVALS, CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, SOUNDS } from "../options";
-import type { Arrival, BeatType, FilmBase, FilmBeat } from "../types";
+import { ARRIVALS, CONDITIONS, conditionOf, BEATS, DOINGS, EMOTIONS, formName, ITEMS, NEEDS_TARGET, NO_ACTOR, PAIRED, newBeat, SOUNDS } from "../options";
+import type { Arrival, BeatType, Doing, FilmBase, FilmBeat } from "../types";
+import { toast } from "sonner";
+import { playSound } from "../api";
 import { Pictures } from "./Pictures";
-import { Check, Field, Select } from "./ui";
+import { Btn, Check, Field, Select } from "./ui";
 import { WeaponPicker } from "./WeaponPicker";
 
 interface BeatFormProps {
@@ -11,6 +13,8 @@ interface BeatFormProps {
 }
 
 const TYPES = Object.fromEntries(Object.entries(BEATS).map(([k, v]) => [k, v.label])) as Record<BeatType, string>;
+
+const DOING_LABELS = Object.fromEntries(Object.entries(DOINGS).map(([k, d]) => [k, d.label])) as Record<Doing, string>;
 
 export function BeatForm({ beat, project, onChange }: BeatFormProps) {
   const { characters } = project;
@@ -36,8 +40,8 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
           <Select value={beat.who ?? ""} options={pick(beat.who)} onChange={(who) => onChange({ who: who || null, form: null, ...(who === beat.target ? { target: beat.who } : {}) })} />
         </Field>
       )}
-      {NEEDS_TARGET.includes(t) && (
-        <Field label={t === "say" ? "Nói với" : t === "fight" ? "Người thua" : "Đối thủ"}>
+      {NEEDS_TARGET.includes(t) && (t !== "act" || beat.doing === "bow" || PAIRED.includes(beat.doing ?? "look")) && (
+        <Field label={t === "say" ? "Nói với" : t === "fight" ? "Người thua" : t === "act" || t === "give" ? "Với ai" : "Đối thủ"}>
           <Select
             value={beat.target ?? ""}
             options={[...(t === "say" || !beat.target ? [{ value: "", label: t === "say" ? "Không ai" : "Chọn…" }] : []), ...people.filter((p) => p.value !== beat.who)]}
@@ -135,6 +139,16 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
       {t === "narrate" && (
         <Pictures project={project} text={beat.text} value={beat.pics} onChange={(pics) => onChange({ pics })} />
       )}
+      {t === "give" && (
+        <Field label="Món đồ">
+          <Select value={beat.item ?? "pouch"} options={ITEMS} onChange={(item) => onChange({ item })} />
+        </Field>
+      )}
+      {t === "act" && (
+        <Field label="Làm gì">
+          <Select value={beat.doing ?? "look"} options={DOING_LABELS} onChange={(doing) => onChange({ doing, target: doing === "bow" || PAIRED.includes(doing) ? beat.target ?? characters.find((c) => c.id !== beat.who)?.id ?? null : null })} />
+        </Field>
+      )}
       {t === "get_weapon" && (
         <Field label="Cầm">
           <WeaponPicker value={beat.weapon} onChange={(weapon) => onChange({ weapon })} />
@@ -148,6 +162,9 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
           <Field label="Tiếng động">
             <Select value={beat.sound ?? ""} options={{ "": "Không có", ...SOUNDS }} onChange={(sound) => onChange({ sound: sound || null })} />
           </Field>
+          {beat.sound && (
+            <Btn icon="volume_up" className="self-end" onClick={() => playSound(beat.sound!).catch(() => toast.error("Chưa phát được tiếng này."))}>Nghe thử</Btn>
+          )}
         </>
       )}
     </div>

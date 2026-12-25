@@ -1,0 +1,55 @@
+"""Văn phong đúng thể loại: truyện kiếm hiệp mà nói "rách tay", "nghỉ tám ngày" thì nghe như chuyện đi khám bệnh."""
+import re
+import unicodedata
+
+WUXIA = [  # (mẫu nhận ra, nên nói thế nào)
+    (r"\b(gân|kinh mạch|tay|vai|chân|ngực)( của)?( \w+){0,2} (sẽ |lại |đã |bị |dễ )*rách\b|\brách (lại |mất |hết )*(tay|gân|vai|da|thịt)\b|\brách lại\b|\bdễ rách\b", "vết thương cũ tái phát; kinh mạch lại tổn thương; động tới thương thế"),
+    (r"\b(cánh )?tay( \w+)? (bị )?hỏng\b|\bhỏng (cánh |một )*tay\b|\btay hỏng\b", "cánh tay mang thương tích; tay phải chưa thể vận lực"),
+    (r"\b(nghỉ|lành|khỏi|dưỡng)\b[^.!?]{0,22}\b(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|vài|mấy) (ngày|hôm|tuần|tháng)\b|\b(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười) (ngày|tuần|tháng)( nữa)?\b[^.!?]{0,22}\b(mới lành|mới khỏi|là lành|là khỏi)\b"
+     r"|\bphải (\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười) (ngày|tuần|tháng), (không|chứ)", "phải tịnh dưỡng một thời gian; thương thế chưa lành, chưa thể động võ (đừng đếm ngày như giấy nghỉ ốm)"),
+    (r"\b(bác sĩ|y tá)\b", "đại phu, thầy thuốc"),
+    (r"\bbệnh viện\b", "y quán"),
+    (r"\b(phẫu thuật|tiêm thuốc|vi trùng|nhiễm trùng|băng gạc)\b", "trị thương, bôi thuốc, vết thương nhiễm độc, dải băng"),
+    (r"\b(năng lượng|siêu năng lực)\b", "chân khí, nội lực, linh lực"),
+    (r"\b(kỹ năng|skill)\b", "chiêu thức, tuyệt kỹ"),
+    (r"\b(\d+|một|hai|ba|bốn|năm|mười|vài|mấy) (phút|giây|tiếng đồng hồ|mét|ki-?lô-?mét|cây số)\b", "một khắc, một nén nhang, một canh giờ; vài bước, vài trượng, mấy dặm"),
+    (r"\b(ok|oke|okay|sếp|cảnh sát|stress|đồng chí|đội hình|cập nhật|thông tin liên lạc)\b", "một cách nói của người giang hồ"),
+]
+TABLES = {"wuxia": [(re.compile(rule), better) for rule, better in WUXIA]}
+STYLES = {  # văn phong bắt buộc: giọng nói của cả thế giới trong phim, kèm một cặp dở, được
+    "wuxia": """- Người giang hồ nói gọn, có khí phách, trọng nghĩa; lời nặng nói nhẹ. Dễ hiểu nhưng phải có khí vị kiếm hiệp, không như chuyện đời thường hay phòng khám.
+- Thương tích: "vết thương cũ tái phát", "kinh mạch tổn thương", "thương thế chưa lành", "nội thương". KHÔNG viết "rách tay", "gân rách", "tay hỏng".
+- Dưỡng thương: "phải tịnh dưỡng", "chưa thể vận công", "chưa thể động võ". KHÔNG đếm ngày kiểu "nghỉ tám ngày chứ không phải bốn ngày".
+- Sức mạnh: chân khí, nội lực, kiếm khí, chiêu thức. Thời gian, khoảng cách: một khắc, một nén nhang, canh ba, vài trượng, mấy dặm. Người chữa bệnh là đại phu.
+- Mỗi câu một, hai chữ như vậy là đủ; đừng chất đầy từ Hán Việt hiếm gặp.
+  Dở: "Gân rách lại rồi. Lần này phải một tháng, không phải tám ngày nữa đâu."  Được: "Vết thương cũ tái phát, kinh mạch cũng bị động tới. Lần này phải tịnh dưỡng, chưa cầm kiếm được đâu.\"""",
+    "action": """- Câu ngắn, dứt khoát, nói trong lúc đang làm: lệnh, cảnh báo, tính toán. Không văn hoa, không triết lý giữa lúc nguy hiểm.
+  Dở: "Ta cảm thấy nơi này ẩn chứa hiểm nguy khôn lường."  Được: "Có người trên mái. Đi sát tường, đừng dừng.\"""",
+    "horror": """- Nói nhỏ, ngập ngừng, bỏ lửng đúng chỗ sợ; tả điều sai lạ bằng chi tiết đời thường chứ không kêu lên là đáng sợ.
+  Dở: "Ghê quá, ở đây có ma!"  Được: "Cửa này lúc nãy tôi khoá rồi mà.\"""",
+    "comedy": """- Người nói rất nghiêm túc về một chuyện vô lý; câu chốt ngắn và nằm cuối. Không tự khen mình hài, không giải thích câu đùa.
+  Dở: "Ha ha, tôi vụng về quá đi!"  Được: "Kế hoạch vẫn đúng. Chỉ có cái thang là sai.\"""",
+    "drama": """- Lời đời thường, kìm nén; điều muốn nói giấu sau chuyện nhỏ. Không đọc tên cảm xúc, không nói như văn viết.
+  Dở: "Trái tim con tan nát vì sự ra đi của cha."  Được: "Con vẫn để phần cơm cho cha. Quen tay rồi.\"""",
+    "detective": """- Tỉnh, chính xác: giờ nào, ở đâu, vật gì. Câu hỏi vòng, câu trả lời thật mà thiếu. Không đoán bừa, không phán như thần.
+  Dở: "Tôi linh cảm hắn là hung thủ!"  Được: "Trời mưa cả đêm. Sao đế giày ông khô?\"""",
+    "scifi": """- Người trong thế giới đó nói về công nghệ như chuyện thường ngày, gọi tên gọn, không giảng bài. Không dùng chữ kiếm hiệp như giang hồ, chân khí.
+  Dở: "Đây là lò phản ứng, hoạt động theo nguyên lý..."  Được: "Lõi còn bốn phần trăm. Tắt đèn đi, để dành mà thở.\"""",
+    "fairy": """- Lời kể êm, có nhịp, dễ nhớ như bà kể cháu nghe; câu ngắn, chữ giản dị, vật cũng biết nói. Không máu me, không chữ khó, không mỉa mai.
+  Dở: "Kẻ thù tàn sát dân làng."  Được: "Lão phù thuỷ thổi một cái, cả làng ngủ mất.\"""",
+}
+
+
+NAMES = {"wuxia": "KIẾM HIỆP", "action": "HÀNH ĐỘNG", "horror": "KINH DỊ", "comedy": "HÀI HƯỚC", "drama": "TÂM LÝ", "detective": "TRINH THÁM", "scifi": "VIỄN TƯỞNG", "fairy": "CỔ TÍCH"}
+
+
+def guide(genre: str) -> str:
+    """Lời dặn văn phong cho AI viết kịch bản."""
+    return (f"VĂN PHONG BẮT BUỘC CỦA THỂ LOẠI {NAMES.get(genre, NAMES['wuxia'])} (mọi câu thoại và lời kể; câu nào nghe lạc sang thể loại khác hay như chuyện đời thường thời nay thì phải viết lại, kể cả khi đúng ngữ pháp):\n"
+            f"{STYLES.get(genre, STYLES['wuxia'])}\n")
+
+
+def lapses(genre: str, text: str) -> list[tuple[str, str]]:
+    """Những chữ lạc thể loại trong một câu: (chữ đó, nên nói thế nào)."""
+    text = unicodedata.normalize("NFC", text or "").lower()
+    return [(m.group(0), better) for rule, better in TABLES.get(genre, []) if (m := rule.search(text))]

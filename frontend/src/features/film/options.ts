@@ -1,4 +1,4 @@
-import type { Act, Air, Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, Mural, MusicCue, SceneInto, Sign, Sound, Weapon } from "./types";
+import type { Ambient, Act, Air, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, SceneInto, Sign, Sound, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -11,6 +11,15 @@ export const BACKGROUNDS: Record<Background, string> = {
   abyss: "Ma vực dung nham",
   ruins: "Chiến trường tàn",
   storm: "Giông bão",
+  forest: "Rừng già",
+  village: "Làng quê",
+  street: "Phố cổ",
+  camp: "Doanh trại",
+  hall: "Đại điện",
+  cave: "Hang động",
+  peak: "Đỉnh núi trên mây",
+  river: "Bờ suối, thác nước",
+  desert: "Sa mạc",
 };
 /** Thứ tự các hình trong assets/film/noichon.webp (5 cột). */
 export const PLACE_ORDER = Object.keys(BACKGROUNDS) as Background[];
@@ -391,15 +400,76 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   kneel: { label: "Quỳ xuống", icon: "airline_seat_recline_normal" },
   break_weapon: { label: "Gãy kiếm", icon: "content_cut" },
   get_weapon: { label: "Nhận / cất vũ khí", icon: "back_hand" },
+  give: { label: "Đưa đồ tận tay", icon: "volunteer_activism" },
+  act: { label: "Làm việc, cử chỉ", icon: "gesture" },
   awaken: { label: "Thức tỉnh / đổi hình thái", icon: "flare" },
   calm_down: { label: "Hết thức tỉnh", icon: "nightlight" },
   wait: { label: "Khoảng lặng", icon: "hourglass_empty" },
 };
 
-export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "finish"];
-export const SOUNDS: Record<Sound, string> = {
-  thunder: "Tiếng sấm", gale: "Gió rít", rock: "Đá lở", boom: "Tiếng nổ", clang: "Binh khí va nhau", drum: "Tiếng trống", step: "Tiếng bước chân", splash: "Tiếng nước",
+export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "finish", "give", "act"];
+export const DOINGS: Record<Doing, { label: string; say: (a: string, v: string) => string }> = {
+  look: { label: "Nhìn quanh, cảnh giác", say: (a) => `${a} nhìn quanh` },
+  search: { label: "Cúi xem dấu vết", say: (a) => `${a} cúi xem dấu vết` },
+  tend: { label: "Băng bó cho người kia", say: (a, v) => `${a} băng bó cho ${v}` },
+  lift: { label: "Đỡ người kia đứng dậy", say: (a, v) => `${a} đỡ ${v} dậy` },
+  ready: { label: "Rút vũ khí, thủ thế", say: (a) => `${a} thủ thế` },
+  bow: { label: "Ôm quyền cúi chào", say: (a, v) => (v ? `${a} cúi chào ${v}` : `${a} cúi chào`) },
+  walk: { label: "Cả nhóm đi tiếp", say: (a) => `${a} cùng mọi người đi tiếp` },
+  shield: { label: "Đứng chắn trước người kia", say: (a, v) => `${a} đứng chắn trước ${v}` },
+  touch: { label: "Vỗ vai, trấn an", say: (a, v) => `${a} đặt tay lên vai ${v}` },
 };
+export const PAIRED: Doing[] = ["tend", "lift", "shield", "touch"];
+export const ITEMS: Record<Item, string> = {
+  shard: "Mảnh phong ấn", letter: "Bức thư", scroll: "Cuộn giấy, bản đồ", book: "Cuốn sách", medicine: "Lọ thuốc", token: "Lệnh bài, ngọc bội", stone: "Viên ngọc", key: "Chìa khoá", food: "Bánh, lương khô", water: "Bầu nước", coin: "Túi tiền", box: "Chiếc hộp", pouch: "Túi vải",
+};
+/** Tiếng động vang lên một lúc; giống bảng NAMES ở engine/noises.py. */
+export const SOUNDS: Record<Sound, string> = {
+  thunder: "Tiếng sấm",
+  gale: "Gió rít",
+  rock: "Đá lở",
+  boom: "Tiếng nổ",
+  clang: "Binh khí va nhau",
+  drum: "Tiếng trống",
+  step: "Tiếng bước chân",
+  splash: "Tiếng nước",
+  wolf: "Sói hú",
+  dog: "Chó sủa",
+  owl: "Cú kêu",
+  crow: "Quạ kêu",
+  rooster: "Gà gáy",
+  horse: "Ngựa hí",
+  gallop: "Vó ngựa",
+  wings: "Chim vỗ cánh",
+  bats: "Dơi",
+  ghost: "Ma rên",
+  zombie: "Xác sống gầm gừ",
+  roar: "Quái thú gầm",
+  growl: "Gầm gừ",
+  laugh: "Cười nham hiểm",
+  scream: "Tiếng thét",
+  baby: "Trẻ khóc",
+  door: "Cửa kẽo kẹt",
+  gong: "Chiêng",
+  bell: "Chuông",
+  heart: "Tim đập",
+};
+/** Tiếng nền chạy suốt cảnh. */
+export const AMBIENT: Record<Ambient, { label: string; icon: string }> = {
+  birds: { label: "Chim hót", icon: "flutter_dash" },
+  insects: { label: "Côn trùng đêm", icon: "bug_report" },
+  frogs: { label: "Ếch nhái", icon: "water_drop" },
+  stream: { label: "Suối chảy", icon: "water" },
+  falls: { label: "Thác nước", icon: "waterfall_chart" },
+  sea: { label: "Sóng biển", icon: "waves" },
+  leaves: { label: "Lá xào xạc", icon: "forest" },
+  breeze: { label: "Gió nhẹ", icon: "air" },
+  cave: { label: "Hang sâu", icon: "landscape" },
+  crowd: { label: "Chợ, đám đông", icon: "groups" },
+  fire: { label: "Lửa cháy", icon: "local_fire_department" },
+  spooky: { label: "Rờn rợn", icon: "skull" },
+};
+export const AMBIENT_MOST = 3;
 export const NO_ACTOR: BeatType[] = ["narrate", "wait"];
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
@@ -407,9 +477,9 @@ const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g,
 export function newBeat(type: BeatType, who: string | null, target: string | null): FilmBeat {
   return {
     id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, sound: null, form: null, take: 0,
-    how: null, shield: null, area: false, pics: [],
+    how: null, item: type === "give" ? "pouch" : null, doing: type === "act" ? "look" : null, shield: null, area: false, pics: [],
     who: NO_ACTOR.includes(type) ? null : who,
-    target: NEEDS_TARGET.includes(type) ? target : null,
+    target: NEEDS_TARGET.includes(type) && type !== "act" ? target : null,
     weapon: type === "get_weapon" ? "sword" : "none",
     result: type === "shoot" ? "miss" : type === "special" || type === "train" ? "hit" : null,
   };
@@ -426,7 +496,7 @@ export const INTO: Record<SceneInto, { label: string; hint: string }> = {
 export function newScene(after?: FilmScene): FilmScene {
   return {
     id: newId("c"), title: "", context: "", background: after?.background ?? "sunset",
-    background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", air: after?.air ?? [], air_own: false, into: "auto", caption: "",
+    background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", air: after?.air ?? [], air_own: false, ambient: null, into: "auto", caption: "",
     music: after?.music ?? "tense", music_file: after?.music_file ?? null, music_volume: after?.music_volume ?? 1, music_follow: after?.music_follow ?? true, beats: [], approved_hash: "",
   };
 }
@@ -472,6 +542,8 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     case "kneel": return `${a} quỳ xuống`;
     case "break_weapon": return `Kiếm của ${a} bị gãy`;
     case "get_weapon": return b.weapon === "none" ? `${a} cất vũ khí` : `${a} cầm ${WEAPONS[b.weapon].toLowerCase()}`;
+    case "give": return `${a} đưa ${ITEMS[b.item ?? "pouch"].toLowerCase()} cho ${v}`;
+    case "act": return DOINGS[b.doing ?? "look"].say(a, b.target ? v : "");
     case "awaken": return form ? `${a} thức tỉnh: ${form}` : `${a} thức tỉnh`;
     case "calm_down": return `${a} trở lại bình thường`;
     case "wait": return `Khoảng lặng ${b.seconds} giây${b.sound ? `, ${SOUNDS[b.sound].toLowerCase()}` : ""}`;

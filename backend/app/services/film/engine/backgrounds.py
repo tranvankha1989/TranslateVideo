@@ -20,7 +20,20 @@ BACKGROUNDS = {
     "abyss": "Ma vực",
     "ruins": "Chiến trường tàn",
     "storm": "Giông bão",
+    "forest": "Rừng già",
+    "village": "Làng quê",
+    "street": "Phố cổ",
+    "camp": "Doanh trại",
+    "hall": "Đại điện",
+    "cave": "Hang động",
+    "peak": "Đỉnh núi trên mây",
+    "river": "Bờ suối, thác nước",
+    "desert": "Sa mạc",
 }
+INSIDE = ("hall", "cave")  # trong nhà, trong hang: ngày đêm như nhau, không mưa gió
+MORE = ("forest", "village", "street", "camp", "hall", "cave", "peak", "river", "desert")  # vẽ ở places.py
+TIMED = ("bamboo", "snow", "ruins", *(k for k in MORE if k not in INSIDE))  # những nơi vẽ được cả chiều tối và đêm
+VIEWS = 4  # số góc nhìn khác nhau của cùng một nơi
 
 
 def noise(h, w, cell, oct=4, seed=0):
@@ -366,7 +379,54 @@ def _wreck(layer):
 NIGHT = {"mt1": ((0.30, 0.36, 0.50), 0.7), "sea": ((0.26, 0.33, 0.48), 0.8), "mt2": ((0.24, 0.29, 0.42), 0.7)}
 
 
+def place_key(place: str, hour=None) -> str:
+    """Tên nền theo nơi chốn và giờ trong ngày, ví dụ "bamboo@night". Vịnh đá có sẵn ba bức riêng cho sáng, chiều, đêm."""
+    if hour and place in ("sunset", "dawn", "night"):
+        return {"day": "dawn", "dusk": "sunset", "night": "night"}[hour]
+    return f"{place}@{hour}" if hour in ("dusk", "night") and place in TIMED else place
+
+
+def base(key) -> str:
+    return (key or "").split("@")[0]
+
+
+def is_dark(key) -> bool:
+    return base(key) in ("night", "harbor", "red", "abyss", "storm", "cave") or (key or "").endswith("@night")
+
+
+# màu của từng lớp khi chiều xuống và khi đêm: (hệ số màu, độ xám, cộng thêm)
+HOURS = {"dusk": ((.80, .60, .60), .28, (10, 2, 14)), "night": ((.27, .35, .50), .58, (0, 3, 10))}
+
+
+def _late(A, place, hour):
+    """Cùng nơi đó nhưng trời đã về chiều hoặc đã tối."""
+    m = HOURS[hour]
+    N = {k: None if v is None else (tone(v[0], *m),) + v[1:] for k, v in A.items()}
+    if hour == "night":
+        far = _night_sky()
+    else:
+        far = sky(
+            [(0, (62, 54, 92)), (0.4, (128, 88, 116)), (0.62, (206, 124, 104)), (0.733, (244, 176, 116)), (1, (244, 176, 116))],
+            [(0.52, (92, 68, 98), (196, 120, 112)), (0.56, (140, 88, 104), (236, 160, 124))],
+        )
+    if place == "bamboo":  # tán trúc che kín, chỉ thấy khoảng trời sáng mờ
+        far = cv2.GaussianBlur(far, (0, 0), 30)
+        h, w = far.shape[:2]
+        Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
+        glow = np.exp(-np.hypot(X - 1500, Y - 700) / 420)[..., None] * (rgb(56, 72, 104) if hour == "night" else rgb(60, 34, 10))
+        far = np.clip(far + glow, 0, 255).astype(np.uint8)
+    N["sky"] = (far,) + A["sky"][1:]
+    return N
+
+
 def _paint(key):
+    if base(key) in MORE:
+        from .places import paint
+
+        return paint(base(key), key.partition("@")[2] or None)
+    if "@" in key:
+        place, hour = key.split("@")
+        return _late(_paint(place), place, hour)
     A = build()
     if key == "sunset":
         return A
@@ -532,9 +592,12 @@ def cut_window(img: np.ndarray, w: int, h: int, frame: dict | None = None) -> np
     return img[y : y + h, x : x + w]
 
 
-def _from_image(image: Path, frame: dict | None = None) -> dict:
+def _from_image(image: Path, frame: dict | None = None, hour=None) -> dict:
     w, h = 3000, 1700
-    return {"image": (cut_window(read_image(image), w, h, frame), None, (w // 2, int(h * 0.84)), 0.45), "fg": None}
+    pic = cut_window(read_image(image), w, h, frame)
+    if hour in HOURS:
+        pic = tone(pic, *HOURS[hour])
+    return {"image": (pic, None, (w // 2, int(h * 0.84)), 0.45), "fg": None}
 
 
 def _cache_path(key: str, cache_dir: Path) -> Path:
@@ -545,11 +608,32 @@ def cached(key: str, cache_dir: Path) -> bool:
     return _cache_path(key, cache_dir).exists()
 
 
-def load_background(key: str, cache_dir: Path, image: Path | None = None, frame: dict | None = None) -> dict:
-    """Trả về các lớp nền; lần đầu vẽ mất vài chục giây, sau đó đọc từ đĩa."""
+def turned(layers: dict, view: int) -> dict:
+    """Cùng một nơi nhìn từ góc khác: các lớp xa gần dịch đi khác nhau, góc lẻ thì lật ngang, nên hai cảnh ở một chỗ không trông y hệt."""
+    view %= VIEWS
+    if not view:
+        return layers
+    out, way = {}, (0, 1, -1, -1)[view]
+    for k, v in layers.items():
+        if v is None or k == "image":
+            out[k] = v
+            continue
+        c, a, (ox, oy), p = v
+        if view % 2:
+            c, a = np.ascontiguousarray(c[:, ::-1]), None if a is None else np.ascontiguousarray(a[:, ::-1])
+            ox = c.shape[1] - ox
+        far = min(c.shape[1] / 2 - 1000 / max(.55, 1 - p * .4) - 500 * p, 620)
+        out[k] = c, a, (int(ox + way * max(0, far) * (.45 + .55 * (1 - p)) * (1 if view < 3 else .55)), oy), p
+    return out
+
+
+def load_background(key: str, cache_dir: Path, image: Path | None = None, frame: dict | None = None, hour=None, view=0) -> dict:
+    """Trả về các lớp nền; lần đầu vẽ mất vài chục giây, sau đó đọc từ đĩa. view: góc nhìn thứ mấy của nơi này."""
+    if view and image is None and base(key) != "harbor":  # bến thuyền có mép nước cố định
+        return turned(load_background(key, cache_dir), view)
     if image is not None:
-        return _from_image(image, frame)
-    if key not in BACKGROUNDS:
+        return _from_image(image, frame, hour)
+    if base(key) not in BACKGROUNDS:
         key = "sunset"
     path = _cache_path(key, cache_dir)
     if path.exists():

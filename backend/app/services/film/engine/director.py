@@ -4,6 +4,7 @@ Thời gian tính theo khung truyện (30 khung/giây). Mỗi bước nhận m�
 """
 import colorsys
 import random
+import re
 from pathlib import Path
 from zlib import crc32
 
@@ -11,19 +12,27 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, elements, gear, genres, moves, weather, wounds
+from . import arms, camera, elements, gear, genres, moves, noises, props, tactics, vfx, weather, wounds
+from .backgrounds import base, is_dark, place_key
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
-from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, RUN_CYCLE, WALK_CYCLE, fit, pose, ss
+from .motion import CHEST, HEAD, HIP, LH, NECK, RE, RF, RH, RUN_CYCLE, WALK_CYCLE, fit, pose, ss
 from .stage import BLADES, NV, Canh, cape, scarf
 
 SLASH = [("02_09", 50, 66, 82), ("02_09", 122, 132, 142), ("02_09", 184, 195, 206)]
 PUNCH = [("144_20", 262, 276, 288, HIP), ("113_13", 46, 55, 64, NECK)]
 KICK = [("135_07", 17, 30.5, 44, HEAD), ("135_11", 72, 84.5, 100, CHEST)]
+# Các kiểu binh khí chạm nhau: độ cao điểm chạm so với cổ; góc lưỡi lúc chạm và lúc vung của người đánh, của người đỡ
+CLASH = [(6, (50, 128), (52, 8)), (26, (-10, 96), (80, 28)), (-70, (-40, 44), (-36, -100)), (14, (22, 150), (64, -30))]
 EYES = {"angry": "angry", "scared": "wide", "surprised": "wide", "sad": "normal", "calm": "normal", "normal": "normal"}
 AWAKE = "*"  # hậu tố trong sổ vũ khí: người này đang mang hình thái nào
 WOUND, POSE, FOE = "!", "^", "~"  # mức bị thương (1..3), đang "kneel" hay "down", thuộc phe phản diện
 PLACE = "@"  # nơi diễn ra cảnh trước: sang nơi khác thì không còn nằm hay quỳ nữa
-MARKS = (AWAKE, WOUND, POSE, FOE)
+MARKS = (AWAKE, WOUND, POSE, FOE, "=", "+")
+ICE, EXTRA, SIDE = "=", "&", "%"  # đang bị đóng băng; người đứng đó mà không có việc; lời tả đặt ai bên trái (-1), giữa (0), phải (1)
+VIEW = "$"  # góc nhìn thứ mấy của nơi này, để hai cảnh cùng một chỗ không trông y hệt
+STAGE = (EXTRA, SIDE, VIEW)
+SORE = "+"  # vết thương nằm ở cánh tay
+ORDER = "#"  # trong sổ vũ khí: thứ tự đứng từ trái sang phải lúc hết cảnh trước, để sang cảnh sau không ai nhảy bên
 RISE = ("enter", "leave", "fight", "shoot", "special", "finish", "get_up", "get_weapon", "awaken", "calm_down", "break_weapon", "train")
 WALK, RUN = 9.4, 13.5  # quãng đường mỗi khung
 
@@ -96,6 +105,11 @@ def plan(beats: list) -> list[dict]:
         if (b.get("type") == "special" and b.get("result") != "block" and not b.get("shield") and not b.get("area")
                 and after.get("type") == "fall" and after.get("who") not in (None, b.get("who"), b.get("target"))):
             b["shield"] = after["who"]
+    for k, item in sorted(props.handing(out).items(), reverse=True):  # "Cầm lấy" mà kịch bản quên ghi việc đưa đồ: diễn luôn cho người xem thấy
+        out.insert(k, {"type": "give", "who": out[k]["who"], "target": out[k]["target"], "item": item})
+    for b, after in zip(out, out[1:]):  # vừa chìa ra vừa nói, đừng đưa xong rồi mới nói
+        if b.get("type") == "give" and after.get("type") == "say" and after.get("text") and (after.get("who"), after.get("target")) == (b.get("who"), b.get("target")):
+            b["told"] = after["give"] = True
     return out
 
 
@@ -104,14 +118,146 @@ def settle(state: dict, scene: dict) -> dict:
     out, place = dict(state), f"{scene.get('background')}|{scene.get('background_image') or ''}"
     later = bool((scene.get("caption") or "").strip())
     if later or out.get(PLACE, place) != place:
-        out = {k: 1 if k.endswith(WOUND) else v for k, v in out.items() if not k.endswith(POSE) and not (later and k.endswith(WOUND))}
+        out = {k: 1 if k.endswith(WOUND) else v for k, v in out.items() if not k.endswith(POSE) and not (later and k.endswith((WOUND, SORE)))}
     out[PLACE] = place
     return out
 
 
 def rested(state: dict) -> dict:
     """Sang tập mới thì mọi người đều đã đứng dậy, vết thương lành."""
-    return {k: v for k, v in state.items() if not k.endswith((POSE, WOUND)) and k != PLACE}
+    return {k: v for k, v in state.items() if not k.endswith((POSE, WOUND, SORE)) and k not in (PLACE, ORDER, *STAGE)}
+
+
+def infer_foes(beats: list, known, order: list) -> set:
+    """Phim chưa ghi vai phản diện thì suy ra hai phe từ chuyện ai đánh ai; phe đứng bên phải ở cảnh trước vẫn là phe bên phải."""
+    side: dict[str, int] = {}
+    for b in beats:
+        x, y = b.get("who"), b.get("target")
+        if b.get("type") in ("special", "shoot", "finish") and x and y and x in known and y in known and x != y:
+            side.setdefault(x, 1 - side[y] if y in side else 0)
+            side.setdefault(y, 1 - side[x])
+    at = [[order.index(k) for k, v in side.items() if v == n and k in order] for n in (0, 1)]
+    flip = bool(at[0] and at[1]) and sum(at[0]) / len(at[0]) > sum(at[1]) / len(at[1])
+    return {k for k, v in side.items() if bool(v) != flip}
+
+
+def present(beats: list, known, state: dict, extra=()) -> list[str]:
+    """Những người có mặt sẵn từ đầu cảnh."""
+    first: dict[str, bool] = {}
+    for b in beats:
+        for who in (b.get("who"), b.get("target"), b.get("shield"), b.get("to")):
+            if who and who in known:
+                first.setdefault(who, not (b.get("type") == "enter" and who == b.get("who")))
+    for who in [*extra, *(state.get(EXTRA) or [])]:
+        if who in known:
+            first.setdefault(who, True)
+    for k in state:  # người bị thương từ cảnh trước vẫn còn ở đó
+        if k.endswith(POSE) and k[:-1] in known:
+            first.setdefault(k[:-1], True)
+    return [w for w, stay in first.items() if stay][:5]
+
+
+def line_up(stay: list, beats: list, state: dict, foes: set, known, row=()) -> list[str]:
+    """Phe ta bên trái, phe địch bên phải; trong một phe thì giữ thứ tự của cảnh trước.
+    Người đối mặt với địch đứng trước, người bị thương lùi về sau lưng đồng đội."""
+    old = [w for w in row if w in stay] or [w for w in state.get(ORDER) or [] if w in stay]
+    if old:  # người mới chen vào cạnh người đứng ngay trước mình trong danh sách
+        order = list(old)
+        for k, w in enumerate(stay):
+            if w not in order:
+                before = next((x for x in reversed(stay[:k]) if x in order), None)
+                order.insert(order.index(before) + 1 if before else 0, w)
+        stay = order
+    us, them = [w for w in stay if w not in foes], [w for w in stay if w in foes]
+    if row:  # người dùng đã tự xếp thì theo đúng ý họ
+        return stay
+    told = state.get(SIDE) or {}
+    place = lambda who: told.get(who, (1 if who in foes else -1) if us and them else 0)
+    if not us or not them:
+        return sorted(stay, key=place)
+    rivals = lambda x, y: (x in foes) != (y in foes)
+
+    def rank(who):  # càng lớn càng đứng gần đối phương
+        weak = state.get(who + POSE) is not None or state.get(who + WOUND, 0) > 1
+        busy = sum(1 for b in beats if who in (b.get("who"), b.get("target")) and b.get("who") != b.get("target")
+                   and b.get("target") in known and b.get("who") in known and rivals(b["who"], b["target"]))
+        return (not weak, not any(b.get("shield") == who for b in beats), 0 if len(old) > 1 else busy)
+
+    return sorted(sorted(us, key=rank) + sorted(them[::-1], key=rank)[::-1], key=place)
+
+
+def _after(state: dict, scene: dict, beats: list) -> list[str]:
+    """Thứ tự đứng từ trái sang phải khi hết cảnh."""
+    known = {k for k in state if not k.endswith(MARKS) and k not in (PLACE, ORDER, *STAGE)}
+    known &= {b.get(k) for b in beats for k in ("who", "target", "shield", "to")} | {*(scene.get("cast") or []), *(state.get(EXTRA) or [])} | {k[:-1] for k in state if k.endswith(POSE)}
+    gone: set[str] = set()
+    foes = {k[:-1] for k in state if k.endswith(FOE)} & known or infer_foes(beats, known, state.get(ORDER) or [])
+    row = line_up(present(beats, known, state, scene.get("cast") or []), beats, state, foes, known, scene.get("row") or ())
+    for b in beats:
+        who = b.get("who")
+        if b.get("type") == "leave" and who in row:
+            if b.get("how") not in ("blink", "sky"):  # tan biến tại chỗ thì vẫn nhớ chỗ đó
+                k, right = row.index(who), b.get("side") == "right"
+                if len(row) > 1 and k == (0 if right else len(row) - 1):  # cả nhóm chắn bên ấy thì đã quay lưng đi hướng kia
+                    right = not right
+                row.remove(who)
+                row.insert(len(row) if right else 0, who)  # đã đi về phía đó, lần sau gặp lại vẫn từ phía đó
+            gone.add(who)
+            continue
+        for w in (who, b.get("target")):
+            if w in known and (w not in row or w in gone and b.get("type") == "enter"):
+                gone.discard(w)
+                row = [x for x in row if x != w]
+                row.insert(len(row) if (b.get("side") == "right" if b.get("type") == "enter" else len(row) % 2) else 0, w)
+        v = b.get("target")
+        if b.get("type") in ("fight", "special", "shoot", "finish") and who in row and v in row and who != v and (who in foes) != (v in foes):
+            row = _facing(row, who, v, foes)
+        elif b.get("type") == "act" and b.get("doing") == "shield" and who in row and v in row and who != v:  # đứng chắn giữa người đó và kẻ địch
+            right = any(x in foes for x in row[row.index(v):]) or not any(x in foes for x in row)
+            row.remove(who)
+            row.insert(row.index(v) + (1 if right else 0), who)
+        elif (b.get("type") == "give" or b.get("type") == "act" and b.get("doing") in ("tend", "lift", "touch")) and who in row and v in row and who != v:  # đã bước tới tận nơi
+            left = row.index(who) < row.index(v)
+            row.remove(who)
+            row.insert(row.index(v) + (0 if left else 1), who)
+    return _merge(state.get(ORDER) or [], row)
+
+
+def _facing(row: list, a, v, foes: set) -> list[str]:
+    """Hai người giao đấu đứng đối mặt, đồng đội của ai lùi về sau lưng người đó."""
+    turn = row.index(a) > row.index(v)
+    line = row[::-1] if turn else list(row)
+    i, j = line.index(a), line.index(v)
+    between = line[i + 1:j]
+    mine, theirs = [w for w in between if (w in foes) == (a in foes)], [w for w in between if (w in foes) != (a in foes)]
+    line = line[:i] + mine + [a, v] + theirs + line[j + 1:]
+    return line[::-1] if turn else line
+
+
+def _merge(old: list, row: list) -> list[str]:
+    """Người vắng mặt cảnh này vẫn giữ chỗ trong trí nhớ, để lúc trở lại không đổi bên."""
+    seats, here = iter([w for w in row if w in old]), set(row)
+    out = [next(seats) if w in here else w for w in old]
+    for k, w in enumerate(row):
+        if w not in out:
+            out.insert(out.index(row[k - 1]) + 1 if k else 0, w)
+    return out
+
+
+def relapses(beats: list) -> set[int]:
+    """Những lần bị thương không do ai đánh mà vì vết thương cũ ở tay toạc ra: lời thoại có nhắc tới tay, và người đó không vừa trúng đòn."""
+    if not re.search(r"\b(tay|gân|vai)\b", " ".join(b.get("text") or "" for b in beats).lower()):
+        return set()
+    hit, out = set(), set()
+    for k, b in enumerate(beats):
+        who, v = b.get("who"), b.get("target")
+        if b.get("type") in ("fight", "special", "shoot", "finish"):
+            hit.discard(who)
+            if b["type"] in ("fight", "finish") or b.get("result") != "block":
+                hit.add(v)
+        elif b.get("type") == "hurt" and who not in hit:
+            out.add(k)
+    return out
 
 
 def next_weapons(weapons: dict, scene: dict) -> dict:
@@ -124,8 +270,13 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
             out[who + POSE] = pose
 
     beats = plan(scene.get("beats") or [])
+    if beats:
+        row = _after(out, scene, beats)
+        if row:  # cảnh chỉ có lời kể thì vẫn nhớ chỗ đứng của cảnh trước nữa
+            out[ORDER] = row
     here = {x for b in beats for x in (b.get("who"), b.get("target")) if x}
-    for b in beats:
+    sore = relapses(beats)
+    for n, b in enumerate(beats):
         who, kind, target = b.get("who"), b.get("type"), b.get("target")
         if who and kind in RISE:
             out.pop(who + POSE, None)
@@ -147,11 +298,22 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
             out[who + POSE] = "kneel"
         elif who and kind == "say" and out.get(who + POSE) == "down":
             out[who + POSE] = "kneel"
+        elif kind == "give" and who and target and out.get(who + POSE):  # người đưa không đứng nổi thì người nhận quỳ xuống bên cạnh
+            out[who + POSE] = out[target + POSE] = "kneel"
+        elif kind == "act" and who:
+            if b.get("doing") == "lift" and target:
+                out.pop(target + POSE, None)
+            if b.get("doing") != "tend" or not out.get(target + POSE, None):  # chỉ quỳ lại khi băng cho người đang quỳ
+                out.pop(who + POSE, None)
+            elif target:
+                out[who + POSE] = "kneel"
         elif who and kind == "hurt":
             hurt(who, 2, 0, "kneel")
+            if n in sore:
+                out[who + SORE] = 1
         elif who and kind == "heal":
-            out.pop(who + WOUND, None)
-            out.pop(who + POSE, None)
+            for m in (WOUND, POSE, SORE):
+                out.pop(who + m, None)
         if b.get("type") == "break_weapon" and out.get(who) in arms.BREAKABLE:
             out[who] = "broken"
         elif b.get("type") == "get_weapon" and who:
@@ -167,7 +329,8 @@ class Director:
     def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None, sub_size=100):
         self.files, self.cache, self.genre_id = files_dir, cache_dir, genre
         self.scene, self.weapons = scene, dict(weapons)
-        key = "image" if "image" in art else scene.get("background") or "sunset"
+        place = place_key(scene.get("background") or "sunset", scene.get("hour"))
+        key = "image" if "image" in art else place
         self.S = S = Canh(scene.get("id", "canh"), key, art)
         S.vd, S.env = {k: v[0] for k, v in voices.items()}, {k: v[1] for k, v in voices.items()}
         S.phude, S.sub_size = bool(subtitles), sub_size
@@ -176,13 +339,17 @@ class Director:
         self.foes = {k[:-1] for k in weapons if k.endswith(FOE)}
         self.late: dict[str, float] = {}  # ai vừa ngã vì trúng đòn, từ lúc nào có thể gượng dậy
         self.rng = random.Random(scene.get("id", "") + str(len(scene.get("beats") or [])))
-        dark = key in ("night", "harbor", "red", "abyss", "storm") or bool(scene.get("rain"))
+        dark = is_dark(key) or key == "image" and scene.get("hour") == "night" or bool(scene.get("rain"))
         self.cast = {c["id"]: c for c in characters}
         self.looks = {c["id"]: actor_look(c, files_dir, dark) for c in characters}
         self.on: dict[str, NV] = {}
         self.state: dict[str, str] = {}
         self.t = 14.0
         self.last_speaker, self.shot_no = None, 0
+        self.last_look = None
+        self.beats, self.shots, self.now = [], {}, 0  # cách quay từng câu thoại, đang ở bước thứ mấy
+        self.trace = None  # dấu vết trên đất của cảnh này: (loại, chính giữa ở đâu)
+        self.offer = None  # (người đưa, người nhận, món đồ) khi câu nói kế tiếp chính là lúc đưa
         S.rain = 1 if scene.get("rain") or key == "harbor" else 0
         self.marks: dict[str, float] = {}  # bước -> mốc đẹp nhất để làm khung truyện tranh
         self.limit = (-560, 690) if key == "harbor" else (-2000, 2000)
@@ -192,25 +359,18 @@ class Director:
         S = self.S
         beats = plan(self.scene.get("beats") or [])
         self._sides(beats)
-        first: dict[str, str] = {}
-        for b in beats:
-            for who in (b.get("who"), b.get("target"), b.get("shield"), b.get("to")):
-                if who in self.cast:
-                    first.setdefault(who, "enter" if b.get("type") == "enter" and who == b.get("who") else "stay")
-        for who in self.scene.get("cast") or []:
-            if who in self.cast:
-                first.setdefault(who, "stay")
-        for k in self.weapons:  # người bị thương từ cảnh trước vẫn còn ở đó
-            if k.endswith(POSE) and k[:-1] in self.cast:
-                first.setdefault(k[:-1], "stay")
-        stay = self._line_up([w for w, how in first.items() if how == "stay"][:5], beats)
+        for k in relapses(beats):
+            beats[k]["sore"] = True
+        stay = line_up(present(beats, self.cast, self.weapons, self.scene.get("cast") or []), beats, self.weapons, self.foes, self.cast, self.scene.get("row") or ())
         slots = {1: [-60], 2: [-260, 260], 3: [-400, 20, 400], 4: [-540, -180, 180, 540], 5: [-640, -320, 0, 320, 640]}.get(len(stay), [])
         if TALL:  # khổ dọc hẹp: đứng gần nhau hơn
             slots = [x * (.8 if len(stay) <= 2 else .62) for x in slots]
         shift = 120 if self.limit[0] == -560 and len(stay) <= 2 else 0
         for who, x in zip(stay, slots):
-            face = (-1 if who in self.foes else 1) if self.foes & set(stay) and set(stay) - self.foes else 1 if x < 0 else -1
+            foe = [X for w, X in zip(stay, slots) if self._rivals(w, who)]  # quay mặt về phía đối phương
+            face = (1 if sum(foe) / len(foe) > x else -1) if foe else 1 if x < 0 else -1
             self._spawn(who, max(self.limit[0], min(self.limit[1], x + shift)), face, 0)
+        self.beats, self.shots = beats, camera.plan(beats, self.foes)
         self._cam_wide(0, cut=True)
         if self.scene.get("caption"):
             S.txt.append((10, 100, self.scene["caption"].upper(), 470 if TALL else 250, 64, (255, 244, 222)))
@@ -218,12 +378,18 @@ class Director:
         if self.scene.get("prop") == "burning_temple":
             S.pre.append(burning_temple)
             S.sfx.append((0, "fire", .8, -.3))
-        S.sfx.append((0, {"sunset": "waves", "dawn": "waves", "night": "waves", "harbor": "waves"}.get(S.nen, "wind"), .6, 0))
+        for k, name in enumerate(noises.beds(self.scene)):
+            S.sfx.append((0, "bed_" + name, noises.BEDS[name][2] * (1 if k == 0 else .7), 0))
         if S.rain:
-            S.sfx.append((0, "rain", .8, 0))
+            S.sfx.append((0, "rain", .55, 0))
         if self.genre.drone:
             S.sfx.append((0, "drone", 1., 0))
-        for b in beats:
+        for kind in props.traces(self.scene):
+            xs = [a.x(0) for a in S.nv] or [0]
+            mid = sum(xs) / len(xs)
+            S.pre.append(props.feet(min(xs) - 700, max(xs) - 60) if kind == "feet" else props.scar(mid - 230, mid + 230))
+            self.trace = (kind, None if kind == "feet" else mid)
+        for self.now, b in enumerate(beats):
             handler = getattr(self, "do_" + str(b.get("type")), None)
             if handler:
                 start, hits, cams = self.t, len(S.HIT), len(S.cams)
@@ -237,7 +403,13 @@ class Director:
                     for who in (b.get("who"), b.get("target")):
                         self._hold(who, start, "guard")
                 self._mark(b, start, hits, cams)
+                if b.get("type") in ("fight", "special", "shoot", "finish", "awaken") or b.get("type") == "wait" and b.get("sound") in ("gale", "thunder"):
+                    S.gusts.append((start, self.t - 20))
         S.end = max(self.t + 14, 50)
+        far = noises.distant(self.scene)
+        if S.end > 420:
+            for k, name in enumerate(far):
+                S.sfx.append((S.end * (.3 + .45 * k), name, .3, -.6 if k % 2 else .6))
         S.bar = S.bar or [(0, 1)]
         weather.setup(S, self.scene)
         S.cams.sort(key=lambda c: c[0])
@@ -253,7 +425,7 @@ class Director:
 
     def _mark(self, b, start, hits, cams):
         kind, end = b.get("type"), self.t
-        if end <= start:
+        if end <= start or not b.get("id"):
             return
         q = start + (end - start) * {"say": .5, "narrate": .5, "enter": .8, "leave": .35, "fall": .75, "get_up": .85, "kneel": .85}.get(kind, .6)
         if kind in ("fight", "finish") and len(self.S.HIT) > hits:
@@ -278,13 +450,48 @@ class Director:
         self.on[who] = a
         self.state[who] = self.weapons.get(who + POSE, "stand") if t <= 0 else "stand"
         a.wound = [(0, self.weapons.get(who + WOUND, 0))]
+        if self.weapons.get(who + SORE):  # tay vẫn còn rỉ máu từ cảnh trước
+            a.sore = -1e9
+            self.S.post.append(vfx.bleed(a, -300, wounds.color(a.look), self.genre.blood))
+        if t <= 0 and self.weapons.get(who + ICE) and self.state[who] != "down":
+            self._freeze(a, 0)
+            return a
         if self.state[who] == "kneel":
-            a.play(0, "140_01", 101, 104, .1, "pp", 1)
+            a.act(0, ("kneel", 0), bl=1)
         elif self.state[who] == "down":
-            a.play(0, "90_12", 157, 158, 1, bl=1)
+            a.act(0, ("back", 0), bl=1)
             a.eye = [(0, "closed")]
         self._idle(who, 0 if t <= 0 else t, 1)
         return a
+
+    def _freeze(self, a, t, up=.62):
+        """Băng khoá chặt đôi chân: chỉ còn nói được, không nhúc nhích được. up: băng leo cao tới đâu so với chiều cao người."""
+        self.state[a.id] = "ice"
+        a.play(t, "111_19", 120, 121, .02, "pp", 1 if t <= 0 else 8)
+        a.ice = [t, 1e9]
+        a.hold.append((t, "guard"))
+        self.S.post.append(vfx.frozen(a, a.ice, up if t <= 0 else .34, t <= 0))
+        self.S.sfx.append((t + 4, "cast:ice", .5, 0))
+
+    def _thaw(self, a, t):
+        a.ice[1] = t
+        self.state[a.id] = "stand"
+        self.S.sfx.append((t, "strike:ice", .6, 0))
+        self._idle(a.id, t + 4, 10)
+
+    def _past(self, a, v, t):
+        """Đồng đội bị đóng băng đứng giữa đường chiêu bay: lao lên chắn trước mặt rồi mới ra chiêu."""
+        d = 1 if v.x(t) >= a.x(t) else -1
+        ice = [o for o in self.on.values() if self.state[o.id] == "ice" and o not in (a, v) and 0 < (o.x(t) - a.x(t)) * d < (v.x(t) - a.x(t)) * d]
+        if not ice or not self._rivals(a.id, v.id):
+            return t
+        front = max(ice, key=lambda o: o.x(t) * d).x(t) + d * 190
+        self._cam_wide(t, True)
+        end = self._travel(a, t, front, True)
+        if (v.x(t) - front) * d < 300:
+            v.move(t + 4, end, front + d * 420, "out")
+        self._idle(a.id, end, 6)
+        return end + 3
 
     @staticmethod
     def _weapon_key(w):
@@ -381,30 +588,10 @@ class Director:
         """Ai theo phe nào. Phim chưa ghi vai phản diện thì suy ra từ chuyện ai đánh ai."""
         if self.foes & set(self.cast):
             return
-        side: dict[str, int] = {}
-        for b in beats:
-            x, y = b.get("who"), b.get("target")
-            if b.get("type") in ("special", "shoot", "finish") and x in self.cast and y in self.cast and x != y:
-                side.setdefault(x, 1 - side[y] if y in side else 0)
-                side.setdefault(y, 1 - side[x])
-        self.foes = {k for k, v in side.items() if v}
+        self.foes = infer_foes(beats, self.cast, self.weapons.get(ORDER) or [])
 
     def _rivals(self, x, y):
         return (x in self.foes) != (y in self.foes)
-
-    def _line_up(self, stay, beats):
-        """Phe ta bên trái, phe địch bên phải. Người đối mặt với địch đứng trước, người bị thương lùi về sau lưng đồng đội."""
-        us, them = [w for w in stay if w not in self.foes], [w for w in stay if w in self.foes]
-        if not us or not them:
-            return stay
-
-        def rank(who):  # càng lớn càng đứng gần đối phương
-            weak = self.weapons.get(who + POSE) is not None or self.weapons.get(who + WOUND, 0) > 1
-            busy = sum(1 for b in beats if who in (b.get("who"), b.get("target")) and b.get("who") != b.get("target")
-                       and b.get("target") in self.cast and b.get("who") in self.cast and self._rivals(b["who"], b["target"]))
-            return (not weak, not any(b.get("shield") == who for b in beats), busy)
-
-        return sorted(us, key=rank) + sorted(them, key=rank, reverse=True)
 
     def _hurt(self, who, level, t, way=1, much=14, more=0):
         """Ghi vết thương và cho máu bắn ra theo hướng đòn đánh."""
@@ -430,14 +617,39 @@ class Director:
         a = self.on.get(who)
         if a is None or self.state[who] != "down":
             return t
-        a.play(t, "140_01", 52, 102, 1.3, bl=12)
-        a.play(t + 39, "140_01", 101, 104, .1, "pp", 6)
+        end = a.act(t, *self._up_from(a, "kneel"), bl=9)
         a.eye.append((t, "normal"))
         self.S.sfx.append((t + 6, "cloth", .5, 0))
         self.state[who] = "kneel"
         if a.wound[-1][1] > 1:
-            self._cough(a, t + 44)
-        return t + 40
+            self._cough(a, end + 4)
+        return end + 1
+
+    def _up_from(self, a, to):
+        """Chuỗi dáng từ đang nằm tới quỳ một gối (kneel) hoặc đứng thẳng (stand); bị thương thì chậm và gượng hơn."""
+        slow = 1.3 if a.wound[-1][1] > 1 else 1.
+        keys = [("front", 0), ("elbow", 15), ("crouch", 14), ("kneel", 9)] if a.prone else [("back", 0), ("sit", 15), ("crouch", 14), ("kneel", 9)]
+        if self.state[a.id] == "kneel":
+            keys = [("kneel", 0)]
+        if to == "stand":
+            keys += [("push", 13), ("rise", 11), ("stand", 8)]
+        return [(k, n * slow) for k, n in keys]
+
+    def _bow(self, a, t):
+        """Hạ người xuống một gối từ bất cứ dáng nào, không bao giờ bật dậy rồi mới quỳ. Trả về lúc xong."""
+        self.late.pop(a.id, None)
+        if self.state[a.id] == "down":
+            return self._struggle(a.id, t)
+        if self.state[a.id] == "stand":
+            t = a.act(t, ("stand", 0), ("sag", 9), ("kneel", 10), bl=8)
+            self.S.sfx += [(t - 10, "cloth", .5, 0), (t, "fall", .4, 0)]
+            self.S.dust.append((t, a.x(t), 6, 60, 18, 0))
+            self.state[a.id] = "kneel"
+        return t
+
+    def _on(self, who):
+        """Người này có mặt (chưa thì bước vào), giữ nguyên dáng đang có."""
+        return self.on.get(who) or self._need(who)
 
     def _clear(self, t, a, v, spread=False, at=None):
         """Dọn chỗ cho hai người đối đầu: đồng đội của ai thì lùi về sau lưng người đó, không ai đứng giữa đường chiêu bay.
@@ -448,7 +660,7 @@ class Director:
         first, step = near
         hit = []
         for o in sorted(self.on.values(), key=lambda o: abs(o.x(t) - X)):
-            if o is a or o is v:
+            if o is a or o is v or self.state[o.id] == "ice":
                 continue
             mine = not self._rivals(o.id, a.id) if self._rivals(a.id, v.id) else False
             base, way = (a.x(t + 16), -d) if mine else (X, d)
@@ -514,25 +726,27 @@ class Director:
         pan = float(np.clip(x / 1500, -.4, .4))
         if how == "sword":  # ngự kiếm lướt xuống rồi nhảy khỏi kiếm
             end = t + 46
-            self._idle(a.id, t, 1)
+            a.act(t, ("ride", 0), ("ride_low", end - t - 6), bl=1)
+            a.act(end, ("ride_low", 0), ("sag", 9), ("rise", 9), ("stand", 8), bl=4)
+            a.rides.append((t, end + 11))
             a.xk = [(0, x + side * 1250)]
             a.move(t, end, x, "out")
             a.fly += [(-9, t, 470, 470, ""), (t, end, 470, 74, "out"), (end, end + 9, 74, 0, "in")]
             S.rides.append((a, t, end + 26, end))
             S.sfx += [(t, "swoosh", 1., pan), (t + 16, "swoosh", .6, pan), (end + 8, "step", .7, pan)]
             S.dust.append((end + 9, x, 10, 90, 26, 0))
-            return end + 12
+            return end + 25
         if how == "sky":  # từ trời lao xuống, quỳ gối chạm đất
             hit = t + 15
             a.xk = [(0, x)]
-            a.play(t, "140_01", 101, 104, .1, "pp", 1)
+            a.act(t, ("kneel", 0), bl=1)
             a.fly += [(-9, t + 3, 1300, 1300, ""), (t + 3, hit, 1300, 0, "in")]
             S.sfx += [(t, "swoosh", 1., pan), (hit, "rock", .9, pan)]
             S.shk.append((hit, 26))
             S.stop.append((hit, 3))
             S.dust += [(hit, x, 26, 330, 80, 0), (hit + 2, x, 14, 160, 120, 0)]
             S.post.append(_shockwave(a, hit))
-            a.play(hit + 16, "140_01", 102, 144, 1.8, bl=8)
+            a.act(hit + 14, ("kneel", 0), ("push", 9), ("stand", 11), bl=3)
             S.sfx.append((hit + 20, "cloth", .6, pan))
             return hit + 38
         if how == "blink":  # hoá khói sáng mà hiện ra
@@ -560,13 +774,15 @@ class Director:
         pan = float(np.clip(x / 1500, -.4, .4))
         if how == "sword":
             a.face.append((t, side))
+            a.act(t, ("stand", 0), ("sag", 5), ("ride", 7), ("ride_low", 40), bl=6)
+            a.rides.append((t + 3, t + 90))
             a.fly += [(t, t + 8, 0, 74, "out"), (t + 8, t + 58, 74, 620, "in")]
             a.move(t + 8, t + 58, x + side * 1700, "in")
             S.rides.append((a, t, t + 60, 1e9))
             S.sfx += [(t, "cloth", .8, pan), (t + 10, "swoosh", 1., pan), (t + 26, "swoosh", .7, pan)]
             return t + 58
         if how == "sky":
-            a.play(t, "140_01", 101, 104, .1, "pp", 8)
+            a.act(t, ("stand", 0), ("kneel", 10), ("push", 5), ("rise", 4), bl=6)
             a.fly.append((t + 14, t + 30, 0, 1500, "in"))
             S.sfx += [(t + 14, "rock", .7, pan), (t + 15, "swoosh", 1., pan)]
             S.shk.append((t + 14, 18))
@@ -630,21 +846,30 @@ class Director:
             self._face(a, self.on[o], t)
             self._face(self.on[o], a, t + 6)
             self._idle(o, t, 10)
+            self._attend(a, o, t)
         self._idle(who, t, 10)
         emo = b.get("emotion") or "normal"
         a.eye.append((t, EYES.get(emo, "normal")))
         a.mood.append((t, emo))
-        if self.last_speaker == who:
-            self._cam_close(t, a, 2.45)
-        elif o and self.shot_no % self.genre.wide == self.genre.wide - 1:
-            self._cam_wide(t, True, .25)
-        else:
-            self._cam_close(t, a)
         self.last_speaker, self.shot_no = who, self.shot_no + 1
+        stroll = self._stroll(a, self.on.get(o), t) if o and not b.get("give") else None
+        give, self.offer = self.offer if b.get("give") else None, None
+        if give:
+            self._hand(*give, t, t + 42)
         end = S.noi(t + 8, b["id"], who, text)
+        if not give:
+            self._shoot(self.shots.get(self.now) or camera.Shot("single"), a, self.on.get(o), t, end)
+        if give:
+            end = max(end, t + 80)
+        elif o:
+            self._point(a, self.on[o], text, t + 8, end)
         a.talk.append((t + 6, end + 4))
-        if self.state[who] == "stand":
-            if emo == "angry" and o:
+        if stroll is not None and end - t > 60:  # bước trong lúc nói, tới nơi thì dừng nói tiếp
+            stop = min(self._travel(a, t + 12, stroll), end + 6)
+            self._idle(who, stop, 10)
+            self._face(a, self.on[o], stop)
+        elif self.state[who] == "stand":
+            if emo == "angry" and o and not give:
                 other = self.on[o]
                 if self.weapons.get(who) in BLADES and self._armed(who):  # vũ khí sẵn trên tay thì chĩa thẳng vào đối thủ
                     self._hold(who, t + 8, "point")
@@ -652,11 +877,335 @@ class Director:
                 else:
                     a.aim(t + 12, min(end, t + 60), "L", lambda q, other=other: other.at(q)[NECK])
                 a.hits.append((t + 8, -9, 40))
-            elif emo in ("scared", "surprised"):
+            elif emo in ("scared", "surprised") and not give:
                 a.move(t + 4, t + 16, a.x(t) - a.f(t) * 34, "out")
         a.eye.append((end + 6, "normal"))
         a.mood.append((end + 6, "normal"))
         self.t = end + 11 + self.genre.rest
+
+    def _stroll(self, a, o, t):
+        """Đã đứng nguyên một chỗ nói chuyện hơn tám giây: người đang nói bước lại gần, hoặc bước ra mấy bước. Trả về chỗ sẽ tới."""
+        if self.state[a.id] != "stand" or self._rivals(a.id, o.id) or a.wound[-1][1] > 1:
+            return None
+        if t - max(x.xk[-1][0] for x in self.on.values()) < 240:
+            return None
+        x, there = a.x(t), o.x(t)
+        way = 1 if there > x else -1
+        goal = there - way * 250 if abs(there - x) > 420 else x - way * 170
+        lo, hi = sorted((x, goal))
+        if abs(goal - x) < 90 or not self.limit[0] < goal < self.limit[1] or any(lo - 170 < p.x(t) < hi + 170 for p in self.on.values() if p not in (a, o)):
+            return None
+        return goal if abs(goal - x) < 420 else x + way * 400
+
+    def _shoot(self, shot, a, o, t, end):
+        """Đặt máy cho một câu thoại theo lựa chọn của người quay phim."""
+        push = self.genre.push * shot.push
+        near = camera.face(a, t, shot.size, push, shot.rise, shot.shaky)
+        pair = camera.two(a, o, t, push) if o and abs(a.x(t) - o.x(t)) < (640 if TALL else 1100) else None
+        if shot.kind == "establish":  # nơi chốn trước, rồi tiến dần vào hai người đang nói
+            self._cam_wide(t, False)
+            wide = self.S.cams.pop()[2]
+            self._cam(t, .3 if self.S.cams and self.S.cams[-1][1] == "cat" and t < 60 else "cat", camera.glide(wide, pair or near, t + 6, max(t + 50, end - 6)))
+        elif shot.kind == "two" and pair:
+            self._cam(t, "cat", pair)
+        elif shot.kind == "out":  # kết cảnh: lùi xa dần, để người xem ngấm
+            self._cam_wide(t, True)
+            wide = self.S.cams.pop()[2]
+            self._cam(t, "cat", camera.glide(near, wide, t + (end - t) * .35, end + 12))
+        else:
+            self._cam(t, "cat", near)
+        if shot.tilt:
+            self.S.roll.append((t, end + 11, shot.tilt * a.f(t)))
+        if shot.react and o and end - t > 75:  # người nghe đón nhận câu nói
+            at = end - 20
+            self._cam(at, "cat", camera.face(o, at, shot.size * 1.12, push))
+
+    def _attend(self, a, o, t):
+        """Người đứng cạnh quay sang nhìn ai đang nói, mỗi người chậm một nhịp; nhưng không quay lưng lại với địch."""
+        for k, x in enumerate(x for x in self.on.values() if x is not a and x.id != o):
+            if self.state[x.id] == "stand" and not any(self._rivals(x.id, r.id) and (r.x(t) - x.x(t)) * x.f(t) > 0 for r in self.on.values()):
+                self._face(x, a, t + 10 + 7 * k)
+
+    def _point(self, a, o, text, t, end):
+        """Nói tới dấu vết dưới đất, vết thương của người trước mặt hay nơi phía xa thì chỉ tay vào đúng chỗ đó."""
+        found = props.gesture(text) if self.state[a.id] == "stand" else None
+        if not found:
+            return
+        kind, when = found
+        at = t + (end - t) * when * .9
+        until = min(end, at + 46)
+        if kind == "wound" and (o.wound[-1][1] < 1 or abs(o.x(t) - a.x(t)) > 520):
+            return
+        goal = {"ground": lambda q: a.goc(q)[NECK] + [a.f(q) * 58 * a.k, -78 * a.k], "afar": lambda q: a.goc(q)[NECK] + [a.f(q) * 96 * a.k, 26 * a.k],
+                "wound": lambda q: a.goc(q)[NECK] + [a.f(q) * 84 * a.k, -30 * a.k]}[kind]
+        a.reach.append((max(t, at - 6), until, "L", goal))
+        a.looks.append((max(t, at - 8), until, -.3 if kind == "ground" else .08 if kind == "afar" else -.14))
+        if kind == "ground" and self.trace and self.last_look != self.trace:  # cắt cận cảnh xuống đất cho người xem thấy đúng thứ đang nói
+            self.last_look = self.trace
+            x, y = self.trace[1] if self.trace[1] is not None else (a.x(at) + o.x(at)) / 2, props.SPOT[self.trace[0]] - (62 if TALL else 0)
+            at = max(at, t + min(34, (end - t) * .4))
+            until = max(end, at + 40)
+            self._cam(at, "cat", lambda q: (x + .5 * (q - at), y + 26, (4.1 if TALL else 3.8) + .004 * (q - at)))
+        if kind != "wound":  # người nghe nhìn theo
+            o.looks.append((at + 8, until + 14, -.3 if kind == "ground" else .1))
+
+    def _hand(self, a, v, item, t0, t1):
+        """Món đồ sang tay ở t1; máy quay sát hai bàn tay cho người xem thấy rõ."""
+        draw, spot = props.hand_over(a, v, item, t0, t1)
+        self.S.post.append(draw)
+        self.S.sfx += [(t0 + 8, "cloth", .5, 0), (t1, "cloth", .7, 0), (t1 + 36, "cloth", .5, 0)]
+
+        def view(q):
+            x, y = spot(min(q, t1 + 6))
+            u = float(ss((q - t0) / 26) * (1 - ss((q - t1 - 12) / 22)))
+            return x, y + 12, (1.75 if TALL else 1.9) + .75 * u
+
+        self._cam(t0, "cat", view)
+
+    def do_give(self, b):
+        """Đưa đồ tận tay: người đưa bước tới, lấy món đồ ra chìa trước mặt, người kia đón lấy."""
+        a, v = self._on(b.get("who")), self._on(b.get("target"))
+        if a is None or v is None or a is v:
+            return
+        t = max(self.t, self.late.get(a.id, 0) - 14 if self.state[a.id] == "down" else 0)
+        if self.state[a.id] == "down":
+            t = self._struggle(a.id, t)
+        near = 96 * (a.k + v.k)  # hai cánh tay vừa chạm nhau
+        gap = v.x(t) - a.x(t)
+        d = 1 if gap >= 0 else -1
+        mover, still, way = (a, v, d) if self.state[a.id] == "stand" else (v, a, -d)
+        if self.state[mover.id] == "down":
+            t = self._struggle(mover.id, t)
+        if self.state[mover.id] == "stand" and abs(abs(gap) - near) > 24:
+            self._cam_wide(t, True, .15)
+            if abs(gap) > near:
+                t = self._travel(mover, t, still.x(t) - way * near, abs(gap) > 760)
+            else:
+                mover.move(t, t + 14, still.x(t) - way * near)
+                t += 14
+            self._idle(mover.id, t, 10)
+        self._face(a, v, t)
+        self._face(v, a, t)
+        self._make_room(mover, still, way, t)
+        if mover is v and self.state[v.id] == "stand":
+            t = self._bow(v, t)
+        self.t = t + 5
+        if b.get("told"):
+            self.offer = (a, v, b.get("item") or "pouch")
+        else:
+            self._hand(a, v, b.get("item") or "pouch", self.t, self.t + 34)
+            self.last_speaker = None
+            self.t += 34 + 50
+
+    def _make_room(self, mover, still, way, t):
+        """Ai đứng chắn thì lùi ra sau cho thấy rõ hai người."""
+        spot, lane = mover.x(t), 0
+        for o in sorted(self.on.values(), key=lambda o: (o.x(t) - spot) * -way):
+            if o in (mover, still) or self.state[o.id] != "stand":
+                continue
+            if -60 < (o.x(t) - spot) * -way < 215 + 170 * lane or 0 < (o.x(t) - spot) * way < abs(still.x(t) - spot):
+                lane += 1
+                self._idle(o.id, self._travel(o, t - 26, spot - way * (215 + 170 * (lane - 1))), 8)
+                self._face(o, still, t + 1)
+
+    # ── Việc nhỏ xen giữa các câu nói ───────────────────────────────────────
+    def do_act(self, b):
+        a = self._on(b.get("who"))
+        v = self._on(b.get("target")) if b.get("target") and b.get("target") != b.get("who") else None
+        doing = b.get("doing") or "look"
+        if a is None or self.state[a.id] == "ice" or v is None and doing in ("tend", "lift", "shield", "touch"):
+            return
+        if self.state[a.id] != "stand" and not (doing == "tend" and self.state[a.id] == "kneel" and abs(v.x(self.t) - a.x(self.t)) < 260):
+            self.do_get_up({"who": a.id})  # đang nằm hay quỳ thì đứng dậy đã rồi mới làm
+        self._bars(1)
+        self.last_speaker = None
+        getattr(self, "_act_" + doing)(a, v, self.t)
+
+    def _beside(self, a, v, t, gap):
+        """a bước tới cạnh v, cách một khoảng `gap`; ai vướng thì tránh ra. Trả về lúc tới nơi."""
+        way = 1 if v.x(t) >= a.x(t) else -1
+        goal = v.x(t) - way * gap
+        if abs(goal - a.x(t)) > 24:
+            self._cam_wide(t, True, .15)
+            if (goal - a.x(t)) * way > 0:
+                t = self._travel(a, t, goal, abs(goal - a.x(t)) > 760)
+            else:
+                a.move(t, t + 14, goal)
+                t += 14
+            if self.state[a.id] == "stand":
+                self._idle(a.id, t, 10)
+        self._face(a, v, t)
+        self._make_room(a, v, way, t)
+        return t
+
+    def _watch(self, a, t, end, turn=0.):
+        """Người đứng quanh nhìn theo việc đang diễn ra."""
+        for k, o in enumerate(x for x in self.on.values() if x is not a and self.state[x.id] == "stand"):
+            self._face(o, a, t + 8 + 5 * k)
+            if turn:
+                o.looks.append((t + 10 + 5 * k, end, turn))
+
+    def _act_look(self, a, v, t):
+        f = a.f(t)
+        a.eye += [(t, "wide"), (t + 58, "normal")]
+        a.face += [(t + 14, -f), (t + 42, f)]
+        a.face.sort(key=lambda k: k[0])
+        a.looks += [(t + 2, t + 12, .10), (t + 20, t + 36, .12), (t + 48, t + 58, .06)]
+        self._cam(t, "cat", camera.face(a, t, camera.MEDIUM, .0016))
+        self.S.sfx += [(t + 14, "cloth", .45, 0), (t + 42, "cloth", .4, 0)]
+        for k, o in enumerate(x for x in self.on.values() if x is not a and self.state[x.id] == "stand"):  # người bên cạnh cũng giật mình nhìn theo
+            o.looks.append((t + 24 + 6 * k, t + 56, .12))
+        self.t = t + 64
+
+    def _act_search(self, a, v, t):
+        f = a.f(t)
+        near = [o.x(t) for o in self.on.values() if o is not a and (o.x(t) - a.x(t)) * f > 0]
+        step = min(150, max(0, min((abs(x - a.x(t)) for x in near), default=400) - 230))
+        self._cam_wide(t, True, .15)
+        if step > 30:
+            t = self._travel(a, t, a.x(t) + f * step)
+        down = a.act(t, ("stand", 0), ("sag", 8), ("search", 10), bl=6)
+        up = down + 46
+        spot = a.x(down) + f * 92 * a.k
+        if self.trace is None:
+            self.trace = ("feet", spot)
+            self.S.pre.append(props.feet(spot - 40, spot + 420) if f > 0 else props.feet(spot - 420, spot + 40))
+        a.reach.append((down + 2, up - 6, "L", lambda q: (spot + 14 * np.sin(q * .16), 26)))
+        a.looks.append((down - 4, up, -.22))
+        self.S.sfx += [(t + 8, "cloth", .5, 0), (down, "step", .4, 0), (up + 6, "cloth", .5, 0)]
+        self._cam(t + 6, "cat", lambda q: (a.x(q) + f * 60, 130 * a.k + 40, (1.75 if TALL else 1.9) + .003 * (q - t)))
+        self._cam(down + 14, "cat", lambda q: (spot + .4 * (q - down), 40, (3.9 if TALL else 3.6) + .004 * (q - down)))
+        self._watch(a, t, up, -.16)
+        end = a.act(up, ("search", 0), ("push", 11), ("rise", 10), ("stand", 8), bl=1)
+        self._cam(up, "cat", camera.face(a, up + 24, camera.CHEST_UP, .001))
+        self._idle(a.id, end, 10)
+        self.t = end + 4
+
+    def _act_tend(self, a, v, t):
+        low = self.state[v.id] != "stand"
+        if self.state[v.id] == "down":
+            t = self._struggle(v.id, t)
+        t = self._beside(a, v, t, 118 * (a.k + v.k) / 2 + 26)
+        if self.state[v.id] == "stand":
+            self._face(v, a, t)
+        if low:
+            t = self._bow(a, t)
+        end = t + 66
+        arm = lambda q: v.at(q, False)[NECK] + [v.f(q) * 66 * v.k, -50 * v.k]  # người kia chìa cánh tay ra
+        v.reach.append((t, end - 4, "R", arm))
+        a.reach += [(t + 6, end - 6, "R", lambda q: arm(q) + [9 * np.sin(q * .34), 15 + 6 * np.cos(q * .34)]), (t + 10, end - 6, "L", lambda q: arm(q) + [-8 * np.sin(q * .34), -10 - 5 * np.cos(q * .34)])]
+        a.looks.append((t + 4, end, -.16))
+        v.looks.append((t + 10, end - 18, -.12))
+        if v.sore is None and v.wound[-1][1] > 0 and self.genre.blood:
+            v.sore = t
+            self.S.post.append(vfx.bandage(v, t + 12, t + 56))
+        elif v.wound[-1][1] < 1 or not self.genre.blood:
+            self.S.post.append(vfx.bandage(v, t + 12, t + 56))
+        self._cam(t, "cat", camera.two(a, v, t, .001))
+        self._cam(t + 14, "cat", lambda q: (*(arm(t + 14) + [0, 14]), (3.4 if TALL else 3.1) + .004 * (q - t)))
+        self._cam(end - 12, "cat", camera.two(a, v, end, .001))
+        self.S.sfx += [(t + 8 + 14 * k, "cloth", .55 - .06 * k, 0) for k in range(4)]
+        self._watch(a, t, end)
+        self.t = end + 6
+
+    def _act_lift(self, a, v, t):
+        if self.state[v.id] == "stand":  # vẫn đứng được thì chỉ dìu
+            return self._act_touch(a, v, t)
+        if self.state[v.id] == "down":
+            t = self._struggle(v.id, t)
+        t = self._beside(a, v, t, 150 * (a.k + v.k) / 2)
+        bend = a.act(t, ("stand", 0), ("sag", 10), bl=6)
+        grab = lambda q: (a.at(q, False)[NECK] + v.at(q, False)[NECK]) / 2 + [0, -44 * v.k]
+        keys = self._up_from(v, "stand")
+        up = v.act(bend + 8, *keys, bl=8)
+        a.reach += [(bend - 6, up + 4, "L", grab), (bend - 2, up + 4, "R", lambda q: grab(q) + [0, -14])]
+        v.reach.append((bend - 4, up + 4, "L", grab))
+        a.act(bend + 10, ("sag", 0), ("rise", max(12, up - bend - 18)), ("stand", 8), bl=1)
+        self.state[v.id], v.prone = "stand", False
+        if v.ice and v.ice[1] > 1e8:
+            v.ice[1] = bend + 8
+        self._cam(t, "cat", camera.two(a, v, t, .0014))
+        self.S.sfx += [(bend, "cloth", .6, 0), (bend + 12, "cloth", .6, 0), (up, "step", .4, 0)]
+        for c in (a, v):
+            self._idle(c.id, up, 10)
+        self._face(v, a, up)
+        self.t = up + 12
+
+    def _act_ready(self, a, v, t):
+        foe = next((o for o in sorted(self.on.values(), key=lambda o: abs(o.x(t) - a.x(t))) if self._rivals(o.id, a.id)), v)
+        if foe is not None and foe is not a:
+            self._face(a, foe, t)
+        a.eye += [(t, "angry"), (t + 60, "normal")]
+        self._ready(a, t, t + 40)
+        self._hold(a.id, t, "guard")
+        self._idle(a.id, t + 2, 8)
+        a.move(t + 6, t + 16, a.x(t) - a.f(t) * 26, "out")
+        self._cam(t, "cat", lambda q: (a.x(q) + a.f(q) * 20, 150 * a.k + 20, (1.9 if TALL else 2.1) + .004 * (q - t)))
+        self.S.sfx.append((t + 14, "step", .5, 0))
+        self.S.gusts.append((t + 4, t + 30))
+        self.t = t + 46
+
+    def _act_bow(self, a, v, t):
+        if v is not None:
+            self._face(a, v, t)
+            if self.state[v.id] == "stand":
+                self._face(v, a, t + 4)
+        end = a.act(t, ("stand", 0), ("salute", 10), ("salute_low", 10), ("salute_low", 14), ("salute", 9), ("stand", 9), bl=6)
+        self._cam(t, "cat", camera.two(a, v, t, .0008) if v is not None and abs(a.x(t) - v.x(t)) < (640 if TALL else 1100) else camera.face(a, t, camera.MEDIUM, .0008))
+        self.S.sfx += [(t + 8, "cloth", .5, 0), (t + 38, "cloth", .4, 0)]
+        self._idle(a.id, end, 8)
+        self.t = end + 2
+
+    def _act_walk(self, a, v, t):
+        """Cả nhóm cùng đi một đoạn: khoảng cách giữa họ giữ nguyên, máy quay trôi theo, nền phía sau chạy."""
+        group = [o for o in self.on.values() if self.state[o.id] == "stand" and (o is a or not self._rivals(o.id, a.id))]
+        mid = sum(o.x(t) for o in group) / len(group)
+        others = [o.x(t) for o in self.on.values() if o not in group]
+        way = a.f(t) if not others else (1 if sum(others) / len(others) < mid else -1)
+        room = min((self.limit[1] - o.x(t)) if way > 0 else (o.x(t) - self.limit[0]) for o in group)
+        if room < 260 and not others:
+            way, room = -way, min((self.limit[1] - o.x(t)) if way < 0 else (o.x(t) - self.limit[0]) for o in group)
+        go = min(430, max(0, room - 20))
+        if go < 60:
+            return self._act_look(a, v, t)
+        end = t
+        for k, o in enumerate(group):
+            end = max(end, self._travel(o, t + 3 * k, o.x(t) + way * go))
+        for o in group:
+            self._idle(o.id, end, 12)
+        wide = max(abs(o.x(t) - mid) for o in group) * 2 + 420
+        z = float(np.clip(W * .9 / wide, .72, 1.5))
+        self._cam(t, "cat", lambda q: (sum(o.x(q) for o in group) / len(group) + way * 60, 190, z + .0008 * (q - t)))
+        self.t = end + 4
+
+    def _act_shield(self, a, v, t):
+        foe = next((o for o in sorted(self.on.values(), key=lambda o: abs(o.x(t) - v.x(t))) if self._rivals(o.id, v.id) and o is not a), None)
+        d = (1 if foe.x(t) >= v.x(t) else -1) if foe is not None else v.f(t)
+        goal = v.x(t) + d * 185
+        if foe is not None and (foe.x(t) - goal) * d < 200:
+            foe.move(t, t + 20, goal + d * 300, "out")
+        self._cam_wide(t, True, .15)
+        t = self._travel(a, t, goal, True)
+        a.face.append((t, d))
+        self._idle(a.id, t, 8)
+        a.reach.append((t, t + 44, "L", lambda q: a.at(q, False)[NECK] + [d * -84 * a.k, -14 * a.k]))  # một tay dang ra sau che cho người kia
+        a.eye += [(t, "angry"), (t + 50, "normal")]
+        v.looks.append((t + 6, t + 34, .06))
+        self._cam(t - 2, "cat", camera.two(a, v, t, .0016))
+        self.S.sfx += [(t, "cloth", .6, 0), (t + 2, "step", .6, 0)]
+        self.t = t + 32
+
+    def _act_touch(self, a, v, t):
+        t = self._beside(a, v, t, 104 * (a.k + v.k) / 2 + 20)
+        if self.state[v.id] == "stand":
+            self._face(v, a, t + 12)
+        end = t + 50
+        a.reach.append((t + 2, end, "L", lambda q: v.at(q, False)[NECK] + [-a.f(q) * 8 * v.k, -4 * v.k + 3 * np.sin(q * .2)]))
+        a.looks.append((t + 4, end, .04))
+        v.looks += [(t + 4, t + 18, -.16), (t + 26, end, .08)]
+        self._cam(t, "cat", lambda q: ((a.x(q) + v.x(q)) / 2, v.at(t)[HEAD][1] - 34, (2.3 if TALL else 2.45) + .002 * (q - t)))
+        self.S.sfx.append((t + 10, "cloth", .5, 0))
+        self.t = end + 4
 
     def _step_in(self, a, foe, t):
         """Nói với địch mà đồng đội đang bị thương đứng giữa thì bước lên chắn trước mặt đồng đội."""
@@ -679,6 +1228,8 @@ class Director:
             self._cam_wide(t, True)
             self.last_speaker = None
             self.t = self.S.noi(t + 6, b["id"], "NARR", text) + 12
+            for at, name in noises.heard(text)[:2]:  # kể tới tiếng gì thì nghe thấy tiếng đó
+                self.S.sfx.append((t + 6 + (self.t - t - 18) * at, name, .6, 0))
             self._illustrate(b, t)
 
     def _illustrate(self, b, t):
@@ -704,7 +1255,7 @@ class Director:
         story, S = self.S.story, self.S
         for k, p in enumerate(shots):
             a, z = (t0 + total * parts[j] / parts[-1] for j in (k, k + 1))
-            fr, sign, place = p.get("image_frame") or {}, p.get("sign"), p.get("place") or self.scene.get("background") or "sunset"
+            fr, sign, place = p.get("image_frame") or {}, p.get("sign"), p.get("place") or place_key(self.scene.get("background") or "sunset", self.scene.get("hour"))
             shot = {"t0": a, "t1": z, "n": int(z - a), "cache": str(self.cache), "cam": len(story), "sign": sign, "place": place, "span": (.5, 1) if k in double else (0, .5) if k + 1 in double else (0, 1),
                     "image": str(self.files / p["image"]) if p.get("image") else None, "window": (fr.get("x", .5), fr.get("y", .5), fr.get("zoom", 1))}
             if acted(p):
@@ -718,10 +1269,46 @@ class Director:
             story.append(shot)
 
     def do_wait(self, b):
-        self._cam_wide(self.t, True, .12)
+        beats = self.beats
+        said = self.on.get(self.last_speaker)
+        heard = said and self.on.get(self._other(said.id, beats[self.now - 1].get("target") if 0 < self.now <= len(beats) else None))
+        if heard and not b.get("sound") and self.state[heard.id] != "down":  # lặng sau một câu nói: nhìn người vừa nghe, máy nhích thật chậm
+            self._cam(self.t, "cat", camera.face(heard, self.t, camera.CLOSE, .0022))
+        else:
+            self._cam_wide(self.t, True, .12)
         if b.get("sound"):
             self.S.sfx.append((self.t + 5, b["sound"], .95, 0))
+            self._startle(b["sound"], self.t + 9, 30 * float(np.clip(b.get("seconds") or 1.2, .3, 6)))
+        elif heard and self.state[heard.id] != "down":  # người vừa nghe cúi xuống nghĩ rồi ngẩng lên
+            heard.looks.append((self.t + 2, self.t + 30 * float(np.clip((b.get("seconds") or 1.2) * .7, .3, 6)), -.2))
         self.t += 30 * float(np.clip(b.get("seconds") or 1.2, .3, 6))
+
+    def _startle(self, sound, t, long):
+        """Có tiếng động thì mọi người phải có phản ứng: ngước nhìn trời, quay về phía tiếng bước chân, đưa tay che gió."""
+        there = [a for a in self.on.values() if self.state[a.id] != "ice"]
+        end = t + max(16, long - 8)
+        out = -1 if sum(a.x(t) for a in there) > 0 else 1  # tiếng động vọng tới từ phía còn trống
+        for k, a in enumerate(there):
+            q = t + 4 * k
+            if noises.POINTS.get(sound, (0,) * 5 + ("fear",))[5]:
+                a.eye += [(q, "wide"), (end, "normal")]
+            if self.state[a.id] != "stand":
+                a.looks.append((q, end, .14))
+                continue
+            if sound in ("thunder", "boom", "rock"):
+                a.looks.append((q, end, .30 if sound != "rock" else .16))
+                a.hits.append((q, -8, 14))
+            elif sound in ("step", "splash", "clang", "drum") or noises.POINTS.get(sound, (None,) * 6)[5]:
+                if noises.POINTS.get(sound, (None,) * 6)[5] == "fear":
+                    a.hits.append((q, -6, 14))
+                back = a.f(q)
+                if back != out:
+                    a.face += [(q + 2, out), (end + 4, back)]
+                    a.face.sort(key=lambda f: f[0])
+                a.looks.append((q, end, .08))
+            elif sound == "gale":  # tay áo che mặt trước gió
+                a.reach.append((q, end, "L", lambda p, a=a: a.at(p, False)[HEAD] + [a.f(p) * 40 * a.k, (2 + 5 * np.sin(p * .3)) * a.k]))
+                a.looks.append((q, end, -.12))
 
     # ── Đi lại ──────────────────────────────────────────────────────────────
     def do_enter(self, b):
@@ -752,6 +1339,9 @@ class Director:
         if self.state[a.id] != "stand":
             self.do_get_up({"who": a.id})
         side = -1 if b.get("side") != "right" else 1
+        others = [(o.x(self.t) - a.x(self.t)) * side > 0 for o in self.on.values() if o is not a]
+        if others and all(others):  # cả nhóm chắn bên đó mà sau lưng mình trống thì quay lưng đi, không băng qua mặt mọi người
+            side = -side
         self._cam_wide(self.t, True)
         c = self.S.cams[-1][2](self.t)
         self.S.cams[-1] = (self.S.cams[-1][0], "cat", lambda q, c=c: c)
@@ -762,9 +1352,54 @@ class Director:
         self.t += (end - self.t) * .7
 
     # ── Đánh nhau ───────────────────────────────────────────────────────────
+    def _clash(self, t, a, v, lock=False):
+        """Hai binh khí chạm nhau ở t. lock: ghì nhau, quay chậm, cắt vào cận cảnh lưỡi kiếm rồi mắt từng người, sau đó cả hai bật ra. Trả về lúc xong."""
+        S = self.S
+        self._face(a, v, t - 12)
+        self._face(v, a, t - 12)
+        d, k = a.f(t), (a.k + v.k) / 2
+        up, on, off = CLASH[0] if lock else self.rng.choice(CLASH)
+        wide = 208 * k
+        mid = float(np.clip(v.x(t - 9) - d * wide / 2, self.limit[0] + 150, self.limit[1] - 150))
+        out = t + (17 if lock else 5)
+        for c, side, g in ((a, -d, on), (v, d, off)):
+            c.move(t - 9, t, mid + side * wide / 2, "in" if c is a else "s")
+            c.act(t - 9, ("guard", 0), ("press", 9), bl=4)
+        M = np.array([mid, (a.at(t, False)[NECK, 1] + v.at(t, False)[NECK, 1]) / 2 + up * k])
+        for c, (at, wind) in ((a, on), (v, off)):
+            c.cross.append((t - 10, t, out, M, at, wind, 92 * k))
+        S.HIT.append((t, "miss", a, v, RH))
+        S.sfx += [(t, "clang", 1. if lock else .85, 0)]
+        S.shk.append((t, 14 if lock else 8))
+        S.stop.append((t, 4 if lock else 2))
+        S.post.append(_spark(t, M[0], M[1], (170, 230, 255), 46 if lock else 22))
+        for c, side in ((a, -d), (v, d)):  # bật ra
+            c.move(out, out + 10, c.x(out) + side * (120 if lock else 26), "out")
+            c.act(out, ("press", 0), ("guard", 9), bl=4)
+        if not lock:
+            return out + 10
+        S.slow.append((t - 6, out, .34))
+        S.dim.append((t - 3, out, .22))
+        S.post.append(_grind(t, out, M))
+        S.sfx += [(t - 7, "swoosh", .7, 0), (t + 4, "heart", .8, 0), (t + 9, "clang", .35, 0), (out, "clang", .9, 0), (out, "swoosh", .8, 0)]
+        S.shk.append((out, 16))
+        S.post.append(_spark(out, M[0], M[1], (170, 230, 255), 34))
+        tight = 2.5 if TALL else 3.1
+        self._cam(t - 6, .2, lambda q: (M[0], M[1] - 40, 1.7 if TALL else 1.9))
+        self._cam(t + .5, "cat", lambda q: (M[0] + 1.2 * (q - t), M[1] - 4, tight + .05 * (q - t)))
+        for n, c in enumerate((a, v)):  # mắt từng người qua lưỡi kiếm đang gác
+            self._cam(t + 6 + 5.5 * n, "cat", lambda q, c=c, n=n: (c.x(q) + c.f(q) * 46 * c.k, c.at(q)[HEAD][1] - 6, tight + .15 + .03 * (q - t)))
+        S.roll += [(t + .5, t + 6, 5 * d), (t + 6, t + 11.5, -6 * d), (t + 11.5, out, 6 * d)]
+        self._cam_fight(out, a, v, True)
+        return out + 10
+
     def _attack(self, t, a, v, result, big=False):
         S, rng = self.S, self.rng
         blade = self.weapons.get(a.id) in BLADES
+        if result == "block" and blade and self.weapons.get(v.id) in BLADES and not tactics.reach(self.weapons.get(a.id)):
+            return self._clash(t, a, v)
+        if tactics.attack(self, t, a, v, result, big):
+            return
         self._face(a, v, t - 12)
         self._face(v, a, t - 11)
         if result == "dodge":
@@ -813,24 +1448,45 @@ class Director:
         self.loser = v
         self._clear(t0, a, v)
         gap = v.x(t0) - a.x(t0)
-        mid, half = (a.x(t0) + v.x(t0)) / 2, 125 * np.sign(gap or 1)
-        n = float(np.clip((abs(gap) - 250) / 2 / 13, 8, 34))
+        afar = max(tactics.reach(self.weapons.get(c.id)) for c in (a, v))  # có người đánh xa thì không ai vội áp sát
+        mid, half = (a.x(t0) + v.x(t0)) / 2, max(125, afar / 2) * np.sign(gap or 1)
+        n = float(np.clip(abs(abs(gap) - abs(half) * 2) / 2 / 13, 8, 34))
         a.move(t0 + 4, t0 + 4 + n, mid - half, "g")
         v.move(t0 + 4, t0 + 4 + n, mid + half, "g")
         self._steps(t0 + 4, t0 + 4 + n, 7)
         self._cam_fight(t0 + 4 + n * .6, a, v, False)
-        t, rounds = t0 + 22 + n, 10 if b.get("length") == "long" else 5
+        t, rounds = t0 + 22 + n, (8 if afar else 10) if b.get("length") == "long" else 4 if afar else 5
+        both = self.weapons.get(a.id) in BLADES and self.weapons.get(v.id) in BLADES and not afar
         for k in range(rounds):
+            if both and k == (rounds // 2 if rounds > 5 else 2):  # giữa trận: ghì kiếm, quay chậm
+                t = self._clash(t + 6, a, v, True) + 12
+                continue
             last = k == rounds - 1
             hitter, other = (a, v) if last or k == rounds - 2 else rng.choice([(a, v), (v, a)]) if k else (v, a)
-            both = self.weapons.get(a.id) in BLADES and self.weapons.get(v.id) in BLADES
             if last or k == rounds - 2:
                 result = "hit"
             else:
-                result = rng.choice(["dodge", "block" if both else "dodge", "hit"])
+                result = rng.choice(["dodge", "block" if both or afar else "dodge", "hit"])
+            kd = self.weapons.get(hitter.id)
+            if afar:
+                far = tactics.reach(kd) > 0
+                if far:
+                    t = tactics.back_off(self, t - 8, hitter, other) + tactics.lead(kd)
+                elif abs(hitter.x(t) - other.x(t)) > 330:  # người đánh gần phải lao vào
+                    hitter.play(t - 8, *RUN_CYCLE, 1.35, "loop", 5)
+                    hitter.move(t - 8, t + 12, other.x(t) - hitter.f(t) * 290, "g")
+                    t += 28
+                if result == "block" and not far and tactics.reach(self.weapons.get(other.id)) == 0 and self.weapons.get(other.id) not in BLADES:
+                    result = "dodge"
+                self._cam_fight(t - 20, hitter, other, False)
+            elif kd in tactics.STYLE:
+                t += tactics.lead(kd) - 14
             self._attack(t, hitter, other, result, big=last)
             if last:
-                S.slow.append((t - 9, t, .5))
+                S.slow.append((t - 8, t + 3, .36))  # đòn kết: sát vào lúc trúng rồi lùi ra theo người bị đánh văng
+                self._cam(t - 7, "cat", lambda q, t=t: ((a.x(t) + v.x(t)) / 2 if not afar else v.x(t) - 60 * a.f(t), 175 * v.k, (1.9 if TALL else 2.2) + .02 * (q - t)))
+                S.roll.append((t - 7, t + 5, -5 * a.f(t)))
+                self._cam_fight(t + 5, a, v, True)
             t += 17 if result == "hit" else 15
         end = t + 26
         for c in (a, v):
@@ -864,6 +1520,11 @@ class Director:
         self._idle(a.id, t, 6)
         if self.weapons.get(a.id) not in BLADES:
             a.play(t, "111_19", 120, 150, .3, "pp", 6)
+        if old not in arms.SHOOTS and self.genre_id in ("wuxia", "fairy"):  # thời kiếm khách làm gì có súng: phóng phi đao giấu trong tay áo
+            old_, old = old, "knives"
+            a.wpn.append((t + 6, "knives"))
+        else:
+            old_ = old
         own = old in arms.SHOOTS  # cung, ám khí, pháp bảo thì dùng chính món đó; còn lại rút súng
         bow = own and arms.ARMS[old].use == "bow"
         if own:
@@ -931,7 +1592,7 @@ class Director:
             end = ta + 40
         else:
             self._idle(v.id, end - 4, 10)
-        a.wpn.append((end + 10, self._weapon_key(old)))
+        a.wpn.append((end + 10, self._weapon_key(old_)))
         for c in (a, v):
             c.eye.append((end, "normal"))
         self._idle(a.id, end + 8, 10)
@@ -940,7 +1601,8 @@ class Director:
 
     def _knock_down(self, v, t, toward, far=280):
         S = self.S
-        v.play(t, "90_12", 119, 158, .95, bl=3)
+        v.act(t, ("hit", 3), ("thrown", 11), ("land", 12), ("back", 7), bl=3)
+        v.prone = False
         x = max(self.limit[0], min(self.limit[1], v.x(t) - toward * far))
         v.face.append((t, toward))
         v.face.sort(key=lambda k: k[0])
@@ -960,7 +1622,7 @@ class Director:
         blocked = b.get("result") == "block"
         shield = b.get("shield") if not blocked and b.get("shield") in self.cast and b.get("shield") not in (a.id, v.id) else None
         shield = self._need(shield) if shield else None
-        S, t = self.S, self.t
+        S, t = self.S, self._past(a, v, self.t)
         self._bars(0)
         self._face(a, v, t)
         self._face(v, a, t)
@@ -999,14 +1661,20 @@ class Director:
         S.flash.append((c2 - 2, 8, light if form else (255, 240, 214) if fire else (220, 240, 255)))
         if not blocked:
             S.shk.append((c2, 40))
-            S.dust.append((c2, body.x(c2), 34, 420, 120, 0))
+            S.dust.append((c2, body.x(c2), 16, 420, 38, 0))  # bụi sát đất; khói lửa của chiêu do vfx lo
             for n, o in enumerate([body, *group]):
                 self._knock_down(o, c2 + 2 * n, -d, 90 if shield else 340 + 70 * n)
                 self._hurt(o.id, 2, c2 + 2 * n, d, 26, 1)
                 self.late[o.id] = c2 + 50
-            for o in self.on.values():  # người đứng ngoài tầm: bị hất lùi, che mặt, không ngã
+                if form and form["kind"] == "ice":  # trúng chiêu băng: băng bám chân tới khi đứng dậy được
+                    o.ice = [c2 + 30, 1e9]
+                    S.post.append(vfx.frozen(o, o.ice, .3, False))
+            land, away = body.x(c2) + d * (90 if shield else 340), 0
+            for o in sorted(self.on.values(), key=lambda o: abs(o.x(c2) - body.x(c2))):  # người đứng ngoài tầm: bị hất lùi, che mặt, không ngã
                 if o not in (a, body, *group) and self.state[o.id] == "stand" and (o.x(c2) - body.x(c2)) * d > 0:
-                    o.move(c2 + 2, c2 + 18, max(self.limit[0], min(self.limit[1], o.x(c2) + d * 80)), "out")
+                    back = max((o.x(c2) - body.x(c2)) * d + 80, (land - body.x(c2)) * d + 210 + 170 * away)  # chừa chỗ cho người vừa ngã
+                    away += 1
+                    o.move(c2 + 2, c2 + 18, max(self.limit[0], min(self.limit[1], body.x(c2) + d * back)), "out")
                     o.hits.append((c2 + 2, 20, 26))
                     o.eye += [(c1, "wide"), (c2 + 50, "normal")]
                     o.aim(c2 - 2, c2 + 22, "L", lambda q, o=o: o.goc(q)[HEAD] + [-d * 50, 0])
@@ -1077,9 +1745,14 @@ class Director:
             self._cam(t, "cat", lambda q: self._frame_of(two, q))
             wait = 0 if self._armed(a.id) else 12
             hits = [t + wait + 24, t + wait + 46, t + wait + 68]
-            blade = self.weapons.get(a.id) in BLADES
+            blade, afar = self.weapons.get(a.id) in BLADES, tactics.reach(self.weapons.get(a.id))
+            if afar:  # cung thì tập bắn, pháp bảo thì tập ném, không ai đấm đá
+                a.move(t, t + 16, max(self.limit[0], min(self.limit[1], rock.x(t) - d * afar)), "s")
+                hits = [t + 18 + tactics.lead(self.weapons.get(a.id)) * (k + 1) * 1.15 for k in range(2)]
             for k, h in enumerate(hits):
-                if blade:
+                if afar:
+                    tactics.attack(self, h, a, rock, "hit", k == len(hits) - 1)
+                elif blade:
                     c, x, i, y = SLASH[k]
                     self._strike(h, a, rock, c, x, i, y, 1.5, RH, gap=16)
                 else:
@@ -1087,7 +1760,7 @@ class Director:
                     self._strike(h, a, rock, c, x, i, y, 1.35, RH, tgt=tgt)
                 S.stop.append((h, 3))
                 S.shk.append((h, 9))
-                S.sfx.append((h, "clang" if blade else "hit", .8, 0))
+                S.sfx.append((h, "clang" if blade or afar else "hit", .8, 0))
                 S.post.append(_spark(h, rock.x(h) - d * 60, 120, (255, 220, 130), 16))
                 a.hits.append((h, 16, 12))
             self._ready(a, t, hits[-1] + 16)
@@ -1131,6 +1804,10 @@ class Director:
             S.gh.append((a, go - 2, hitline + 6, (96, 190, 240)))
             S.sfx += [(go - 2, "swoosh", 1., 0), (hitline, "slash", 1., 0)]
             x0, x1 = a.x(t), far
+            S.slow.append((hitline - 5, hitline + 3, .3))  # khoảnh khắc lướt qua nhau
+            self._cam(go - 1, "cat", lambda q: (v.x(q) - d * 30, 170 * v.k, (1.8 if TALL else 2.2) + .012 * (q - go)))
+            S.roll.append((go - 1, hitline + 5, 6 * d))
+            self._cam_fight(hitline + 5, a, v, True)
             S.post.append(_cut_line(hitline, min(x0, x1), max(x0, x1)))
             F = hitline + 38
             self._ready(a, t, F + 24)
@@ -1140,6 +1817,21 @@ class Director:
             S.shk.append((F, 34))
             v.play(F, "02_08", 60, 70, .6, bl=4)
             fall_at, toward = F + 6, -d
+        elif tactics.reach(self.weapons.get(a.id)):  # cung, ám khí, pháp bảo: dồn sức một đòn từ xa
+            go = tactics.back_off(self, t + 4, a, v)
+            F = go + tactics.lead(self.weapons.get(a.id)) + 16
+            self.loser = None
+            self._ready(a, t, F + 24)
+            self._cam(go, "cat", camera.face(a, go, camera.CHEST_UP, .004))
+            self._cam(F - 13, "cat", lambda q: self._frame_of([a, v], q))
+            tactics.attack(self, F, a, v, "hit", True)
+            S.dim.append((go, F, .35))
+            S.slow.append((F - 6, F, .4))
+            S.drops.append((F - 26, F, 1.))
+            S.HIT.append((F, "final", a, v, RH))
+            S.stop.append((F, 10))
+            S.shk.append((F, 36))
+            fall_at, toward = F + 1, -d
         else:
             F = t + 34
             self._strike(F, a, v, "75_16", 45, 61, 65, .9, RF, gap=-6, lead=17)
@@ -1175,13 +1867,14 @@ class Director:
             return
         k = t + 6
         if self.state[a.id] == "stand":
-            a.play(k, "140_01", 101, 104, .1, "pp", 12)  # khuỵu gối
+            a.act(k, ("stand", 0), ("sag", 9), ("kneel", 10), bl=8)  # khuỵu gối
             a.eye.append((k, "closed"))
             self.S.sfx += [(k, "cloth", .5, 0), (k + 9, "fall", .35, 0)]
             k += 20
-        a.play(k, "140_01", 52, 102, 1.7, "back", 6)  # rồi đổ xuống
-        self.S.sfx.append((k + 22, "fall", .55, 0))
-        self.S.dust.append((k + 22, a.x(k), 7, 90, 24, 0))
+        a.act(k, ("kneel", 0), ("drop", 11), ("front", 9), bl=4)  # rồi đổ sấp xuống
+        a.prone = True
+        self.S.sfx.append((k + 19, "fall", .55, 0))
+        self.S.dust.append((k + 19, a.x(k), 7, 90, 24, 0))
         a.eye.append((k + 4, "closed"))
         self.state[a.id] = "down"
         if a.wound[-1][1] > 1:
@@ -1190,17 +1883,52 @@ class Director:
 
     def do_hurt(self, b):
         """Bị thương: ho ra máu, khuỵu một gối ôm vết thương."""
-        a = self._need(b.get("who"))
+        a = self._on(b.get("who"))
         if a is None:
             return
         t = self.t
+        if b.get("sore") and self.state[a.id] == "stand":
+            return self._relapse(a, t)
         self._cam_close(t, a, 1.7, -20)
         self._hurt(a.id, 2, t + 6, a.f(t) * .4, 8)
         self._cough(a, t + 6)
-        a.play(t + 18, "140_01", 101, 104, .1, "pp", 14)
-        self.S.sfx.append((t + 28, "fall", .4, 0))
-        self.state[a.id] = "kneel"
-        self.t = t + 52
+        self.t = max(t + 52, (self._bow(a, t + 18) if self.state[a.id] != "ice" else t) + 14)
+
+    def _relapse(self, a, t):
+        """Vừa ra đòn thì vết thương cũ ở tay toạc ra, kể như phim: khựng lại, cắt cận cảnh cánh tay rỉ máu,
+        máy lùi xa cho thấy cả người đang gồng giữ tay, rồi mới khuỵu xuống."""
+        S = self.S
+        near, far, drop = t + 12, t + 74, t + 112  # cận cảnh, bắt đầu lùi máy, khuỵu gối
+        arm = lambda q: a.goc(q)[NECK] + [a.f(q) * (92 + 2.4 * np.sin(q * 2.6)) * a.k, (-46 + 2 * np.sin(q * 3.1)) * a.k]
+        a.aim(t, drop + 10, "R", arm)
+        a.aim(far - 4, drop + 16, "L", lambda q: a.goc(q)[NECK] + [a.f(q) * 52 * a.k, -40 * a.k])  # tay kia vội giữ lấy
+        a.eye += [(t + 2, "wide"), (far, "closed"), (drop + 30, "normal")]
+        a.mood += [(t + 2, "surprised"), (far, "scared"), (drop + 60, "normal")]
+        a.hits += [(near - 2, -12, 12), (far, -12, 14), (far + 18, 8, 12)]
+        spot = lambda q: (a.at(q)[RE] * .42 + a.at(q)[RH] * .58)
+        self._cam(t, "cat", lambda q: (a.x(q) + a.f(q) * 40, 200 * a.k, 1.7))
+
+        def close(q):
+            x, y = spot(near + 6)  # máy đứng yên, cánh tay run trong khung
+            return x + a.f(near) * 4 * a.k, y - 8 * a.k, (7.4 + .018 * (q - near)) / a.k
+
+        def pull(q):
+            u = ss((q - far) / 34)
+            (x, y, z), x1 = close(far), a.x(q) + a.f(q) * 60
+            z1 = 1.25
+            return x + (x1 - x) * u, y + (185 * a.k - y) * u, z * (z1 / z) ** u
+
+        self._cam(near, "cat", close)
+        self._cam(far, "cat", pull)
+        S.sfx += [(t + 4, "cloth", .8, 0), (near, "heart", 1., 0), (near + 24, "heart", 1., 0), (near + 48, "heart", .9, 0), (near + 1, "tear", .8, 0), (far + 2, "swoosh", .35, 0)]
+        S.dim.append((near, far + 10, .35))
+        S.post.append(vfx.bleed(a, near + 2, wounds.color(a.look), self.genre.blood))
+        a.sore = near
+        a.wound.append((far, min(3, max(2, a.wound[-1][1]))))
+        down = self._bow(a, drop)
+        S.shk.append((down, 8))
+        self.last_speaker = None
+        self.t = down + 26
 
     def do_heal(self, b):
         """Lành vết thương: ánh sáng bao quanh, đứng thẳng dậy."""
@@ -1219,28 +1947,34 @@ class Director:
         self.t = max(self.t, t + 56)
 
     def do_kneel(self, b):
-        a = self._need(b.get("who"))
-        if a:
-            self._cam_close(self.t, a, 1.5, -40)
-            a.play(self.t + 4, "140_01", 101, 104, .1, "pp", 16)
-            self.S.sfx.append((self.t + 14, "fall", .5, 0))
-            self.state[a.id] = "kneel"
-            self.t += 34
+        a = self._on(b.get("who"))
+        if a is None or self.state[a.id] == "ice":
+            return
+        if self.state[a.id] == "kneel":  # vừa khuỵu xuống rồi: giữ hình thêm chút cho người xem ngấm
+            self.t += 12
+            return
+        self._cam_close(self.t, a, 1.5, -40)
+        self.t = self._bow(a, max(self.t + 4, self.late.get(a.id, 0) - 14 if self.state[a.id] == "down" else 0)) + 14
 
     def do_get_up(self, b):
         a = self.on.get(b.get("who"))
         if a is None or self.state[a.id] == "stand":
             return
         t = self.t
+        if self.state[a.id] == "ice":
+            self._cam_close(t, a, 1.5, 0)
+            self._thaw(a, t + 10)
+            self.t = t + 26
+            return
         self._cam_close(t, a, 1.5, 0)
-        if self.state[a.id] == "down":
-            a.play(t, "140_01", 52, 144, 1.7, bl=10)
-            n = 54
-        else:
-            a.play(t, "140_01", 102, 144, 1.6, bl=8)
-            n = 26
+        keys = self._up_from(a, "stand")
+        n = a.act(t, *keys, bl=8) - t
+        a.prone = False
         self.S.sfx.append((t + 8, "cloth", .6, 0))
         self.state[a.id] = "stand"
+        if a.ice and a.ice[1] > 1e8:
+            a.ice[1] = t + 6
+            self.S.sfx.append((t + 6, "strike:ice", .5, 0))
         near = self._other(a.id)
         if near and abs(self.on[near].x(t) - a.x(t)) < 300:  # đứng dậy thì lùi ra, khỏi chồng lên nhau
             side = 1 if a.x(t) >= self.on[near].x(t) else -1
@@ -1425,6 +2159,26 @@ def _spark(t0, x, y, col, n=20):
             D.star(f, fx, v, x, y, 96 * (1 - a / 7), bgr(*col), .4)
         D.sparks(f, fx, v, q, x, y, t0, n, bgr(*col), 17, int(t0) % 90, 17)
         return f
+    return fx_
+
+
+def _grind(t0, t1, M):
+    """Hai lưỡi ghì nhau: đốm sáng ở chỗ chạm, tia lửa bắn ra liên tục."""
+    def fx_(f, fx, v, q, i):
+        if t0 <= q < t1:
+            on = .7 + .3 * np.sin(q * 6)
+            D.star(f, fx, v, M[0], M[1], (24 + 9 * on), bgr(255, 240, 190), q * .5, 6)
+            for n in range(int((q - t0) * 3) + 2):
+                r = RR[(n * 47 + 11) % 6000]
+                age = (q - t0) - n / 3
+                if 0 <= age < 7:
+                    g = r[0] * 6.28
+                    p = M + np.array([np.cos(g), np.sin(g) * .8 + .5]) * (9 + 13 * r[1]) * age - [0, 1.3 * age * age]
+                    w = np.array([np.cos(g), np.sin(g) * .8 + .5 - .28 * age]) * 9 * (1 - age / 7)
+                    line(f, v.p(*(p - w)), v.p(*p), bgr(255, 214, 120), 2.2 * v.z * (1 - age / 8))
+                    line(fx, np.array(v.p(*(p - w))) / 2, np.array(v.p(*p)) / 2, (.12, .4, .8), 2.4 * v.z)
+        return f
+
     return fx_
 
 

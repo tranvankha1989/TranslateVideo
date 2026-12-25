@@ -150,6 +150,22 @@ def film_file(pid: str, name: str):
     return FileResponse(path)
 
 
+@router.get("/sounds/{name}", include_in_schema=False)
+def film_sound(name: str):
+    """Nghe thử một tiếng động hay tiếng nền, đúng như sẽ nghe trong phim."""
+    from app.services.film.engine import mixer, noises
+
+    if name not in noises.NAMES and name.removeprefix("bed_") not in noises.BEDS:
+        raise HTTPException(404, "Không có tiếng này.")
+    out = store.CACHE_DIR / f"tieng_{name}.wav"
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(f"{out.stem}.{new_id('t')}.wav")
+        mixer.sample(name, tmp)
+        os.replace(tmp, out)
+    return FileResponse(out)
+
+
 @router.post("/projects")
 def create_film(req: CreateFilmRequest):
     male, _ = default_voices()

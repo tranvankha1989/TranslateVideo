@@ -144,11 +144,12 @@ def fg(f, v, art):
             [0, z, Ht - (oy - 40) * z + (v.cy - 150) * 1.3 * z + v.dy * 1.4 + (v.z - 0.8) * 150],
         ]
     )
+    M[1, 2] = max(M[1, 2], Ht - a.shape[0] * z)  # máy quay cúi thấp thì mép dưới lớp cỏ vẫn sát đáy khung
     return over(f, tuple(int(x) for x in c[0, 0]), cv2.warpAffine(a, M, (W, Ht)))
 
 
 def shadow(f, v, p, bx):
-    x, y = v.p(p[HIP, 0], -14)
+    x, y = v.p((p[HIP, 0] + (p[LF, 0] + p[RF, 0]) / 2) / 2, -2)
     h = np.clip(1 - p[[LF, RF, HIP, HEAD], 1].min() / 420, 0.25, 1)
     w = 70 + abs(p[HEAD, 0] - p[HIP, 0]) * 0.6
     x0, x1, y0, y1 = [int(k) for k in (x - w * 1.6 * v.z, x + w * 1.6 * v.z, y - 26 * v.z, y + 26 * v.z)]

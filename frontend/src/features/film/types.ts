@@ -4,8 +4,12 @@ export type Emotion = "normal" | "calm" | "angry" | "sad" | "scared" | "surprise
 export type BeatType =
   | "say" | "narrate" | "enter" | "leave" | "fight" | "shoot" | "special" | "finish"
   | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait"
-  | "hurt" | "heal" | "train";
-export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "snow" | "red" | "abyss" | "ruins" | "storm";
+  | "hurt" | "heal" | "train" | "give" | "act";
+/** Việc nhỏ nhân vật làm ngoài đánh nhau. */
+export type Doing = "look" | "search" | "tend" | "lift" | "ready" | "bow" | "walk" | "shield" | "touch";
+/** Món đồ đưa tận tay. */
+export type Item = "shard" | "letter" | "scroll" | "book" | "medicine" | "token" | "stone" | "key" | "food" | "water" | "coin" | "box" | "pouch";
+export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "snow" | "red" | "abyss" | "ruins" | "storm" | "forest" | "village" | "street" | "camp" | "hall" | "cave" | "peak" | "river" | "desert";
 /** Tranh động. */
 export type Mural = "demon" | "army" | "seal" | "village" | "burning" | "sect" | "dragon" | "rift" | "relic" | "war" | "omen";
 /** Cảnh do nhân vật diễn. */
@@ -161,12 +165,15 @@ export interface CharacterDraft {
   forms: FilmForm[];
 }
 
-export type Sound = "thunder" | "gale" | "rock" | "boom" | "clang" | "drum" | "step" | "splash";
+export type Sound =
+  | "thunder" | "gale" | "rock" | "boom" | "clang" | "drum" | "step" | "splash" | "wolf" | "dog" | "owl" | "crow" | "rooster" | "horse" | "gallop" | "wings" | "bats"
+  | "ghost" | "zombie" | "roar" | "growl" | "laugh" | "scream" | "baby" | "door" | "gong" | "bell" | "heart";
+export type Ambient = "birds" | "insects" | "frogs" | "stream" | "falls" | "sea" | "leaves" | "breeze" | "cave" | "crowd" | "fire" | "spooky";
 
 /** Một chỗ nên sửa trong lời, kèm câu thay thế. */
 export interface ProofItem {
   beat_id: string;
-  kind: "spelling" | "unclear" | "name" | "promise" | "sound";
+  kind: "spelling" | "unclear" | "name" | "promise" | "style" | "sound";
   problem: string;
   old: string;
   text: string;
@@ -194,6 +201,10 @@ export interface FilmBeat {
   take: number;
   /** Cách tới hoặc rời đi; null là đi bộ. */
   how: Arrival | null;
+  /** Đưa đồ: món đồ nào. */
+  item: Item | null;
+  /** Bước "Làm việc": việc gì. */
+  doing: Doing | null;
   /** Tung chưởng: ai lao ra đỡ thay cho đối thủ. */
   shield: string | null;
   /** Tung chưởng: trúng cả nhóm đứng quanh đối thủ. */
@@ -228,6 +239,8 @@ export interface FilmScene extends SceneMusic {
   air: Air[];
   /** Người dùng tự chọn hiệu ứng, không theo lời tả nữa. */
   air_own: boolean;
+  /** Tiếng nền suốt cảnh; null là app tự chọn, danh sách rỗng là không có. */
+  ambient: Ambient[] | null;
   into: SceneInto;
   caption: string;
   beats: FilmBeat[];

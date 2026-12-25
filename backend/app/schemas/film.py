@@ -20,9 +20,11 @@ def _weapon(value: str) -> str:
 Color = str
 Weapon = Annotated[str, AfterValidator(_weapon)]
 BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "special", "finish", "fall", "get_up",
-                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train"]
+                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train", "give", "act"]
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
-Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red", "abyss", "ruins", "storm"]
+Hour = Literal["day", "dusk", "night"]
+Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red", "abyss", "ruins", "storm",
+                     "forest", "village", "street", "camp", "hall", "cave", "peak", "river", "desert"]
 Sign = Literal["demon", "army", "seal", "village", "burning", "sect", "dragon", "rift", "relic", "war", "omen",
                "heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn", "stand"]  # dòng đầu là tranh, dòng sau do nhân vật diễn
 MAX_PICS = 4
@@ -138,7 +140,14 @@ class Picture(_Model):
     image_frame: Optional[ImageFrame] = None
 
 
-Sound = Literal["thunder", "gale", "rock", "boom", "clang", "drum", "step", "splash"]
+Sound = Literal["thunder", "gale", "rock", "boom", "clang", "drum", "step", "splash",
+                "wolf", "dog", "owl", "crow", "rooster", "horse", "gallop", "wings", "bats", "ghost", "zombie", "roar", "growl", "laugh", "scream", "baby", "door", "gong", "bell", "heart"]  # xem engine/noises.py
+Ambient = Literal["birds", "insects", "frogs", "stream", "falls", "sea", "leaves", "breeze", "cave", "crowd", "fire", "spooky"]
+
+
+Item = Literal["shard", "letter", "scroll", "book", "medicine", "token", "stone", "key", "food", "water", "coin", "box", "pouch"]  # xem engine/props.py
+
+Doing = Literal["look", "search", "tend", "lift", "ready", "bow", "walk", "shield", "touch"]  # việc nhỏ không phải đánh nhau, xem engine/doings.py
 
 
 class FilmBeat(_Model):
@@ -159,6 +168,8 @@ class FilmBeat(_Model):
     how: Optional[Literal["sword", "sky", "blink", "leap"]] = None  # cách tới/đi: ngự kiếm, từ trời, dịch chuyển, khinh công; trống là đi bộ
     form: Optional[str] = Field(default=None, max_length=40)  # hình thái khi "awaken", chiêu dùng khi "special"
     take: int = Field(default=0, ge=0, le=999)  # số lần "đọc lại"
+    item: Optional[Item] = None  # món đồ đưa tận tay khi "give"
+    doing: Optional[Doing] = None  # làm việc gì khi "act"
     shield: Optional[str] = Field(default=None, max_length=40)  # chiêu "special": ai lao ra đỡ thay cho target
     area: bool = False  # chiêu "special": đánh trúng cả nhóm đứng quanh target
     pics: list[Picture] = Field(default_factory=list, max_length=MAX_PICS)  # hình chiếu lần lượt trong lời kể; trống thì giữ nguyên cảnh đang có
@@ -187,9 +198,14 @@ class FilmScene(SceneMusic):
     background: Background = "sunset"
     background_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     background_frame: Optional[ImageFrame] = None
+    hour: Optional[Hour] = None  # giờ trong ngày; trống thì theo bức vẽ gốc của nơi chốn
+    row: list[str] = Field(default_factory=list, max_length=5)  # người dùng tự xếp chỗ đứng đầu cảnh, từ trái sang phải; trống thì app xếp
+    extras: Optional[list[str]] = Field(default=None, max_length=5)  # người có mặt mà không làm gì; trống thì app đọc trong lời tả
+    stuck: Optional[list[str]] = Field(default=None, max_length=5)  # người đang bị đóng băng lúc mở cảnh; trống thì app đọc trong lời tả
     rain: bool = False
     prop: Literal["none", "burning_temple"] = "none"
     air: list[Air] = Field(default_factory=list, max_length=12)  # không khí: gió, tuyết, sương...
+    ambient: Optional[list[Ambient]] = Field(default=None, max_length=3)  # tiếng nền suốt cảnh; trống thì app tự chọn, danh sách rỗng là không có
     air_own: bool = False  # người dùng tự chọn hiệu ứng thì không đổi theo lời tả nữa
     caption: str = Field(default="", max_length=60)
     into: Literal["auto", "cut", "dissolve", "black", "bridge"] = "auto"  # cách chuyển từ cảnh trước sang cảnh này, xem joins.py
@@ -220,7 +236,7 @@ class FilmReview(_Model):
 class ProofItem(_Model):
     """Một chỗ nên sửa trong lời, kèm câu thay thế để người dùng bấm nhận hoặc bỏ qua."""
     beat_id: str
-    kind: Literal["spelling", "unclear", "name", "promise", "sound"] = "unclear"
+    kind: Literal["spelling", "unclear", "name", "promise", "style", "sound"] = "unclear"
     problem: str = Field(max_length=300)
     old: str = Field(default="", max_length=400)
     text: str = Field(default="", max_length=400)

@@ -1,0 +1,72 @@
+"""Nhịp phim: đo xem thời lượng được lấp bằng chuyện xảy ra hay chỉ bằng đứng nói và đứng im."""
+from typing import NamedTuple
+
+from app.schemas.film import FilmProject, FilmScene
+
+from .timing import beat_seconds
+
+QUIET = {"say", "wait"}  # hai loại bước không ai làm gì cho người xem nhìn
+STILL_MAX = 15.0  # đứng nói liền quá chừng này giây thì người xem thấy phim đứng lại
+SHARE = {"wuxia": .72, "action": .60, "fairy": .78, "scifi": .76}  # phần phim được phép chỉ là đứng nói
+SHARE_OTHER = .84  # tâm lý, trinh thám, hài, kinh dị: truyện nằm trong lời nói nhiều hơn
+LULL = {"horror": .10, "drama": .07, "comedy": .06}  # phần phim được phép im lặng
+IDEAS = "[Xem dấu vết], [Băng bó], [Đỡ dậy], [Che chắn], [Thủ thế], [Đi tiếp], [Nhìn quanh], [Vỗ vai], [Đưa đồ], [Vào], [Rời đi]"
+
+
+class Beat(NamedTuple):
+    talk: float   # giây chỉ đứng nói
+    lull: float   # giây im lặng
+    act: float    # giây có việc xảy ra hoặc có hình minh hoạ
+    run: float    # đoạn đứng nói liền nhau dài nhất
+
+
+def longest(genre: str, sound: bool) -> float:
+    """Khoảng lặng dài nhất nhận từ AI. Người dùng tự kéo trong app thì không bị giới hạn này."""
+    return 2.5 if genre in LULL else 2.0 if sound else 1.2
+
+
+def scene_pace(project: FilmProject, scene: FilmScene) -> Beat:
+    speeds = {c.id: project.narrator.speed if project.voice_mode == "narration" else c.voice.speed for c in project.characters}
+    talk = lull = act = run = best = 0.
+    for b in scene.beats:
+        s = beat_seconds(b, speeds, project.narrator.speed)
+        if b.type in QUIET or b.type == "narrate" and not b.pics:
+            run += s
+            best = max(best, run)
+            if b.type == "wait":
+                lull += s
+            else:
+                talk += s
+        else:
+            act, run = act + s, 0.
+    return Beat(talk, lull, act, best)
+
+
+def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str, str]]:
+    """Chỗ phim đứng lại: (vị trí cảnh, -1 là cả tập; vấn đề; cách sửa)."""
+    out, rows = [], [scene_pace(project, s) for s in scenes]
+    for k, (s, r) in enumerate(zip(scenes, rows)):
+        if r.run > STILL_MAX:
+            out.append((k, f"{r.run:.0f} giây liền chỉ đứng nói, không ai làm gì.", f"Cho nhân vật vừa nói vừa làm việc hợp với chuyện: {IDEAS}; hoặc bỏ bớt câu."))
+        for b, after in zip(s.beats, [*s.beats[1:], None]):
+            if b.type == "wait" and b.seconds > (2.5 if b.sound else 1.5) and project.genre not in LULL:
+                out.append((k, f"khoảng lặng {b.seconds:g} giây không có gì xảy ra.", "Rút còn 1 giây, hoặc thay bằng một việc nhân vật làm."))
+                break
+    total = sum(r.talk + r.lull + r.act for r in rows)
+    if total > 45:
+        still, lull = sum(r.talk for r in rows) / total, sum(r.lull for r in rows) / total
+        if still > SHARE.get(project.genre, SHARE_OTHER):
+            out.append((-1, f"{still:.0%} phim là đứng nói, chỉ {sum(r.act for r in rows) / total:.0%} có việc xảy ra cho người xem nhìn.",
+                        "Thêm tình tiết và hành động có hậu quả (bị theo dõi, giao đấu nhiều hiệp, cứu người, tìm ra dấu vết), bớt lời giải thích."))
+        if lull > LULL.get(project.genre, .04):
+            out.append((-1, f"khoảng lặng chiếm {lull:.0%} phim, nhiều quá.", "Chỉ giữ một, hai khoảng lặng ở chỗ nặng nhất, còn lại thay bằng việc nhân vật làm."))
+    return out
+
+
+GUIDE = f"""NHỊP PHIM, thời lượng phải lấp bằng CHUYỆN XẢY RA, không phải bằng đứng nói hay đứng im:
+- Trước khi viết, lập bảng thời gian (không in ra): mỗi cảnh ghi những việc người xem NHÌN thấy và số giây của từng việc, cộng lại cho đủ độ dài. Thiếu giờ thì thêm một tình tiết mới có hậu quả (bị theo dõi, lạc đường, bẫy, có người cần cứu, tìm ra dấu vết, hiệp đấu đảo chiều), KHÔNG thêm lời qua lại, KHÔNG thêm khoảng lặng.
+- Không để quá 3 câu thoại, tức chừng 12 giây, liền nhau mà không ai làm gì. Xen việc hợp với chuyện: xem dấu vết, băng bó, đỡ nhau dậy, che chắn, thủ thế, đi tiếp, nhìn quanh, đưa đồ, có người tới hoặc rời đi. Việc đó phải ăn khớp với câu nói ngay trước hoặc ngay sau.
+- Việc nhỏ cũng phải có lý do, không lặp một kiểu ở hai cảnh liền nhau.
+- Khoảng lặng chỉ dùng khi có tiếng động báo hiệu, hoặc ngay sau tin nặng nhất: tối đa 2 lần cả tập, mỗi lần 1 giây (có tiếng động thì 2 giây).
+- Phim kiếm hiệp, hành động: cứ mỗi 2 phút có ít nhất một trận đánh hoặc một biến cố lớn.
+"""

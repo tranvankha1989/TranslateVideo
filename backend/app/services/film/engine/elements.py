@@ -195,7 +195,7 @@ def around(f, fx, v, c, p, i, q, form):
             side = np.array([-e[1], e[0]]) * (1 if r[1] < .5 else -1) * z
             D.bolt(f, fx, a + (b - a) * .1 * r[2] + side * (10 + 14 * r[3]), b + side * (16 + 24 * r[4]) + e * 14 * z, col, 2.6 * z, seed, .24)
     elif el == "fire":
-        if c.wpn[-1][1] is None or not c.out(q):  # lửa chỉ ở vũ khí; tay không thì ở nắm đấm
+        if c.wpn[-1][1] is None or not c.out(q) or c.riding(q):  # lửa chỉ ở vũ khí; tay không thì ở nắm đấm
             D.flame(f, fx, v, q, lambda t: c.at(t)[RH], 1.1, 15 * k, 60, 8, glow=.3, cols=tones(col))
         for n in range(9):
             r = RR[(n * 29) % 6000]

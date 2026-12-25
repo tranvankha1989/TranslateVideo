@@ -539,15 +539,20 @@ def _skull(piece) -> tuple[np.ndarray, float]:
     return np.array(at, float) - 1, r
 
 
-@lru_cache(maxsize=64)
-def _face(path, src, joints, cape):
-    """(khuôn mặt, phép đặt nó vào chỗ cái đầu của hình toàn thân, phần dưới cằm giữ lại của đầu cũ)."""
-    head = _pieces(src, joints, cape)[0]["head"][0]
-    face = read_rgba(Path(path))
+def clean_face(path: Path) -> np.ndarray:
+    face = read_rgba(path)
     heads = separate(face[..., 3] > 110)
     if len(heads) > 1:  # mảnh cắt từ bản cũ dính hai khuôn mặt: chỉ lấy cái trên cùng
         face = face.copy()
         face[cv2.dilate(heads[0].astype(np.uint8), np.ones((3, 3), np.uint8)) == 0, 3] = 0
+    return face
+
+
+@lru_cache(maxsize=64)
+def _face(path, src, joints, cape):
+    """(khuôn mặt, phép đặt nó vào chỗ cái đầu của hình toàn thân, phần dưới cằm giữ lại của đầu cũ)."""
+    head = _pieces(src, joints, cape)[0]["head"][0]
+    face = clean_face(Path(path))
     (c, r), (c2, r2) = _skull(head), _skull(face)
     g = r / max(r2, 1)
     under = head.copy()

@@ -7,9 +7,9 @@ import numpy as np
 
 from . import arms
 from . import draw as D
+from .backgrounds import is_dark
 from .draw import RR, TALL, Ht, W, bgr, bolt, circ, line, poly
 
-DARK = ("night", "harbor", "red", "abyss", "storm")
 
 
 def glow(fx, c, r, col):
@@ -88,7 +88,7 @@ if TALL:
 
 def village(f, fx, v, u, q, key):
     """Ngôi làng yên bình, khói bếp bay lên."""
-    dark = key in DARK
+    dark = is_dark(key)
     wall, roof = (bgr(58, 44, 58), bgr(28, 22, 36)) if dark else (bgr(196, 160, 124), bgr(94, 58, 58))
     smoke = []
     for n, (x, y, k) in enumerate(HOUSES):
@@ -126,7 +126,7 @@ def burning(f, fx, v, u, q, key):
 
 def sect(f, fx, v, u, q, key):
     """Tông môn trên đỉnh núi: bậc đá dẫn lên cổng và đại điện ba tầng mái, mây trôi ngang."""
-    dark = key in DARK
+    dark = is_dark(key)
     rock, wall, roof, trim = (bgr(30, 28, 48), bgr(70, 48, 62), bgr(26, 22, 40), bgr(224, 170, 90)) if dark else (bgr(92, 104, 132), bgr(176, 72, 58), bgr(52, 62, 86), bgr(240, 200, 120))
     K = .92 if TALL else 1.
     p = lambda a, b: v.p(a * K, b * K)

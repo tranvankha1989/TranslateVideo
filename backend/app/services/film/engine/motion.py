@@ -105,6 +105,89 @@ def swing(p, j, ang, *kids):
         p[k] = o + (p[k] - o) @ r
 
 
+# ── Dáng thiết kế riêng: hai chân đặt vững trên đất, chuyển từ dáng này sang dáng kia mà bàn chân chống đất không trượt ──
+# hông; thân, đầu nghiêng về trước bao nhiêu độ; tay L, tay R (tính từ cổ); chân L, chân R (x, cao, mũi chân ngẩng bao nhiêu độ). L ở xa người xem, R ở gần
+DANG = {
+    "stand": ((0, 161), 1, 4, (30, -88), (-24, -90), (29, 13, 0), (-29, 5, 0)),
+    "guard": ((-2, 149), 7, 2, (62, -34), (34, -52), (46, 13, 0), (-42, 5, 0)),
+    "sag": ((2, 122), 24, 34, (36, -70), (18, -82), (34, 13, 0), (-36, 6, 0)),  # khuỵu
+    "kneel": ((-10, 86), 13, 22, (56, -44), (50, -50), (44, 11, 0), (-84, 14, -62)),  # một gối chạm đất, tay tì lên gối kia
+    "push": ((4, 122), 34, 20, (40, -62), (30, -64), (38, 12, 0), (-46, 22, -38)),  # tì gối đẩy người lên
+    "rise": ((2, 152), 13, 10, (30, -80), (-12, -86), (32, 13, 0), (-32, 5, 0)),
+    # đứng trên phi kiếm: hai chân trước sau trên lưỡi, gối chùng, một tay chắp sau lưng, tay kia bắt kiếm chỉ đưa ra trước
+    "ride": ((-4, 141), 9, 3, (72, -14), (-20, -56), (48, 7, 0), (-44, 7, 0)),
+    "ride_low": ((2, 131), 15, 6, (74, -20), (-24, -54), (50, 7, 0), (-44, 7, 0)),
+    "salute": ((-6, 156), 6, 8, (44, -20), (40, -24), (24, 13, 0), (-24, 5, 0)),  # ôm quyền trước ngực
+    "salute_low": ((-14, 152), 26, 30, (52, -14), (48, -18), (24, 13, 0), (-24, 5, 0)),  # cúi chào
+    "search": ((-4, 84), 34, 26, (58, -74), (34, -54), (48, 11, 0), (-78, 14, -62)),  # một gối chạm đất, chúi xuống nhìn sát mặt đất
+    "press": ((16, 134), 19, 4, (58, -30), (52, -40), (62, 12, 0), (-62, 8, -10)),  # ghì binh khí, dồn cả người tới trước
+    "hit": ((-14, 148), -26, -34, (62, 8), (48, -18), (44, 18, 12), (-20, 8, 6)),  # trúng đòn, ngửa người
+    "thrown": ((0, 112), -74, -52, (52, 44), (30, 62), (118, 176, 60), (134, 128, 48)),  # văng ngửa trên không, tay chân kéo theo sau
+    "land": ((0, 20), -84, -58, (-10, 74), (30, 58), (138, 78, 66), (150, 40, 60)),
+    "back": ((0, 14), -88, -86, (-22, -16), (52, 2), (112, 7, 34), (160, 6, 62)),  # nằm ngửa, một gối hơi co
+    "sit": ((0, 16), -30, 4, (30, -46), (-52, -44), (92, 8, 8), (134, 6, 40)),  # chống tay ngồi dậy
+    "crouch": ((22, 50), 30, 20, (44, -58), (40, -76), (66, 11, 0), (-30, 14, -50)),  # thu chân, chống tay lên một gối
+    "front": ((0, 15), 86, 78, (40, 20), (56, -8), (-150, 8, -70), (-158, 6, -80)),  # nằm sấp
+    "elbow": ((-6, 26), 56, 30, (44, -26), (40, -52), (-116, 12, -60), (-140, 8, -76)),  # chống khuỷu tay nâng ngực
+    "drop": ((22, 60), 58, 56, (56, -36), (46, -56), (-70, 14, -60), (-78, 12, -66)),  # hai gối đã chạm đất, người đổ tới
+}
+STILL = {"111_19": "stand", "02_09": "guard"}  # hai đoạn đứng thở cũ của người thật có mũi chân quay ngược: thay bằng dáng thiết kế
+TORSO, SKULL, ARM, LEG = 48., 45., (50., 49.), (83., 81.)
+
+
+def _reach(root, goal, la, lb, side):
+    """Khớp giữa (khuỷu, gối) và đầu mút khi với từ root tới goal."""
+    d = goal - root
+    L = np.clip(np.hypot(*d), abs(la - lb) + 1, la + lb - .5)
+    g = np.arctan2(d[1], d[0])
+    bend = np.arccos(np.clip((la * la + L * L - lb * lb) / (2 * la * L), -1, 1)) * side
+    return root + la * np.array([np.cos(g + bend), np.sin(g + bend)]), root + L * np.array([np.cos(g), np.sin(g)])
+
+
+def _key(name):
+    hip, body, head, lh, rh, lf, rf = DANG[name]
+    return np.array([*hip, np.radians(body), np.radians(head), *lh, *rh, *lf[:2], np.radians(lf[2]), *rf[:2], np.radians(rf[2])], float)
+
+
+def shape(v):
+    """Thông số dáng -> 14 khớp."""
+    p = np.zeros((14, 2))
+    p[HIP] = v[:2]
+    p[NECK] = p[CHEST] = p[HIP] + TORSO * np.array([np.sin(v[2]), np.cos(v[2])])
+    p[HEAD] = p[NECK] + SKULL * np.array([np.sin(v[3]), np.cos(v[3])])
+    p[LE], p[LH] = _reach(p[NECK], p[NECK] + v[4:6], *ARM, -1)
+    p[RE], p[RH] = _reach(p[NECK], p[NECK] + v[6:8], *ARM, -1)
+    for k, f, t, i in ((LK, LF, LT, 8), (RK, RF, RT, 11)):
+        p[k], p[f] = _reach(p[HIP], v[i:i + 2], *LEG, 1)
+        p[k, 1] = max(p[k, 1], 6)
+        p[t] = p[f] + 30 * np.array([np.cos(v[i + 2]), np.sin(v[i + 2])]) + [0, -6]
+    return p
+
+
+def between(keys, d):
+    """keys: ((tên dáng, số khung đi tới đó), ...). Vào chậm ra chậm, bàn tay đi theo cung tròn, bàn chân đổi chỗ thì nhấc lên."""
+    a = _key(keys[0][0])
+    d -= keys[0][1]
+    if d <= 0:
+        return shape(a)
+    for name, n in keys[1:]:
+        b = _key(name)
+        if d < n:
+            u = float(ss(d / n))
+            v = a + (b - a) * u
+            for i in (4, 6):  # tay xoay quanh vai
+                (r0, g0), (r1, g1) = ((np.hypot(*x[i:i + 2]), np.arctan2(x[i + 1], x[i])) for x in (a, b))
+                r, g = r0 + (r1 - r0) * u, g0 + wrap(g1 - g0) * u
+                v[i:i + 2] = r * np.cos(g), r * np.sin(g)
+            for i in (8, 11):
+                if a[i + 1] < 26 and b[i + 1] < 26:
+                    v[i + 1] += min(20., .3 * abs(a[i] - b[i])) * 4 * u * (1 - u)
+            return shape(v)
+        d -= n
+        a = b
+    return shape(a)
+
+
 class Actor:
     k = 1.0
     beat = 0.0  # mỗi người lệch nhịp nhau, xem NV
@@ -123,6 +206,11 @@ class Actor:
 
     def play(s, t, c, a, b, v=1.0, mode="hold", bl=4):
         s.seg.append((t, c, a, b, v, mode, bl))
+
+    def act(s, t, *keys, bl=7):
+        """Diễn qua một chuỗi dáng thiết kế. Trả về lúc xong."""
+        s.seg.append((t, "@", tuple(keys), 0, 1, "keys", bl))
+        return t + sum(n for _, n in keys)
 
     def move(s, t0, t1, x, ease="s"):
         s.xk += [(t0, s.x(t0), ease), (t1, x, ease)]
@@ -147,6 +235,12 @@ class Actor:
         d = (t - T) * v
         if (c, a) in IDLE:
             return s.stand(c, a, b, v, t)
+        if mode == "keys":
+            p = between(a, d)
+            if d > sum(n for _, n in a):  # giữ dáng thì vẫn thở
+                sway = 1.5 * np.sin((t - T) / 12) * min(1, (d - sum(n for _, n in a)) / 20) * (1 if p[HIP, 1] > 40 else .45)
+                p[[CHEST, NECK, HEAD, LE, RE], 1] += sway
+            return p
         over = 0.0
         if mode == "pp":
             L = b - a
@@ -168,13 +262,12 @@ class Actor:
 
     def stand(s, c, a, b, v, t):
         """Đứng: thở, dồn trọng tâm từ chân này sang chân kia; đang nói thì gật đầu và đưa tay."""
-        still, L, r = pose(c, a), b - a, s.beat * 2 * np.pi
+        r, key = s.beat * 2 * np.pi, _key(STILL[c])
         slow = .85 + .3 * ((s.beat * 7) % 1)
-        d = L / 2 * (1 - np.cos(np.pi * (t * v * slow / L + s.beat * 2)))
-        p = pose(c, a + d)
-        p = p + (still[HIP] - p[HIP])
-        p[list(LEGS)] = still[list(LEGS)]
-        side = 6.5 * np.sin(t * slow / 41 + r) + 3 * np.sin(t * slow / 23 + 2 * r)
+        swell = np.sin(t * slow / 17 + r)
+        key[4:8] += [2.5 * swell, 2 * swell, -2 * np.sin(t * slow / 29 + r), 2 * swell]
+        p = shape(key)
+        side = 5 * np.sin(t * slow / 41 + r) + 2.5 * np.sin(t * slow / 23 + 2 * r)
         low = -2.2 - 1.6 * np.cos(t * slow / 20.5 + 2 * r)
         p[HIP] += [side, low]
         for j in (LK, RK):
@@ -194,11 +287,6 @@ class Actor:
                 fore = p[h] - p[e]
                 turn = wrap(.25 - np.arctan2(fore[1], fore[0]))
                 swing(p, h, (turn if abs(turn) < 2.4 else 1.) * .55 * g)
-        if s.build:  # người có hình vẽ chân to: đứng dạng chân ra một chút, không thì hai chân bắt chéo
-            gap = p[RF, 0] - p[LF, 0]
-            add = (40 * (1 if gap >= 0 else -1) - gap) / 2 if abs(gap) < 40 else 0
-            for j, w in ((RF, 1), (RT, 1), (RK, .5), (LF, -1), (LT, -1), (LK, -.5)):
-                p[j, 0] += add * w
         return p
 
     def carry(s, i):

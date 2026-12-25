@@ -8,7 +8,8 @@ from . import joins
 
 WORDS = 3.6  # tiếng mỗi giây ở tốc độ đọc 1,0
 FIXED = {"enter": 2.1, "leave": 1.7, "special": 5.3, "finish": 4.0, "awaken": 3.9, "fall": 2.4, "get_up": 1.8, "kneel": 1.2,
-         "break_weapon": 2.5, "get_weapon": 1.6, "calm_down": 1.4, "hurt": 1.8, "heal": 2.0, "train": 3.9}
+         "break_weapon": 2.5, "get_weapon": 1.6, "calm_down": 1.4, "hurt": 1.8, "heal": 2.0, "train": 3.9, "give": 3.0}
+DOING = {"look": 2.2, "search": 3.0, "tend": 3.4, "lift": 2.8, "ready": 1.6, "bow": 1.8, "walk": 3.2, "shield": 1.8, "touch": 2.3}
 SCENE = 1.0
 
 
@@ -23,6 +24,8 @@ def beat_seconds(b, speeds: dict[str, float], narrator: float) -> float:
         return 3.4 + .47 * b.shots
     if b.type == "wait":
         return b.seconds
+    if b.type == "act":
+        return DOING.get(b.doing or "look", 2.2)
     return FIXED.get(b.type, 1.5)
 
 

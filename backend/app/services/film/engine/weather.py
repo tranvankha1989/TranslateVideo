@@ -7,12 +7,12 @@ import cv2
 import numpy as np
 
 from . import draw as D
+from .backgrounds import INSIDE, base, is_dark
 from .draw import RR, Ht, W, bgr, circ, line, poly
 
-DARK = ("night", "harbor", "red", "abyss", "storm")
 # hiệu ứng → tên cho người dùng, chữ trong lời tả làm hiện ra nó
 AIR = {
-    "wind": ("gió thổi", r"gió|phấp phới|phất phơ|tung bay|lồng lộng|bão"),
+    "wind": ("gió thổi", r"gió(?! (?:từ|do|của|kiếm|chưởng))|lồng lộng|bão"),
     "rain": ("mưa", r"mưa(?! (?:tên|kiếm|đạn|máu|gươm|ám khí|lửa))|giông bão"),
     "snow": ("tuyết rơi", r"tuyết"),
     "leaves": ("lá bay", r"lá (?:khô|vàng|rơi|bay|rụng|trúc|cây|úa|đỏ|phong)|lá.{0,12}(?:bay|rơi|rụng)"),
@@ -38,6 +38,24 @@ def of(scene) -> list[str]:
     return [k for k in AIR if k in scene.air or (k == "rain" and scene.rain) or (k == "temple" and scene.prop == "burning_temple")]
 
 
+RANK = ("temple", "rain", "snow", "embers", "thunder", "fog", "petals", "fireflies", "leaves", "dust", "wind")
+MOST = 2  # nhiều hơn thì rối mắt, lấn át nhân vật
+
+
+def pick(kinds) -> list[str]:
+    """Giữ lại những thứ nói rõ nhất đang ở đâu, bỏ bớt phần còn lại."""
+    return sorted(set(kinds), key=RANK.index)[:MOST]
+
+
+def level(S, q) -> float:
+    """Hiệu ứng mạnh tới đâu lúc này: mở cảnh cho thấy rõ, lúc chuyện trò thì dịu xuống nhường nhân vật, giao đấu hay có tiếng gió, tiếng sấm thì dâng lên."""
+    low, up = .32, lambda x: float(np.clip(x, 0, 1))
+    k = 1 - up((q - 50) / 40)
+    for a, b in S.gusts:
+        k = max(k, .85 * min(up((q - a + 14) / 14), 1 - up((q - b) / 36)))
+    return low + (1 - low) * k * k * (3 - 2 * k)
+
+
 def give(scene, kinds):
     """Đặt hiệu ứng cho cảnh."""
     scene.rain, scene.prop = "rain" in kinds, "burning_temple" if "temple" in kinds else "none"
@@ -57,31 +75,35 @@ def follow(scene, old=None):
 def setup(S, scene: dict):
     """Ghi hiệu ứng vào sân khấu kèm tiếng động; gọi khi đã biết cảnh dài bao nhiêu."""
     S.air = [k for k in scene.get("air") or [] if k in AIR]
-    S.wind = 1.0 if {"wind", "dust"} & set(S.air) else 0.0
+    if not scene.get("air_own"):  # người dùng tự chọn thì vẽ đủ như họ muốn
+        S.air = [k for k in pick([*S.air, *(["rain"] if scene.get("rain") else [])]) if k != "rain"]
+    if base(S.nen) in INSIDE:  # trong nhà, trong hang thì trời mưa gió cũng không tới
+        S.air, S.rain = [k for k in S.air if k in ("embers", "fireflies", "fog")], 0
+    S.wind = .5 if {"wind", "dust"} & set(S.air) else 0.0
     S.bolts = []
     if S.wind:
-        S.sfx.append((0, "gale", 1., 0))
+        S.sfx.append((0, "gale", .4, 0))
     if "embers" in S.air:
         S.sfx.append((0, "fire", .35, .2))
     if "thunder" in S.air:
-        t, k = 26., 0
-        while t < S.end - 12:
+        marks = [26.] + [a + 4 for a, b in S.gusts if a > 150]  # một tia mở cảnh, sau đó chỉ vào lúc cao trào
+        for k, t in enumerate(marks):
+            if k and t - marks[k - 1] < 60:
+                continue
             r = RR[(k * 37 + 11) % 6000]
             S.bolts.append((t, r[0]))
             S.sfx.append((t + 5 + 9 * r[1], "thunder", .75, r[0] - .5))
-            t += 120 + 130 * r[2]
-            k += 1
 
 
 def _fly(f, i, n, seed, speed, fall, sway, size, shape):
     """Vật nhẹ bay ngang khung hình; shape(f, tâm, cỡ, góc, số ngẫu nhiên)."""
-    for k in range(n):
+    for k in range(int(np.ceil(n))):
         r = RR[(k * 23 + seed) % 6000]
         s = RR[(k * 23 + seed + 7) % 6000]
         near = .55 + .9 * r[2]
         x = W + 90 - (r[0] * (W + 180) + i * speed * near * (.8 + .4 * r[3])) % (W + 180)
         y = (r[1] * (Ht + 120) + i * fall * near) % (Ht + 120) - 60 + sway * near * np.sin(i / (9 + 10 * s[0]) + k)
-        shape(f, np.array([x, y]), size * near * (Ht / 1080) ** .4, i / (7 + 9 * s[1]) + k * 2.1, s)
+        shape(f, np.array([x, y]), size * near * (Ht / 1080) ** .4 * min(1, n - k), i / (7 + 9 * s[1]) + k * 2.1, s)
 
 
 def _leaf(cols):
@@ -126,10 +148,10 @@ def _haze(f, i, col, strong, speed, low):
     return D.over(f, col, (a * 255).astype(np.uint8))
 
 
-def _gust(f, i):
+def _gust(f, i, al):
     """Vệt gió mảnh lướt qua, cong nhẹ ở cuối."""
     M = np.zeros((Ht // 2, W // 2), np.uint8)
-    for k in range(7):
+    for k in range(4):
         r = RR[(k * 41 + 90) % 6000]
         life = 46 + 40 * r[1]
         u = ((i + r[0] * 200) % (life * 2.1)) / life
@@ -141,25 +163,26 @@ def _gust(f, i):
         x0 = W / 2 * (1.25 - 1.55 * u)
         pts = [(x0 + long * t, y0 + 9 * np.sin(t * 5 + s[2] * 6) + 7 * np.sin(u * 5 + t * 2)) for t in np.linspace(0, 1, 16)]
         for a in range(15):
-            cv2.line(M, tuple(map(int, pts[a])), tuple(map(int, pts[a + 1])), int(150 * np.sin(np.pi * u) * np.sin(np.pi * (a + 1) / 17)), 1, 16)
+            cv2.line(M, tuple(map(int, pts[a])), tuple(map(int, pts[a + 1])), int(120 * al * np.sin(np.pi * u) * np.sin(np.pi * (a + 1) / 17)), 1, 16)
     return D.over(f, (255, 250, 240), cv2.resize(M, (W, Ht)))
 
 
 def draw(S, f, i, v):
     """Phủ hiệu ứng lên trên nhân vật."""
-    dark = S.nen in DARK or S.rain
+    dark = is_dark(S.nen) or S.rain
     push = 1 + 2.2 * S.wind
+    L = level(S, S.CLK[min(i, len(S.CLK) - 1)])
     if "fog" in S.air:
-        f = _haze(f, i, (112, 98, 92) if dark else (238, 232, 226), .66 if dark else .9, .28 * push, .12)
+        f = _haze(f, i, (112, 98, 92) if dark else (238, 232, 226), (.5 if dark else .7) * (.35 + .65 * L), .28 * push, .12)
     if "dust" in S.air:
-        f = _haze(f, i, bgr(120, 92, 66) if dark else bgr(206, 170, 122), .62, 1.5, .2)
-        _fly(f, i, 46, 900, 30, 1.2, 14, 3.4, lambda f, c, z, a, s: circ(f, c, z * .8, bgr(150, 116, 82) if dark else bgr(188, 148, 102)))
-    if S.wind:
-        f = _gust(f, i)
-    if "leaves" in S.air or (S.wind and not {"snow", "petals", "dust"} & set(S.air) and S.nen not in ("abyss", "harbor")):
-        _fly(f, i, 26 if "leaves" in S.air else 7, 100, 3.4 * push + 1, 2.6 - 1.2 * S.wind, 26, 15, LEAVES)
+        f = _haze(f, i, bgr(120, 92, 66) if dark else bgr(206, 170, 122), .5 * L, 1.5, .2)
+        _fly(f, i, 34 * L, 900, 18, 1.2, 14, 3.4, lambda f, c, z, a, s: circ(f, c, z * .8, bgr(150, 116, 82) if dark else bgr(188, 148, 102)))
+    if S.wind and L > .5:
+        f = _gust(f, i, (L - .5) * 2)
+    if "leaves" in S.air:
+        _fly(f, i, 16 * L, 100, 3.4 * push + 1, 2.6 - 1.2 * S.wind, 26, 15, LEAVES)
     if "petals" in S.air:
-        _fly(f, i, 40, 300, 2.6 * push + 1, 2.4 - S.wind, 22, 11, PETALS)
+        _fly(f, i, 30 * L, 300, 2.6 * push + 1, 2.4 - S.wind, 22, 11, PETALS)
     if "snow" in S.air:
         M = np.zeros((Ht // 2, W // 2), np.uint8)
         for k in range(190):
@@ -167,11 +190,11 @@ def draw(S, f, i, v):
             near = .4 + r[2] ** 2
             x = (W / 2 + 40 - (r[0] * (W / 2 + 40) + i * (.8 + 3.8 * S.wind) * near)) % (W / 2 + 40) - 20 + 7 * np.sin(i / 17 + k)
             cv2.circle(M, (int(x * 8), int(((r[1] * Ht / 2 + i * 2.5 * near) % (Ht / 2)) * 8)), int((1 + 3 * near ** 2) * 8), int(110 + 130 * near), -1, 16, 3)
-        f = D.over(f, (255, 252, 248), cv2.GaussianBlur(cv2.resize(M, (W, Ht)), (0, 0), 1.3))
+        f = D.over(f, (255, 252, 248), cv2.convertScaleAbs(cv2.GaussianBlur(cv2.resize(M, (W, Ht)), (0, 0), 1.3), alpha=.45 + .55 * L))
     if "embers" in S.air or "fireflies" in S.air:
         fx = np.zeros((Ht // 4, W // 4, 3), np.float32)
         ember = "embers" in S.air
-        for k in range(44 if ember else 20):
+        for k in range(int(12 + 26 * L) if ember else 16):
             r, s = RR[(k * 31 + 5) % 6000], RR[(k * 31 + 9) % 6000]
             if ember:
                 ph = (i * .006 * (.6 + r[1]) + r[0]) % 1
@@ -216,7 +239,7 @@ def _hair_field(high, wide, cx, cy, r):
 def blow(img, centre, r, toward, i):
     """Bẻ cong phần tóc trong hình đầu theo gió. toward: gió thổi về phía x dương (1) hay âm (-1) của hình."""
     X, Y, dist, w = _hair_field(*img.shape[:2], round(float(centre[0]), 1), round(float(centre[1]), 1), round(float(r), 1))
-    wave = .42 + .14 * np.sin(i / 11) + .20 * np.sin(i / 3.4 - dist * 3)
+    wave = .24 + .09 * np.sin(i / 13) + .10 * np.sin(i / 4.6 - dist * 3)
     mx = (X - w * r * wave * toward).astype(np.float32)
-    my = (Y - w * r * .16 * np.sin(i / 2.8 - dist * 4)).astype(np.float32)
+    my = (Y - w * r * .08 * np.sin(i / 4 - dist * 4)).astype(np.float32)
     return cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)

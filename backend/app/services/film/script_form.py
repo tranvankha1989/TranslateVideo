@@ -5,8 +5,8 @@ from typing import Optional
 
 from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmScene
 
-from . import pictures
-from .engine import arms, genres, weather
+from . import diction, flow, pace, pictures
+from .engine import arms, doings, genres, noises, props, weather
 from .engine.elements import move_of
 from .logic import problems
 from .profiles import _fold
@@ -16,9 +16,13 @@ from .writer import AWAKE, CONDITIONS, ELEMENTS, MOVES, ROLES, SENSE, clean_scen
 
 MAX_SCENES, MAX_BEATS = 30, 40
 PLACES = {"sunset": "vịnh đá hoàng hôn", "dawn": "bình minh trên vịnh", "night": "đêm trăng", "harbor": "bến thuyền đêm", "bamboo": "rừng trúc",
-          "snow": "núi tuyết", "red": "trời đỏ máu", "abyss": "ma vực dung nham", "ruins": "chiến trường tàn", "storm": "giông bão"}
-PLACE_WORDS = {"sunset": "hoang hon|chieu ta", "dawn": "binh minh|buoi sang|ban ngay", "harbor": "ben thuyen|ben cang|ben song", "bamboo": "truc|rung tre|luy tre|tre xanh|rung", "snow": "tuyet|bang gia",
-               "abyss": "ma vuc|dung nham|dia nguc|vuc tham", "ruins": "chien truong|do nat|hoang tan|phe tich", "red": "do mau|troi do|huyet", "storm": "giong|con bao|bao to|gio bao|mua bao|sam set|sam chop|tia set|cot set|u am", "night": "dem|anh trang|mat trang|vang trang|trang sang|trang khuya"}
+          "snow": "núi tuyết", "red": "trời đỏ máu", "abyss": "ma vực dung nham", "ruins": "chiến trường tàn", "storm": "giông bão",
+          "forest": "rừng già", "village": "làng quê", "street": "phố cổ", "camp": "doanh trại", "hall": "đại điện", "cave": "hang động", "peak": "đỉnh núi trên mây", "river": "bờ suối", "desert": "sa mạc"}
+HOURS = {"day": "ban ngày", "dusk": "chiều tối", "night": "ban đêm"}
+PLACE_WORDS = {"sunset": "hoang hon|chieu ta", "dawn": "binh minh|buoi sang|ban ngay", "harbor": "ben thuyen|ben cang|ben song", "bamboo": "truc|rung tre|luy tre|tre xanh", "snow": "tuyet|bang gia",
+               "abyss": "ma vuc|dung nham|dia nguc|vuc tham", "ruins": "chien truong|do nat|hoang tan|phe tich", "red": "do mau|troi do|huyet", "storm": "giong|con bao|bao to|gio bao|mua bao|sam set|sam chop|tia set|cot set|u am",
+               "cave": "hang|dong da|dia dao|mat that", "camp": "doanh trai|trai linh|trai|leu", "hall": "dai dien|chinh dien|cung dien|hoang cung|sanh|trong nha|quan tro|tuu lau", "street": "pho|cho|kinh thanh|thanh tran|tran nho", "village": "lang|thon|xom",
+               "peak": "dinh nui|dinh|bien may|vach nui", "river": "suoi|thac|bo song|ho nuoc", "desert": "sa mac|hoang mac|bai cat", "forest": "rung", "night": "dem|anh trang|mat trang|vang trang|trang sang|trang khuya"}
 TUNES = {"none": "không nhạc", "sad": "buồn", "tense": "căng thẳng", "battle": "đánh nhau", "memory": "hồi ức", "epic": "hào hùng", "hope": "hy vọng"}
 MOODS = {"normal": "bình thường", "calm": "điềm tĩnh", "angry": "tức giận", "sad": "buồn", "scared": "sợ hãi", "surprised": "ngạc nhiên"}
 MOOD_WORDS = {"calm": "diem tinh|binh tinh|lanh lung|lanh lung|nhe nhang|tram|tu ton|am ap|thong tha|mia mai|lanh",
@@ -34,15 +38,16 @@ SIGN_WORDS = {"village": "lang que|ngoi lang|que nha", "burning": "lang chay|boc
               "heroes": "chien binh|anh hung", "faceoff": "doi mat|doi dau|doi dien|ne tranh|ne don", "duel": "giao dau|quyet dau", "spell": "tung chieu|tung chuong|tung kiem|xuat kiem|vung kiem|ra don|tan cong", "power": "bung suc manh|suc manh|nang kiem|van cong|tu khi", "journey": "len duong|hanh trinh",
               "fly": "ngu kiem", "train": "kho luyen|luyen tap|tu luyen|luyen|tap kiem|day kiem|day vo|hoc kiem", "wounded": "trong thuong|bi thuong|bi danh bat|bi danh lui|guc xuong|nga guc", "mourn": "truoc mo|ngoi mo|tuong niem"}
 SIGN_PLACE = {s: p for _, s, p in reversed(pictures.RULES)}
-NOISES = {"thunder": "tiếng sấm", "gale": "tiếng gió rít", "rock": "tiếng đá lở", "boom": "tiếng nổ", "clang": "tiếng binh khí", "drum": "tiếng trống", "step": "tiếng bước chân", "splash": "tiếng nước"}
+NOISES = {k: v[0].lower() + v[1:] for k, v in noises.WRITTEN.items()}
 # Hành động: loại bước → tên viết trong mẫu; các cách viết khác AI hay dùng nằm ở ACTION_WORDS
 ACTIONS = {"enter": "Vào", "leave": "Rời đi", "fight": "Đánh", "shoot": "Bắn", "special": "Tung chiêu", "finish": "Đòn quyết định", "hurt": "Bị thương", "heal": "Hồi phục", "fall": "Ngã",
-           "get_up": "Đứng dậy", "kneel": "Quỳ", "train": "Luyện tập", "break_weapon": "Gãy kiếm", "get_weapon": "Nhận vũ khí", "awaken": "Thức tỉnh", "calm_down": "Hết thức tỉnh", "wait": "Im lặng"}
-ACTION_WORDS = {_fold(v): k for k, v in ACTIONS.items()} | {
+           "get_up": "Đứng dậy", "kneel": "Quỳ", "train": "Luyện tập", "break_weapon": "Gãy kiếm", "get_weapon": "Nhận vũ khí", "awaken": "Thức tỉnh", "calm_down": "Hết thức tỉnh", "wait": "Im lặng", "give": "Đưa đồ"}
+DOING_WORDS = {_fold(n): k for k, (n, _, _) in doings.DOINGS.items()} | {w: k for k, (_, ws, _) in doings.DOINGS.items() for w in ws.split("|")}
+ACTION_WORDS = {w: "act" for w in DOING_WORDS} | {_fold(v): k for k, v in ACTIONS.items()} | {
     "vao canh": "enter", "buoc vao": "enter", "xuat hien": "enter", "ra": "leave", "roi canh": "leave", "roi di": "leave", "danh nhau": "fight", "giao dau": "fight", "tan cong": "fight", "ban ten": "shoot", "phong": "shoot",
     "tung chuong": "special", "ra chieu": "special", "ket lieu": "finish", "nga xuong": "fall", "guc xuong": "fall", "guc": "fall", "dung len": "get_up", "quy xuong": "kneel", "chua lanh": "heal",
-    "cat vu khi": "get_weapon", "doi vu khi": "get_weapon", "doi hinh thai": "awaken", "khoang lang": "wait", "lang": "wait", "nghi": "wait"}
-FIELDS = {"ten tap": "title", "tua de": "title", "tieu de": "title", "noi chon": "place", "boi canh": "place", "dia diem": "place", "thoi tiet": "weather", "khong khi": "weather", "hieu ung": "weather", "nhac": "music", "nhac nen": "music",
+    "cat vu khi": "get_weapon", "doi vu khi": "get_weapon", "doi hinh thai": "awaken", "dua": "give", "trao": "give", "trao do": "give", "dua vat": "give", "trao tay": "give", "khoang lang": "wait", "lang": "wait", "nghi": "wait"}
+FIELDS = {"ten tap": "title", "tua de": "title", "tieu de": "title", "noi chon": "place", "boi canh": "place", "dia diem": "place", "thoi gian": "hour", "gio": "hour", "buoi": "hour", "dung tu trai sang phai": "row", "cho dung": "row", "vi tri dung": "row", "tieng nen": "ambient", "am thanh nen": "ambient", "thoi tiet": "weather", "khong khi": "weather", "hieu ung": "weather", "nhac": "music", "nhac nen": "music",
           "ngu canh": "context", "mo ta": "context", "chu hien": "caption", "chu hien dau canh": "caption", "chu hien tren man hinh": "caption", "ke": "narrate", "loi ke": "narrate", "nguoi ke": "narrate",
           "nguoi ke chuyen": "narrate", "nguoi dan chuyen": "narrate", "dan chuyen": "narrate", "hinh": "pics", "hinh minh hoa": "pics", "tom tat": "summary", "tom tat tap": "summary", "tom tat tap nay": "summary",
           "tinh trang": "status", "tinh trang nhan vat": "status", "tinh trang sau tap": "status", "tinh trang sau tap nay": "status", "dang do": "threads", "chuyen dang do": "threads", "chuyen con dang do": "threads", "con dang do": "threads"}
@@ -80,19 +85,23 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
         more = ["đá trơ ra" if b.result == "block" else "đá vỡ"] + [f"chiêu {form(b)}"] * bool(form(b))
     elif b.type == "get_weapon":
         more = [arms.ARMS[b.weapon].name if b.weapon in arms.ARMS else "súng" if b.weapon == "guns" else "tay không"]
+    elif b.type == "give":
+        more = [props.ITEMS[b.item or "pouch"][0].lower()]
     elif b.type == "awaken":
         more = [form(b)] * bool(form(b))
     elif b.type == "wait":
         return [f"[Im lặng] {b.seconds:g} giây" + (f", {NOISES[b.sound]}" if b.sound else "")]
-    pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish") else who
-    return [f"[{ACTIONS[b.type]}] {', '.join([pair, *more])}"]
+    pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish", "give") or b.type == "act" and target else who
+    return [f"[{doings.DOINGS[b.doing or 'look'][0] if b.type == 'act' else ACTIONS[b.type]}] {', '.join([pair, *more])}"]
 
 
 def scene_text(project: FilmProject, scene: FilmScene, number: int) -> str:
     names = {c.id: c.name for c in project.characters}
     forms = {m.id: m.name for c in project.characters for m in c.look.forms}
     rows = [f"CẢNH {number}: {scene.title}".rstrip(": "), f"Nơi chốn: {PLACES[scene.background]}"]
+    rows += [f"Thời gian: {HOURS.get(scene.hour)}"] * bool(scene.hour) + [f"Đứng từ trái sang phải: {', '.join(names[i] for i in scene.row if i in names)}"] * bool(scene.row)
     air = ", ".join(weather.AIR[k][0] for k in weather.of(scene))
+    rows += [f"Tiếng nền: {', '.join(noises.BEDS[k][0] for k in scene.ambient or ()) or 'không'}"] * (scene.ambient is not None)
     rows += [f"Không khí: {air}"] * bool(air) + [f"Nhạc: {TUNES[scene.music]}"] + [f"Ngữ cảnh: {scene.context}"] * bool(scene.context) + [f"Chữ hiện: {scene.caption}"] * bool(scene.caption)
     for b in scene.beats:
         rows += beat_text(b, lambda i: names.get(i or "", ""), lambda b: forms.get(b.form or "", ""))
@@ -146,8 +155,9 @@ CHUYỆN ĐÃ XẢY RA Ở CÁC TẬP TRƯỚC:
 CHUYỆN CÒN DANG DỞ:
 {chr(10).join(f'- {t}' for t in project.threads) or '- (chưa có)'}
 {f'{chr(10)}KỊCH BẢN GỐC, bám sát nội dung này:{chr(10)}<<<{chr(10)}{episode.source}{chr(10)}>>>{chr(10)}' if episode.source.strip() else ''}{f'{chr(10)}KỊCH BẢN HIỆN TẠI:{chr(10)}{now}{chr(10)}' if now else ''}
-ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể nên vào khoảng {round(seconds * 1.7 / 10) * 10} tiếng, phần còn lại là hành động.
+ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể nên vào khoảng {round(seconds * 1.7 / 10) * 10} tiếng, KHÔNG viết nhiều hơn; phần còn lại là hành động người xem nhìn thấy.
 
+{pace.GUIDE}
 CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không in ra): nhân vật chính muốn gì, ai cản, cái giá phải trả, cuối tập điều gì đã khác đầu tập.
 - Một mạch duy nhất: mỗi cảnh nối với cảnh trước bằng "vì thế" hoặc "nhưng", không phải "rồi sau đó". Bỏ một cảnh mà chuyện vẫn hiểu được thì cảnh đó thừa.
 - Câu đầu cảnh sau bắt vào câu cuối cảnh trước. Đổi nơi chốn hay nhảy thời gian thì có dòng Chữ hiện hoặc một câu Kể nói rõ bao lâu, ở đâu, vì sao tới đó.
@@ -158,6 +168,7 @@ CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không
 - Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
 
 {SENSE}
+{diction.guide(project.genre)}
 ĐỐI THOẠI:
 - Văn nói tự nhiên của người Việt, mỗi câu thường 6–16 tiếng, đọc thành tiếng phải xuôi.
 - Mỗi cuộc nói chuyện có người muốn điều gì đó và nói xong thì tình thế phải khác đi. Kẻ địch, người giấu chuyện mới né hay hỏi ngược; đồng đội thì giúp nhau. Câu sau trả lời đúng câu trước, không để mỗi người đọc một lời tuyên bố.
@@ -176,7 +187,7 @@ GIỚI HẠN CỦA APP:
 - Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối có một câu móc nối sang tập sau, đặt ở dòng cuối cùng.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
-TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, dòng cuối cùng có phải là câu gây tò mò không.
+TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 12 giây chỉ đứng nói, có khoảng lặng nào thừa không. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, dòng cuối cùng có phải là câu gây tò mò không.
 Nếu bạn có skill duyet-kich-ban thì dùng nó để viết và tự duyệt trước khi trả lời.
 
 TRẢ LỜI ĐÚNG MẪU SAU, chỉ có kịch bản, không giải thích thêm, không dùng bảng:
@@ -185,6 +196,8 @@ TÊN TẬP: tên ngắn
 
 CẢNH 1: tên cảnh
 Nơi chốn: rừng trúc
+Thời gian: chiều tối
+Đứng từ trái sang phải: {a}, {b}
 Không khí: gió thổi, lá bay
 Nhạc: căng thẳng
 Ngữ cảnh: tả cảnh vật, ánh sáng, gió mưa, ai đứng đâu, đang làm gì
@@ -206,8 +219,12 @@ DANG DỞ:
 - chuyện chưa giải quyết sau tập này
 
 BẢNG CHỌN:
-- Nơi chốn: {', '.join(PLACES.values())}.
-- Không khí (chọn 1–3, app vẽ được đúng những thứ này; gió làm tóc và áo choàng bay): {', '.join(v[0] for v in weather.AIR.values())}.
+- Nơi chốn: {', '.join(PLACES.values())}. ("đêm trăng", "vịnh đá hoàng hôn", "bình minh trên vịnh" đều là BỜ VỊNH, chỉ chọn khi nhân vật đang ở bờ biển.)
+- Thời gian: {', '.join(HOURS.values())}. Trời tối mà nhân vật vẫn ở chỗ cũ thì GIỮ NGUYÊN Nơi chốn, chỉ đổi Thời gian. Mọi nơi trừ bờ vịnh, bến thuyền, ma vực, trời đỏ, giông bão, đại điện, hang động đều có cả ba giờ.
+- Nơi chốn chỉ đổi khi nhân vật thật sự đi tới nơi khác; lúc đó cảnh mới phải mở bằng Chữ hiện hoặc một câu Kể nói rõ tới đâu, bao lâu sau.
+- Đứng từ trái sang phải: những người có sẵn đầu cảnh (người có dòng [Vào] thì không ghi). Các cảnh liền nhau giữ nguyên bên trái, bên phải; phe địch luôn một bên. Ai [Vào] từ bên nào thì đứng bên đó, [Rời đi] về đúng bên mình đang đứng.
+- Không khí (mặc định bỏ trống; chỉ thêm 1, nhiều nhất 2, khi thời tiết ảnh hưởng tới chuyện của cảnh, đừng cảnh nào cũng mưa gió; app vẽ được đúng những thứ này; gió làm tóc và áo choàng bay): {', '.join(v[0] for v in weather.AIR.values())}.
+- Tiếng nền (dòng "Tiếng nền: ..." dưới dòng Không khí, nghe suốt cảnh, nhiều nhất 3; bỏ dòng này thì app tự chọn theo nơi chốn và giờ giấc): {', '.join(v[0].lower() for v in noises.BEDS.values())}. Câu Kể nhắc tới tiếng gì ("sói tru", "chuông chùa", "gà gáy") thì app cũng tự phát tiếng đó.
 - Không khí và Chữ hiện: không cần thì bỏ dòng đó. Nhạc: {', '.join(TUNES.values())}.
 - Chữ hiện chỉ có một dòng, hiện ở đầu cảnh. Không viết "Hết tập", app tự có thẻ tên tập.
 - Cảm xúc trong ngoặc: {', '.join(MOODS.values())}.
@@ -223,7 +240,9 @@ BẢNG CHỌN:
   [Luyện tập] {a}, đá vỡ, chiêu tên chiêu (hoặc đá trơ ra; đánh vào đồ vật, tập phép một mình cũng dùng dòng này)
   [Thức tỉnh] {a}, tên hình thái / [Hết thức tỉnh] {a}
   [Nhận vũ khí] {a}, tên vũ khí / [Gãy kiếm] {a}
-  [Im lặng] 2 giây
+  [Đưa đồ] {a} → {friend}, tên món (chọn trong: {', '.join(v[0].lower() for v in props.ITEMS.values())}). Lời thoại có chuyện đưa, trao, "cầm lấy" thì PHẢI có dòng này ngay trước câu nói đó
+  Việc nhỏ xen vào giữa các câu nói, để cảnh luôn có gì đó xảy ra: {'; '.join(f"[{v[0]}] {a}{f' → {friend}' if k in doings.PAIRED or k == 'bow' else ''} ({v[2].replace('target', friend)})" for k, v in doings.DOINGS.items())}
+  [Im lặng] 1 giây
   [Im lặng] 2 giây, tiếng sấm      (tiếng động chọn trong: {', '.join(NOISES.values())})
 - Vũ khí có trong app:
 {groups}
@@ -307,7 +326,7 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
     people, v = [cid for _, cid in r.who(rest)], r.rest(rest)
     has = lambda *words: any(f" {w} " in v for w in words)
     b: dict = {"type": kind, "who": people[0] if people else None}
-    if kind in ("fight", "shoot", "special", "finish"):
+    if kind in ("fight", "shoot", "special", "finish", "give"):
         b["target"] = next((p for p in people[1:] if p != b["who"]), None)
     if kind in ("enter", "leave"):
         foe = any(c.id == b["who"] and is_foe(c.role) for c in r.project.characters)
@@ -332,12 +351,19 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
         b |= {"form": r.form(b["who"] or "", rest), "result": "block" if has("da tro", "tro ra", "khong vo", "that bai", "doi lai") else "hit"}
     elif kind == "get_weapon":
         b["weapon"] = "none" if _fold(label) == "cat vu khi" else arms.find(re.sub(r"^[^,:→-]*[,:→-]+", "", rest, count=1)) or arms.find(rest) or "?"
+    elif kind == "give":
+        b["item"] = props.item_in(re.sub(r"^[^,:]*[,:]", "", rest, count=1)) or props.item_in(rest) or "pouch"
+    elif kind == "act":
+        b["doing"] = DOING_WORDS[_fold(label)]
+        if b["doing"] in (*doings.PAIRED, "bow"):
+            b["target"] = next((p for p in people[1:] if p != b["who"]), None)
     elif kind == "awaken":
         b["form"] = r.form(b["who"] or "", rest)
     elif kind == "wait":
         n = re.search(r"\d+(?:[.,]\d+)?", rest)
-        b = {"type": "wait", "seconds": min(4, max(.5, float(n[0].replace(",", ".")))) if n else 1.5}
-        b["sound"] = next((k for k, v in NOISES.items() if has(_fold(v).replace("tieng ", ""))), None)
+        b = {"type": "wait", "seconds": max(.5, float(n[0].replace(",", "."))) if n else 1.0}
+        b["sound"] = noises.named(rest) or next((k for k, v in NOISES.items() if has(_fold(v).replace("tieng ", ""))), None)
+        b["seconds"] = min(b["seconds"], pace.longest(r.project.genre, bool(b["sound"])))
     return b
 
 
@@ -418,6 +444,8 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
             return skip(line, "chưa rõ nhân vật nào")
         if kind in ("fight", "shoot", "special", "finish") and not beat.get("target"):
             return skip(line, "thiếu người bị đánh")
+        if kind == "act" and beat["doing"] in doings.PAIRED and not beat.get("target"):
+            return skip(line, "thiếu người thứ hai, viết A → B")
         if beat.get("weapon") == "?":
             return skip(line, "vũ khí này không có trong app")
         if len(scene()["beats"]) >= MAX_BEATS:
@@ -514,9 +542,17 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
                     scene()["background"] = place
                 else:
                     skip(line, "nơi chốn này app chưa có, tạm dùng vịnh đá hoàng hôn")
+            elif field == "hour":
+                hour = _pick({"night": "dem|toi|khuya", "dusk": "chieu|chieu toi|hoang hon|nha nhem|chang vang", "day": "ngay|sang|trua|binh minh"}, value) if "chieu" not in _fold(value) else "dusk"
+                if hour:
+                    scene()["hour"] = hour
+            elif field == "row":
+                scene()["row"] = list(dict.fromkeys(i for _, i in r.who(value)))[:5]
             elif field == "weather":
                 known = [k for k, (label, _) in weather.AIR.items() if _fold(label) in [_fold(x) for x in re.split(r"[,;.+]| và ", value)]]
                 scene()["air"] = sorted({*known, *weather.guess(value)})
+            elif field == "ambient":
+                scene()["ambient"] = noises.named_beds(value)
             elif field == "music":
                 scene()["music"] = _named(TUNES, {"none": "khong", "sad": "bi thuong|tram buon", "tense": "hoi hop|gay can|bi an", "battle": "chien dau|kich tinh", "memory": "hoai niem|ky uc", "epic": "hung trang|oai hung", "hope": "tuoi sang|am ap"}, value) or "tense"
             elif field == "caption" and value and (scene()["beats"] or scene().get("caption")):
@@ -561,6 +597,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
             if old and "air" not in raw and old.context == new.context:  # không nói gì tới không khí thì để như cũ
                 weather.give(new, weather.of(old))
             ready.append(old.model_copy(deep=True) if old and scene_text(project, old, 1) == scene_text(project, new, 1) else new)  # cảnh chép y nguyên thì giữ cả hình, dấu duyệt
+    ready = flow.join(ready)
     draft = episode.model_copy(update={"scenes": ready})
     seconds = episode_seconds(project, draft) if ready else 0
     memory = None if status is None and threads is None else {"characters": list((status or {}).values()), "threads": threads}

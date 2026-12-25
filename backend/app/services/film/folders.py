@@ -107,7 +107,7 @@ def clear(folder: Path) -> None:
     if not folder.is_dir():
         return
     for p in _own(folder):
-        shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+        store.wipe(p) if p.is_dir() else p.unlink(missing_ok=True)
     try:
         folder.rmdir()
     except OSError:

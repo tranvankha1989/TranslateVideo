@@ -8,7 +8,7 @@ import numpy as np
 from . import draw as D
 from . import arms, elements, gear, genres, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
-from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, mix_limb, ss
+from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, _reach, mix_limb, ss, swing
 from .puppet import build, draw_fist, draw_head, draw_puppet, measure
 
 FPS = 30
@@ -51,7 +51,15 @@ class NV(Actor):
         s.mood = [(0, "normal")]  # cảm xúc câu đang nói, chỉ dùng cho nhân vật có bộ khuôn mặt
         s.hair = [(0, look.get("hair"))]
         s.aims = []
+        s.sore = None  # từ lúc nào vết thương ở cánh tay toạc ra
+        s.prone = False  # đang nằm sấp (True) hay nằm ngửa
+        s.ice = None  # [từ lúc nào, tới lúc nào] bị băng khoá chân
+        s.reach = []  # (từ, tới, tay nào, chỗ cần với tới theo thời gian): cầm, đưa, chỉ trỏ
+        s.looks = []  # (từ, tới, góc): cúi hay ngẩng đầu nhìn vật đang nói tới
+        s.cross = []  # (vung từ, chạm lúc, buông lúc, điểm hai binh khí chạm nhau, góc lúc chạm, góc lúc vung, chạm cách tay bao xa)
+        s.rides = []  # (từ, tới): đang đứng trên phi kiếm
         s.hot = []
+        s.limp = []  # lúc đang bị đánh bật: vũ khí văng theo tay, không phải đang chém
         s.hold = [(0, "guard")]
         s.drawn = []  # [lúc tuốt kiếm, lúc tra lại vào vỏ, True nếu có sẵn trên tay nên không diễn động tác rút]
         s.vis = [(0, 1)]
@@ -89,7 +97,10 @@ class NV(Actor):
             kd = next((w for a, w in reversed(s.wpn) if w in arms.SHEATH), "sword")
         up = U(p[NECK] - p[HIP])
         fw = np.array([up[1], -up[0]]) * s.turn(t)
-        if arms.SHEATH[kd][0] == "back":
+        if arms.ARMS[kd].dual:  # đôi kiếm đeo chéo sau lưng, hai chuôi ló lên hai bên vai
+            mouth = p[NECK] + (up * 8 + fw * (-46 if n == 0 else 34)) * s.k
+            d = U(fw * (.72 if n == 0 else -.72) - up * .70)
+        elif arms.SHEATH[kd][0] == "back":
             mouth, d = p[NECK] + (up * 6 - fw * 26) * s.k, U(fw * .56 - up * .83)
         else:
             wide = 24 if s.look.get("body_image") else 13
@@ -110,9 +121,18 @@ class NV(Actor):
                 return ss((t - b + 14) / 8) * (1 - ss((t - b - 1) / 8)), 1 - ss((t - b + 6) / 6), ss((t - b + 14) / 8)
         return 0., 0., 0.
 
+    def riding(s, t):
+        return any(a <= t < b for a, b in s.rides)
+
+    def mount(s, t):
+        """Món đang đạp dưới chân khi ngự kiếm: chính binh khí của mình; người không có món dài thì là một thanh kiếm ánh sáng (None)."""
+        kd = s.carried(t)
+        arm = arms.ARMS.get(kd)
+        return kd if arm and arm.use in ("blade", "pole") and not arm.dual else None
+
     def calm(s, t):
         """1 = đang đứng yên cầm vũ khí theo thế riêng, 0 = để tay theo động tác."""
-        if not s.out(t):
+        if not s.out(t) or s.riding(t):
             return 0.0
         if last(s.wpn, t) not in arms.ARMS or any(a - 1 <= t < b + 1 for a, b in s.hot):
             return 0.0
@@ -132,7 +152,7 @@ class NV(Actor):
         if not any(v > 1 for _, v in s.wound) or last(s.wound, t) < 2 or any(a - 1 <= t < b + 1 for a, b in s.hot):
             return 0.0
         i = max([k for k, g in enumerate(s.seg) if g[0] <= t] or [0])
-        rest = lambda k: k < 0 or (s.seg[k][1], s.seg[k][2]) in IDLE or (s.seg[k][1], s.seg[k][2]) == ("140_01", 101)
+        rest = lambda k: k < 0 or (s.seg[k][1], s.seg[k][2]) in IDLE or s.seg[k][1] == "@" and s.seg[k][2][-1][0] in ("kneel", "stand")
         now, old = float(rest(i)), float(rest(i - 1))
         return now + (old - now) * (1 - ss((t - s.seg[i][0]) / 10))
 
@@ -156,7 +176,7 @@ class NV(Actor):
         hurt = s.weak(t)
         if hurt > 0:  # gập người về trước, thở nặng
             d = p - p[HIP]
-            lean = hurt * (.20 if s.seg[max([k for k, g in enumerate(s.seg) if g[0] <= t] or [0])][1] != "140_01" else 0) + hurt * .035 * np.sin(t / 8)
+            lean = hurt * (.20 if s.seg[max([k for k, g in enumerate(s.seg) if g[0] <= t] or [0])][1] != "@" else 0) + hurt * .035 * np.sin(t / 8)
             for j in (CHEST, NECK, HEAD, LE, LH, RE, RH):
                 p[j] = p[j] + [s.f(t) * lean * max(0, d[j, 1]), -.5 * lean * lean * max(0, d[j, 1])]
         w = s.calm(t) if tay else 0
@@ -184,6 +204,20 @@ class NV(Actor):
             E = sh + d * la * (1 - 0.18 * min(kk, 1)) + [0, -9 * k]
             H = E + U(d + [0, 0.12]) * lb * (1 - 0.14 * min(kk, 1))
             p[e], p[j] = mix_limb(p[NECK], p[e], p[j], E, H, w)
+        for t0, t1, h, goal in (s.reach if tay else []):
+            if t0 < t < t1 + 9:
+                w = float(ss((t - t0) / 9) * (1 - ss((t - t1) / 9)))
+                e, j = (LE, LH) if h == "L" else (RE, RH)
+                E, H = _reach(p[NECK] + [0, -6 * k], np.asarray(goal(t), float), 50 * k, 49 * k, -s.f(t))
+                p[e], p[j] = mix_limb(p[NECK], p[e], p[j], E, H, w)
+        for t0, t1, turn in (s.looks if tay else []):
+            if t0 < t < t1 + 10:
+                swing(p, HEAD, float(ss((t - t0) / 10) * (1 - ss((t - t1) / 10))) * turn * s.f(t))
+        if tay and s.cross:
+            w, H, _ = s.clash(t)
+            if w > 0:
+                E, H = _reach(p[NECK] + [0, -8 * k], H, 52 * k, 52 * k, -s.f(t))
+                p[RE], p[RH] = mix_limb(p[NECK], p[RE], p[RH], E, H, w)
         if tay and s.drawn and s.carried(t) in arms.SHEATH:
             w, slide, _ = s.pull(t)
             if w > 0:  # tay đặt lên chuôi, kéo lưỡi ra khỏi vỏ
@@ -197,6 +231,18 @@ class NV(Actor):
                     bend = np.array([-s.f(t) * .8, -.6]) * np.sqrt(max(0, 53 ** 2 - (min(long / k, 104) / 2) ** 2)) * k
                     p[e], p[j] = mix_limb(p[NECK], p[e], p[j], (sh + H) / 2 + bend, H, w)
         return p
+
+    def clash(s, t):
+        """Lúc binh khí chạm nhau: (mức theo thế này 0..1, chỗ tay cầm, hướng lưỡi). Hai người dùng chung một điểm chạm nên lưỡi gác lên nhau thật."""
+        for t0, tc, t1, M, at, wind, r, *pull in s.cross:
+            if t0 < t < t1 + 6:
+                f, u = s.f(t), min(1., (t - t0) / (tc - t0)) ** 2
+                g = np.radians(wind + (at - wind) * u + (1.2 * np.sin(t * 5.1) if tc < t < t1 else 0))
+                d = np.array([np.cos(g) * f, np.sin(g)])
+                c = np.radians(at)
+                hand = np.asarray(M, float) - np.array([np.cos(c) * f, np.sin(c)]) * r + (np.array([-26 * f, 34]) if not pull else np.array([pull[0][0] * f, pull[0][1]])) * (1 - u) * s.k
+                return float(ss((t - t0) / 5) * (1 - ss((t - t1) / 6))), hand, d
+        return 0., None, None
 
     def dirh(s, t, h, p=None):
         p = s.at(t) if p is None else p
@@ -239,6 +285,11 @@ class NV(Actor):
                 x, y = np.arctan2(v[1], v[0]), np.arctan2(g[1], g[0])
                 x += ((y - x + np.pi) % (2 * np.pi) - np.pi) * w
                 v = np.array([np.cos(x), np.sin(x)])
+        w, _, g = s.clash(t) if s.cross else (0., None, None)
+        if w > 0:
+            x, y = np.arctan2(v[1], v[0]), np.arctan2(g[1], g[0])
+            x += ((y - x + np.pi) % (2 * np.pi) - np.pi) * w
+            v = np.array([np.cos(x), np.sin(x)])
         L = arm.tip * s.k
         tip = p[RH] + U(v) * L
         tip[1] = max(tip[1], min(6.0, p[RH][1]))
@@ -270,6 +321,7 @@ class Canh:
         s.say = []
         s.txt = []
         s.slow = []
+        s.roll = []  # (từ, tới, độ): máy quay nghiêng
         s.stop = []
         s.shk = []
         s.flash = []
@@ -281,6 +333,7 @@ class Canh:
         s.rain = 0
         s.air, s.wind, s.bolts = [], 0.0, []  # không khí của cảnh, xem weather.py
         s.dim = []
+        s.gusts = []  # những đoạn cao trào: mưa gió mạnh lên
         s.fin = 8
         s.fout = 0
         s.fcol = 0
@@ -316,7 +369,7 @@ class Canh:
         s.shots.append((t, ta, mz, tgt, out, a, h))
         pan = np.clip(mz[0] / 1500, -0.4, 0.4)
         if last(a.wpn, t) in arms.SHOOTS:
-            s.sfx.append((t, "swoosh", 0.8, pan))
+            s.sfx.append((t, "loose" if "bow" in str(last(a.wpn, t)) else "swoosh", 0.8, pan))
         else:
             s.shk.append((t, 7))
             s.sfx.append((t, "gun", 0.9, pan))
@@ -559,7 +612,7 @@ def gripping(c, q):
     """Tay nào đang nắm chuôi vũ khí ("a" tay thuận, "b" tay kia); pháp bảo, cung và ám khí thì tay vẫn xoè."""
     kd = last(c.wpn, q)
     arm = arms.ARMS.get(kd)
-    if not arm or arm.use not in ("blade", "pole") or not c.out(q) or not c.look.get("body_image") or (c.calm(q) > .5 and last(c.hold, q) == "back"):
+    if c.riding(q) or not arm or arm.use not in ("blade", "pole") or not c.out(q) or not c.look.get("body_image") or (c.calm(q) > .5 and last(c.hold, q) == "back"):
         return ""  # giấu sau lưng thì vũ khí nằm sau người, không thấy nắm tay
     return "ab" if arm.dual else "a"
 
@@ -572,7 +625,7 @@ def scabbards(im, v, c, p, q0, mono=None):
         kd = next((w for a, w in reversed(c.wpn) if w in arms.SHEATH), "sword")
     if kd not in arms.SHEATH:
         return
-    inside = not broken and (not c.out(q0) or last(c.wpn, q0) != kd)
+    inside = not broken and not (c.riding(q0) and c.mount(q0)) and (not c.out(q0) or last(c.wpn, q0) != kd)
     for n in (1, 0) if arms.ARMS[kd].dual else (0,):
         a, d = c.hilt(q0, p, n)
         arms.scabbard(im, None, kd, v.p(*a), v.p(*(a + d * 100)), v.z * c.k, c.f(q0), q0, inside, mono)
@@ -719,7 +772,7 @@ def weapon(im, fx, v, c, p, q0, E):
     form = last(c.awake, q0)
     kd = last(c.wpn, q0)
     z = v.z * c.k
-    if kd in arms.SHEATH and not c.out(q0):
+    if kd in arms.SHEATH and not c.out(q0) or c.riding(q0):  # ngự kiếm thì binh khí ở dưới chân, hai tay để không
         return
     if kd == "guns":
         for h in ("L", "R"):
@@ -824,13 +877,34 @@ def ride(f, fx, v, c, p, q, t0, off):
     x, y = c.x(q), min(p[LF][1], p[RF][1]) - 16 * k
     if q > off:
         x, y = x + side * 60 * (q - off), y + 1.6 * (q - off) ** 1.5
-    a, b = np.array(v.p(x - side * 150 * k, y - 4)), np.array(v.p(x + side * 150 * k, y + 10))
+    tilt = float(np.clip((c.at(q + 1, False)[HIP, 1] - c.at(q - 1, False)[HIP, 1]) / 90, -.13, .13)) + .03 * np.sin(q / 11)
+    a, b = np.array(v.p(x - side * 150 * k, y - 150 * k * tilt)), np.array(v.p(x + side * 150 * k, y + 150 * k * tilt))
+    kd = c.mount(q)
+    if kd and q > off:  # xuống đất thì binh khí bay ngược về tay hoặc về vỏ
+        u = float(ss((q - off) / 13))
+        if u >= 1:
+            return
+        x, y = c.x(q), c.at(off - .01, False)[[LF, RF], 1].min() - 16 * k
+        h, tip = c.sword(q, p)
+        lift = np.array([-side * 90 * k, 60 * k]) * np.sin(np.pi * u)
+        a = np.array(v.p(*(np.array([x - side * 150 * k, y]) * (1 - u) + h * u + lift)))
+        b = np.array(v.p(*(np.array([x + side * 150 * k, y]) * (1 - u) + tip * u + lift)))
     for n in range(7):  # vệt sáng kéo theo sau
         r = RR[(n * 19 + 3) % 6000]
         o = np.array([-side * (40 + 300 * r[0]) * z, (r[1] - .5) * 60 * z])
         e = np.array([-side * (90 + 130 * r[2]) * z, 0])
         line(f, a + o, a + o + e, bgr(196, 236, 255), (1.5 + 3 * r[3]) * z)
         line(fx, (a + o) / 2, (a + o + e) / 2, (.5, .36, .12), 4 * z)
+    if kd:
+        arm = arms.ARMS[kd]
+        tail = 150 if arm.use == "pole" else 0  # gậy, thương còn phần cán phía sau tay cầm
+        size = z * (1 + (max(1., 285 / (arm.tip + tail)) - 1) * (1 - (float(ss((q - off) / 13)) if q > off else 0)))
+        d = U(b - a)
+        base = (a + b) / 2 - d * (arm.tip - tail) * .47 * size if q <= off else a
+        glow = arms.Pen(f, fx, base, d, z, side, q, 0)
+        glow.glow([(-tail * size / z, 0), (arm.tip * size / z, 0)], 34, bgr(120, 220, 255), .75)
+        arms.draw(f, fx, kd, base, base + d * 100 * size, size, side, q, .3)
+        return
     pen = arms.Pen(f, fx, a + U(b - a) * 40 * z, U(b - a), z * 1.45, 1, q, 0)
     pen.glow([(-10, 0), (175, 0)], 30, bgr(120, 220, 255), .9)
     pen.grip(22, bgr(230, 236, 250), bgr(120, 200, 255), 12)
@@ -954,11 +1028,13 @@ def _world(S, i):
         behind = c.calm(q) > .5 and last(c.hold, q) == "back"
         if behind:
             weapon(f, fx, v, c, p, q, 0.22 if kd == "sword" else 0)
-        if kd in BLADES and c.out(q) and any(a <= q < b + 5 for a, b in c.hot):  # đổi thế cầm thì không để lại vệt chém
+        if kd in BLADES and c.out(q) and any(a <= q < b + 5 for a, b in c.hot) and not any(a <= q < b for a, b in c.limp):  # đổi thế cầm thì không để lại vệt chém
             trail(f, fx, v, c, q, 0.7)
         man(f, v, c, p, i, q, mouth=amp if who == c.id else 0)
         level = last(c.wound, q)
-        if level and S.genre.blood:
+        if c.sore is not None and q >= c.sore and level < 3:
+            pass  # vết thương nằm ở cánh tay, vfx.bleed đã vẽ
+        elif level and S.genre.blood:
             wounds.paint(f, v, c, p, q, level, max(t for t, n in c.wound if t <= max(q, 0)))
         elif level > 1:
             wounds.dizzy(f, v, p, q, c.k)
@@ -1095,7 +1171,7 @@ def _world(S, i):
             d[4],
             24,
             int(d[0]) % 50,
-            bgr(190, 150, 120) if S.nen not in ("night", "harbor", "snow") else bgr(86, 96, 124) if S.nen != "snow" else bgr(214, 222, 234),
+            bgr(190, 150, 120) if S.nen not in ("night", "harbor", "snow") and not str(S.nen).endswith("@night") else bgr(86, 96, 124) if not str(S.nen).startswith("snow") else bgr(214, 222, 234),
             0.7,
             d[5],
         )
@@ -1103,7 +1179,7 @@ def _world(S, i):
     if S.nen and S.art.get("fg") is not None:
         f = D.fg(f, v, S.art)
     if S.rain:
-        f = rain(f, i, S.rain, -0.22 - 0.4 * S.wind)
+        f = rain(f, i, S.rain * (.35 + .5 * weather.level(S, q)), -0.18 - 0.3 * S.wind)
     if S.air:
         f = weather.draw(S, f, i, v)
     for n, (t0, kd, a, vc, j) in enumerate(S.HIT):
@@ -1130,7 +1206,11 @@ def _world(S, i):
 
 def frame(S, i):
     q = S.CLK[i]
-    f = cv2.multiply(genres.grade(_picture(S, i), S.genre), D.VG, dtype=cv2.CV_8U)
+    pic = _picture(S, i)
+    for t0, t1, deg in S.roll:
+        if t0 <= q < t1:  # phóng nhẹ cho góc khung không hở
+            pic = cv2.warpAffine(pic, cv2.getRotationMatrix2D((W / 2, Ht / 2), deg, 1 + abs(deg) * .022), (W, Ht), borderMode=cv2.BORDER_REFLECT)
+    f = cv2.multiply(genres.grade(pic, S.genre), D.VG, dtype=cv2.CV_8U)
     b = 0
     for k, (t, o) in enumerate(S.bar):
         if t <= q:

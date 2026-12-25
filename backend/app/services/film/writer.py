@@ -11,9 +11,9 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import pictures
+from . import diction, flow, pace, pictures
 from .engine import arms
-from .engine import genres, weather
+from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
 from .engine.elements import move_of
 from .timing import episode_seconds
@@ -25,11 +25,17 @@ FAILED = (FilmError, LyricsError, KeyError, TypeError, ValueError)  # AI không 
 FORMAT = """
 ĐỊNH DẠNG PHÂN CẢNH (JSON). Mỗi phân cảnh ở MỘT bối cảnh, dài 15–40 giây, gồm 5–12 bước:
 {"title": "tên ngắn", "context": "1–2 câu tả ngữ cảnh: ở đâu, ai đang làm gì, không khí",
- "background": "sunset|dawn|night|harbor|bamboo|snow|red|abyss|ruins|storm", "air": ["các hiệu ứng không khí thấy được, đúng với context, thường 0–2 cái"],
+ "background": "sunset|dawn|night|harbor|bamboo|snow|red|abyss|ruins|storm|forest|village|street|camp|hall|cave|peak|river|desert", "hour": "day|dusk|night",
+ "row": ["id những người có sẵn đầu cảnh, từ trái sang phải; bỏ trống thì máy tự xếp"], "air": ["các hiệu ứng không khí thấy được, đúng với context, mặc định để trống; chỉ thêm 1, nhiều nhất 2, khi thời tiết ảnh hưởng tới chuyện của cảnh"],
+ "ambient": ["tiếng nền nghe suốt cảnh, nhiều nhất 3; bỏ hẳn mục này thì máy tự chọn theo nơi chốn và giờ giấc: @NEN@"],
  "caption": "chữ hiện đầu cảnh như 'Mười năm sau', thường để trống", "music": "none|sad|tense|battle|memory|epic|hope",
  "beats": [các bước theo thứ tự]}
 Bối cảnh: sunset = vịnh đá hoàng hôn, dawn = bình minh trên vịnh, night = đêm trăng, harbor = bến thuyền ban đêm,
-bamboo = rừng trúc, snow = núi tuyết, red = trời đỏ máu, abyss = ma vực dung nham, ruins = chiến trường tàn đầy gươm gãy, storm = giông bão u ám.
+bamboo = rừng trúc, snow = núi tuyết, red = trời đỏ máu, abyss = ma vực dung nham, ruins = chiến trường tàn đầy gươm gãy, storm = giông bão u ám,
+forest = rừng già, village = làng quê nhà tranh, street = phố cổ đèn lồng, camp = doanh trại lều da thú, hall = đại điện trong nhà, cave = hang động tinh thể, peak = đỉnh núi trên biển mây,
+river = bờ suối có thác, desert = sa mạc. Chọn nơi theo đúng địa lý của chuyện: đi từ nơi này sang nơi khác phải có đường đi và thời gian hợp lý, đừng nhảy qua lại.
+sunset, dawn, night đều là BỜ VỊNH ở ba giờ khác nhau: chỉ dùng khi nhân vật ở bờ biển. Trời tối mà nhân vật vẫn ở chỗ cũ thì GIỮ NGUYÊN background, đổi hour thành "night".
+hour = giờ trong ngày, dùng được cho mọi nơi; các cảnh liền nhau phải nối giờ hợp lý.
 Hiệu ứng air: @AIR@. Gió làm tóc, áo choàng, dải khăn bay.
 CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"say","who","target","text","emotion":"normal|calm|angry|sad|scared|surprised"}  một câu thoại
@@ -55,6 +61,9 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"get_up","who"}  đứng dậy; {"type":"kneel","who"}  quỳ xuống
 - {"type":"train","who","result":"block|hit","form"}  luyện tập với tảng đá: block = đá trơ ra, bị dội lại; hit = đá vỡ. Có form thì dùng chiêu đó.
   Tập kiếm, chém đá, thị phạm chiêu thức thì dùng bước này, đừng cho đồng đội đánh nhau.
+- {"type":"give","who","target","item":"@DO@"}  who bước tới lấy món đồ ra đưa tận tay target, target đón lấy rồi cất đi.
+  Lời thoại có chuyện đưa, trao, "cầm lấy" thì PHẢI có bước này ngay trước câu nói đó, không thì người xem chẳng thấy đưa gì.
+@VIEC@
 - {"type":"break_weapon","who"}  kiếm của who gãy (chỉ khi who đang cầm kiếm lành)
 - {"type":"get_weapon","who","weapon":"id vũ khí"}  nhận hoặc cất vũ khí (none = cất). KHO VŨ KHÍ:
 @KHO@
@@ -62,8 +71,8 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"awaken","who","form":"id hình thái của who, bỏ trống nếu người đó chưa có hình thái nào"}  who thức tỉnh: trời tối lại, sức mạnh
   bung ra theo hệ của hình thái, dấu ấn và vũ khí phát sáng. Đang thức tỉnh mà dùng bước này với form khác là đổi hình thái.
   Các bước đánh và "special" sau đó tự mang hiệu ứng của hệ đang dùng. Giữ nguyên qua các cảnh sau cho tới khi có bước {"type":"calm_down","who"} (trở lại bình thường)
-- {"type":"wait","seconds":0.5-4,"sound":"thunder(sấm)|gale(gió rít)|rock(đá lở)|boom(tiếng nổ)|clang(binh khí va nhau)|drum(trống trận)|step(bước chân)|splash(tiếng nước)"}  khoảng lặng; sound là tiếng động vang lên lúc đó, không có thì bỏ
-""".replace("@KHO@", arms.listing()).replace("@HINH@", pictures.GUIDE).replace("@AIR@", ", ".join(f"{k} = {v[0]}" for k, v in weather.AIR.items()))
+- {"type":"wait","seconds":0.5-4,"sound":"@TIENG@"}  khoảng lặng; sound là tiếng động vang lên lúc đó, không có thì bỏ. Không có tiếng thì tối đa 1 giây, cả tập tối đa 2 lần
+""".replace("@VIEC@", doings.GUIDE).replace("@TIENG@", "|".join(f"{k}({v[0].lower() + v[1:]})" for k, v in noises.NAMES.items())).replace("@NEN@", ", ".join(f"{k} = {v[0].lower()}" for k, v in noises.BEDS.items())).replace("@DO@", "|".join(f"{k}({v[0]})" for k, v in props.ITEMS.items())).replace("@KHO@", arms.listing()).replace("@HINH@", pictures.GUIDE).replace("@AIR@", ", ".join(f"{k} = {v[0]}" for k, v in weather.AIR.items()))
 
 RULES = """
 QUY TẮC VIẾT:
@@ -88,7 +97,7 @@ QUY TẮC VIẾT:
   + Mỗi cảnh là hậu quả của cảnh trước ("vì thế nên…", "nhưng rồi…"), không phải "rồi sau đó". Bỏ một cảnh đi mà chuyện vẫn hiểu được thì cảnh đó thừa.
   + Biến cố lớn phải có dấu hiệu trước: cuối cảnh yên bình cho một điều lạ (gió đổi chiều, chim im bặt, ai đó khựng lại giữa câu) rồi cảnh sau mới xảy ra.
     Kẻ địch mạnh thì người xem thấy điềm báo và phản ứng của nhân vật trước, hắn xuất hiện sau, rồi mới đánh.
-  + Câu hoặc bước đầu của cảnh sau bắt vào câu cuối của cảnh trước. Nhảy thời gian hay đổi nơi chốn thì có caption hoặc một câu kể ngắn nói rõ bao lâu, ở đâu, vì sao tới đó.
+  + Câu hoặc bước đầu của cảnh sau bắt vào câu cuối của cảnh trước. Ai đứng bên trái, bên phải thì giữ nguyên qua các cảnh liền nhau; rời đi về đúng bên mình đang đứng, quay lại cũng từ bên đó. Nhảy thời gian hay đổi nơi chốn thì có caption hoặc một câu kể ngắn nói rõ bao lâu, ở đâu, vì sao tới đó.
   + Kẻ địch được nhắc tên thế nào thì giữ đúng một tên đó. Ai bị đánh gục thì phải cho biết sau đó họ ra sao.
   + Trời đất đổi giữa hai cảnh liền nhau cùng chỗ (bình minh → trời đỏ máu) phải do biến cố trong truyện gây ra và có người nhận ra. Máy tự làm đoạn mây kéo tới giữa hai cảnh.
 - Đánh nhau phải có lý do và làm thay đổi tình thế. Xen lời thoại giữa các hiệp đánh; không quá 2 bước đánh liền nhau.
@@ -202,7 +211,7 @@ def _script(scenes: list[FilmScene]) -> str:
         d["air"] = weather.of(s)
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
-                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "awaken": ("who", "form"),
+                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing"), "awaken": ("who", "form"),
                 "train": ("who", "result", "form")}
         d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area")}} for b in d["beats"]]
         for b in d["beats"]:
@@ -248,7 +257,7 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         if kind == "special" and shield and shield not in (b["who"], b["target"]) and b.get("result") != "block":
             b["shield"] = shield
         b["area"] = kind == "special" and b.get("area") is True and not shield
-        if kind in ("fight", "shoot", "special", "finish") and (not b["target"] or b["target"] == b["who"]):
+        if kind in ("fight", "shoot", "special", "finish", "give") and (not b["target"] or b["target"] == b["who"]):
             continue
         if kind != "wait" or b.get("sound") not in SOUNDS:
             b.pop("sound", None)
@@ -259,6 +268,21 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
             b.pop(k, None)
         if kind == "narrate":
             b["pics"] = own.get(b["text"]) or pictures.clean(pics, project) or pictures.guess(b["text"], project)
+        item = b.pop("item", None)
+        if kind == "give":
+            b["item"] = item if item in props.NAMES else props.item_in(str(item or "")) or "pouch"
+        doing = b.pop("doing", None)
+        if kind == "act":
+            if doing not in doings.DOINGS or doing in doings.PAIRED and b["target"] in (None, b["who"]):
+                continue
+            b["doing"] = doing
+            if doing not in doings.PAIRED and doing != "bow":
+                b["target"] = None
+        elif kind == "wait":  # khoảng lặng dài không có gì để xem
+            try:
+                b["seconds"] = min(float(b.get("seconds") or 1), pace.longest(project.genre, bool(b.get("sound"))))
+            except (TypeError, ValueError):
+                b["seconds"] = 1.0
         if kind == "get_weapon":
             b["weapon"] = arms.find(b.get("weapon")) or "none"
         else:
@@ -272,15 +296,23 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
             beats.append(FilmBeat(**b))
         except ValidationError as exc:
             logger.warning(f"🎬 [Phim] Bỏ một bước AI viết sai: {exc.errors()[0].get('msg')} {b}")
-    data = {k: raw[k] for k in ("title", "context", "background", "rain", "prop", "caption", "music") if raw.get(k) is not None}
+    data = {k: raw[k] for k in ("title", "context", "background", "rain", "prop", "caption", "music", "hour") if raw.get(k) is not None}
     for k, n in (("title", 120), ("context", 800), ("caption", 60)):
         if k in data:
             data[k] = str(data[k])[:n]
-    for k in ("background", "prop", "music"):  # giá trị lạ thì dùng mặc định
+    for k in ("background", "prop", "music", "hour"):  # giá trị lạ thì dùng mặc định
         try:
             FilmScene(**{k: data[k]}) if k in data else None
         except ValidationError:
             data.pop(k)
+    row = raw["row"] if isinstance(raw.get("row"), list) else old.row if old else []
+    beds = raw.get("ambient") if isinstance(raw.get("ambient"), list) and raw.get("ambient") else old.ambient if old else None
+    data["ambient"] = None if beds is None else [k for k in dict.fromkeys(beds) if k in noises.BEDS][:noises.MOST]
+    if beds and not data["ambient"]:
+        data["ambient"] = None
+    data["row"] = list(dict.fromkeys(i for i in map(fix, row) if i))[:5]
+    if old and "hour" not in data and data.get("background", old.background) == old.background:
+        data["hour"] = old.hour
     if old and old.background_image and data.get("background", old.background) == old.background:
         data.update(background_image=old.background_image, background_frame=old.background_frame)
     if old:
@@ -298,9 +330,12 @@ def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote
     """Lỗi máy tự thấy chắc chắn, không cần hỏi AI."""
     names, notes = {c.id: c.name for c in project.characters}, []
     weapons = start_weapons(project, episode.id)
+    leaps = flow.jumps(episode.scenes)
     for s in episode.scenes:
         now = dict(weapons[s.id])
         say = lambda problem, fix="", severity="high": notes.append(ReviewNote(scene_id=s.id, severity=severity, problem=problem[:500], fix=fix, auto=True))
+        if s.id in leaps:
+            say(leaps[s.id], "Thêm Chữ hiện đầu cảnh như \"Hai ngày sau, dưới chân núi\", hoặc một câu kể nói vì sao họ tới đây.", "low")
         if not s.beats:
             say("Cảnh này chưa có bước nào.", "Thêm bước hoặc xoá cảnh.")
         for b in s.beats:
@@ -314,7 +349,11 @@ def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote
             if b.type == "break_weapon" and (now.get(b.who) == "broken" or now.get(b.who) not in arms.BREAKABLE):
                 state = "kiếm đã gãy từ trước" if now.get(b.who) == "broken" else "không cầm kiếm"
                 say(f"{who} {state} nên không thể gãy kiếm ở đây.", "Bỏ bước gãy kiếm, hoặc cho nhận kiếm mới trước đó.")
+            for word, better in diction.lapses(project.genre, b.text) if b.type in ("say", "narrate") else ():
+                say(f"Chữ \"{word}\" trong câu của {who or 'người kể'} lạc văn phong {genres.style(project.genre).name}.", f"Nên nói kiểu: {better}.")
             now = next_weapons(now, {"beats": [b.model_dump()]})
+    for k, problem, fix in pace.notes(project, episode.scenes):
+        notes.append(ReviewNote(scene_id=episode.scenes[k].id if k >= 0 else "", severity="low" if k >= 0 else "high", problem=problem[0].upper() + problem[1:], fix=fix, auto=True))
     return notes
 
 
@@ -393,7 +432,8 @@ class Writer:
             f"{_story(project, episode)}\n{_source(episode)}"
             f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ, tiếp nối hợp lý')}\n"
             f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, mỗi cảnh trung bình 20 giây. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
-            "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. Viết ngắn hơn là phim bị thiếu giờ.\n{FORMAT}{RULES}{TALK}\n"
+            "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. Viết ngắn hơn là phim bị thiếu giờ.\n"
+            f"{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"title": "tên tập", "summary": "tóm tắt tập 3–5 câu, ghi rõ kết cục", "scenes": [phân cảnh]}',
             .9, self._need_scenes(project))
         new = episode.model_copy(deep=True)
@@ -402,7 +442,7 @@ class Writer:
         kept = episode.title if episode.source.strip() else ""  # tên tập người dùng đã xem lúc nhập file
         new.title = str(kept or data.get("title") or episode.title or "")[:120]
         new.summary = str(data.get("summary") or "")[:1500]
-        new.scenes = [s for s in (clean_scene(r, project) for r in data["scenes"][:30]) if s.beats]
+        new.scenes = flow.join([s for s in (clean_scene(r, project) for r in data["scenes"][:30]) if s.beats])
         draft = project.model_copy(deep=True)
         draft.episodes[project.episodes.index(episode)] = new
         self.report("Người kiểm duyệt đang đọc", .5)
@@ -415,6 +455,7 @@ class Writer:
             if any(n.severity == "high" for n in new.review.notes):
                 self.report("Sửa theo góp ý của người kiểm duyệt", .68)
                 await self.improve(draft, new, .85)
+                await self.restyle(draft, new, 1)
         except FAILED as exc:  # hết lượt AI giữa chừng: vẫn trả kịch bản đã viết, các bước còn lại có nút bấm riêng
             logger.warning(f"🎬 [Phim] Giữ kịch bản đã viết, bỏ bước sau: {exc}")
         return new
@@ -428,15 +469,19 @@ class Writer:
                 return
             self.report(f"Kịch bản mới được {_clock(now)}, đang viết thêm cho đủ {_clock(goal)}", progress + .04 * k)
             free = 30 - len(episode.scenes)
+            still = [f"{episode.scenes[i].id}: {what}" for i, what, _ in pace.notes(project, episode.scenes) if i >= 0]
+            stuck = f". Ưu tiên các cảnh đang đứng lại: {' | '.join(still)}" if still else ""
             ask = self._ask(
                 "Bạn là biên kịch. Kịch bản dưới đây NGẮN HƠN thời lượng cần có. Viết dày thêm, không thay đổi diễn biến chính, thứ tự và kết cục.\n"
                 f"{_story(project, episode)}\n{_source(episode)}KỊCH BẢN HIỆN TẠI (dài {now:.0f} giây):\n{_script(episode.scenes)}\n"
                 f"CẦN: {goal:.0f} giây, tức thêm khoảng {goal - now:.0f} giây nữa. Cách tính: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây; fight 7 giây (long 11), special 5, "
                 "finish, awaken, train 4, enter, leave 2, các bước khác 2.\n"
-                "CÁCH LÀM DÀY, theo thứ tự ưu tiên: (1) thêm qua lại lời thoại để thấy tính cách và mâu thuẫn; (2) trận đánh chia nhiều hiệp, có lúc bị dồn, có phản công, "
-                "xen câu nói ngắn; (3) thêm phản ứng của người chứng kiến; (4) chèn cảnh mới nối hai cảnh đang nhảy cóc"
-                + (f" (tối đa {free} cảnh)" if free > 0 else "; kịch bản đã đủ 30 cảnh nên KHÔNG chèn cảnh mới") + ". Không lặp ý, không thêm câu thừa cho đủ giờ.\n"
-                f"{FORMAT}{RULES}{TALK}\n"
+                "CÁCH LÀM DÀY, theo thứ tự ưu tiên: (1) thêm tình tiết mới có hậu quả, nảy ra từ chuyện đang có "
+                "(bị theo dõi, bẫy, có người cần cứu, tìm ra dấu vết), cần thì chèn cảnh mới"
+                + (f" (tối đa {free} cảnh)" if free > 0 else "; kịch bản đã đủ 30 cảnh nên KHÔNG chèn cảnh mới")
+                + "; (2) trận đánh chia nhiều hiệp, có lúc bị dồn, có phản công; (3) việc nhân vật làm trong lúc nói (bước act, give, enter, leave); (4) sau cùng mới tới lời thoại. KHÔNG thêm bước wait"
+                + stuck + ". Không lặp ý, không thêm câu thừa cho đủ giờ.\n"
+                f"{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
                 'Trả về JSON chỉ gồm cảnh được viết dày thêm và cảnh mới: {"scenes": [{"id": "id cảnh cũ được thay, bỏ trống nếu là cảnh mới", '
                 '"after": "id cảnh cũ đứng ngay trước cảnh mới", ...phân cảnh đủ toàn bộ các bước}]}', .8, self._need_scenes(project))
             try:
@@ -482,7 +527,8 @@ class Writer:
                 if id(b) in order:
                     rows.append(f"{order[id(b)]}. {who or 'Người kể chuyện'}{f' nói với {to}' if to else ''} [{b.emotion}]: {b.text}")
                 else:
-                    rows.append(f"   (hành động: {who} {b.type} {to})")
+                    did = doings.DOINGS[b.doing or "look"][0].lower() if b.type == "act" else b.type
+                    rows.append(f"   (hành động: {who} {did} {to})")
 
         def check(d):
             if not any(str(x.get("text") or "").strip() for x in d["lines"]):
@@ -490,7 +536,7 @@ class Writer:
 
         data = await self._ask(
             "Bạn là người biên tập lời thoại phim, giỏi làm cho nhân vật nói như người thật. Viết lại lời thoại của tập phim này cho có chất.\n"
-            f"{_story(project, episode)}\n{_source(episode)}{TALK}\n"
+            f"{_story(project, episode)}\n{_source(episode)}{TALK}{diction.guide(project.genre)}\n"
             "GIỮ NGUYÊN: diễn biến, ai nói với ai, thông tin mà câu sau cần tới, cách xưng hô đã ghi ở từng nhân vật. "
             + ("Lời thoại có sẵn trong kịch bản gốc thì chỉ chỉnh nhẹ cho xuôi. " if episode.source.strip() else "")
             + "Câu nào đùa cợt hay lạc đề trong lúc nguy cấp thì viết lại hẳn cho đúng tình cảnh. Mỗi câu thường 6–16 tiếng. Câu nào đã hay thì để nguyên và không cần ghi lại.\n"
@@ -503,6 +549,38 @@ class Writer:
                 b.text = text
                 if b.type == "say" and x.get("emotion") in ("normal", "calm", "angry", "sad", "scared", "surprised"):
                     b.emotion = x["emotion"]
+        await self.restyle(project, episode)
+
+    async def restyle(self, project: FilmProject, episode: FilmEpisode, tries: int = 2) -> None:
+        """Cửa chặn văn phong: câu nào máy còn thấy lạc thể loại thì bắt viết lại, chỉ nhận câu thay đã sạch."""
+        names = {c.id: c.name for c in project.characters}
+        for _ in range(tries):
+            lines = [b for s in episode.scenes for b in spoken(s)]
+            bad = {n: b for n, b in enumerate(lines) if diction.lapses(project.genre, b.text)}
+            if not bad:
+                return
+            rows = []
+            for n, b in bad.items():
+                near = " / ".join(x.text for x in lines[max(0, n - 1):n])
+                fault = "; ".join(f"«{w}» → {better}" for w, better in diction.lapses(project.genre, b.text))
+                rows.append(f"{n}. {names.get(b.who or '', 'Người kể')}: {b.text}\n   câu trước: {near or '(không có)'}\n   lỗi: {fault}")
+
+            def check(d):
+                if not any(int(x["n"]) in bad and str(x["text"]).strip() for x in d["lines"]):
+                    raise ValueError("Không có câu nào")
+
+            try:
+                data = await self._ask(
+                    f"Bạn là người giữ văn phong cho phim thể loại {genres.style(project.genre).name}. Viết lại các câu lạc giọng dưới đây. Giữ ý, giữ cách xưng hô, độ dài gần như cũ.\n"
+                    f"{diction.guide(project.genre)}CÁC CÂU:\n{chr(10).join(rows)}\n"
+                    'Trả về JSON: {"lines": [{"n": số, "text": "câu mới"}]}', .6, check)
+            except FAILED as exc:  # câu còn lại vẫn bị kiểm duyệt và bước soát lời báo ra
+                logger.warning(f"🎬 [Phim] Chưa sửa được văn phong: {exc}")
+                return
+            for x in data["lines"]:
+                b, text = bad.get(int(x["n"])), " ".join(str(x["text"]).split())
+                if b is not None and text and len(text) <= 240 and not diction.lapses(project.genre, text):
+                    b.text = text
 
     async def proof(self, project: FilmProject, episode: FilmEpisode) -> FilmProof:
         """Soát lời trước khi dựng: chỉ bắt lỗi chắc chắn, mỗi lỗi kèm câu thay thế. Không tự sửa gì."""
@@ -516,7 +594,8 @@ class Writer:
                     rows.append(f"{len(beats)}. " + (f"(khoảng lặng, tiếng động: {b.sound or 'không có'})" if b.type == "wait" else
                                                      f"{who or 'Người kể chuyện'}{f' nói với {to}' if to else ''}: {b.text}"))
                 else:
-                    rows.append(f"   (hành động: {who} {b.type} {to})")
+                    did = doings.DOINGS[b.doing or "look"][0].lower() if b.type == "act" else b.type
+                    rows.append(f"   (hành động: {who} {did} {to})")
 
         def check(d):
             [int(x["n"]) for x in d["items"]]
@@ -531,8 +610,9 @@ class Writer:
             "- name: nhắc \"cậu bé đó\", \"hắn\", hoặc một cái tên mà người xem chưa được cho biết là ai;\n"
             "- promise: ai đó hứa hoặc hẹn mà tới hết tập không làm, cũng không nhắc lại; sửa vào MỘT câu về sau, chỗ hợp nhất để giữ lời, và chỉ dùng điều kịch bản đã cho biết;\n"
             f"- sound: nhân vật nói về một tiếng động mà khoảng lặng ngay trước đó không có tiếng; trả về số của khoảng lặng đó và \"sound\" là một trong {', '.join(SOUNDS)}, để text rỗng.\n"
-            "Lời hay dở, sở thích hành văn thì KHÔNG báo. Câu thay phải giữ ý, giữ giọng người nói, chỉ sửa chỗ sai, viết trọn cả câu, dưới 45 tiếng. Mỗi số chỉ ghi một lần; một câu có nhiều lỗi thì sửa gộp. Không có lỗi thì items rỗng.\n"
-            'Trả về JSON: {"items": [{"n": số, "kind": "spelling|unclear|name|promise|sound", "problem": "sai chỗ nào, một câu tiếng Việt dễ hiểu", "text": "câu thay trọn vẹn", "sound": ""}]}', .1, check, 45.0)
+            + self._style(project, beats) +
+            "Lời hay dở, sở thích hành văn khác thì KHÔNG báo. Câu thay phải giữ ý, giữ giọng người nói, chỉ sửa chỗ sai, viết trọn cả câu, dưới 45 tiếng. Mỗi số chỉ ghi một lần; một câu có nhiều lỗi thì sửa gộp. Không có lỗi thì items rỗng.\n"
+            'Trả về JSON: {"items": [{"n": số, "kind": "spelling|unclear|name|promise|style|sound", "problem": "sai chỗ nào, một câu tiếng Việt dễ hiểu", "text": "câu thay trọn vẹn", "sound": ""}]}', .1, check, 45.0)
         items: dict[str, ProofItem] = {}
         for x in data["items"]:
             n, text = int(x["n"]), " ".join(str(x.get("text") or "").split())
@@ -542,9 +622,16 @@ class Writer:
             wait = b.type == "wait"
             if (sound not in SOUNDS or sound == b.sound) if wait else (not text or len(text) > 400 or text == " ".join(b.text.split())):
                 continue
-            items[b.id] = ProofItem(beat_id=b.id, kind="sound" if wait else kind if kind in ("spelling", "name", "promise") else "unclear",
+            items[b.id] = ProofItem(beat_id=b.id, kind="sound" if wait else kind if kind in ("spelling", "name", "promise", "style") else "unclear",
                                     problem=str(x.get("problem") or "")[:300], old=b.text, text="" if wait else text, sound=sound if wait else None)
         return FilmProof(content_hash=lines_hash(episode), items=list(items.values()))
+
+    @staticmethod
+    def _style(project: FilmProject, beats: list) -> str:
+        """Lời dặn soát văn phong, chỉ đích danh những câu máy đã thấy lạc giọng."""
+        found = [f"câu {n}: «{w}»" for n, b in enumerate(beats, 1) for w, _ in diction.lapses(project.genre, b.text)]
+        return (f"- style: câu lạc văn phong thể loại {genres.style(project.genre).name}, viết lại cho đúng.\n{diction.guide(project.genre)}"
+                + (f"Máy đã thấy, PHẢI viết lại hết: {'; '.join(found)}.\n" if found else ""))
 
     async def illustrate(self, project: FilmProject, episode: FilmEpisode) -> None:
         """Chọn hình minh hoạ cho lời kể, cách từng người xuất hiện, rời đi, ai đỡ đòn, chiêu trúng một hay nhiều người; lời thoại giữ nguyên."""
@@ -572,7 +659,7 @@ class Writer:
             "- Dòng KỂ: pics = các hình chiếu lần lượt trong lúc kể, như xem truyện tranh. Câu ngắn 1–2 hình, câu dài 3 hình, đúng thứ tự các ý trong câu; người xem phải hiểu "
             "chuyện chỉ bằng cách nhìn hình. Xen kẽ TRANH và DIỄN, hai hình liền nhau khác nhau, nhắc tới ai trong phim thì cho chính người đó diễn. "
             "place = nơi chốn, một trong: sunset (vịnh đá hoàng hôn), dawn (bình minh), night (đêm trăng), harbor (bến thuyền đêm), "
-            "bamboo (rừng trúc), snow (núi tuyết), red (trời đỏ máu), abyss (ma vực dung nham), ruins (chiến trường tàn đầy gươm gãy), storm (giông bão u ám).\n"
+            "bamboo (rừng trúc), snow (núi tuyết), red (trời đỏ máu), abyss (ma vực dung nham), ruins (chiến trường tàn đầy gươm gãy), storm (giông bão u ám), forest (rừng già), village (làng quê), street (phố cổ), camp (doanh trại), hall (đại điện), cave (hang động), peak (đỉnh núi trên mây), river (bờ suối có thác), desert (sa mạc).\n"
             f"{pictures.GUIDE}\n"
             "- Dòng VÀO CẢNH, RỜI CẢNH: how = walk (đi bộ), sword (ngự kiếm), sky (từ trời lao xuống hoặc phóng lên trời), blink (hoá khói sáng), leap (khinh công). "
             "Hợp bản lĩnh và tình huống: cao thủ thì oai, trẻ con và người thường đi bộ, kẻ bí ẩn hoá khói. Đừng để ai cũng một kiểu.\n"
@@ -657,6 +744,8 @@ class Writer:
 
         data = await self._ask(
             "Bạn là người kiểm duyệt kịch bản khó tính. Không khen xã giao. Đọc kịch bản dưới đây và chỉ ra lỗi thật:\n"
+            f"{diction.guide(project.genre)}"
+            "Câu lạc văn phong trên là lỗi high, trích đúng câu và viết câu thay trong fix.\n"
             "1) sai cốt truyện, trái với tập trước hoặc tình trạng nhân vật; 2) sai xưng hô, câu nói không hợp tính cách;\n"
             "3) lời thoại gượng, sáo, khó đọc thành tiếng, tối nghĩa, cụt lủn, ai cũng nói giọng giống nhau hoặc câu nào cũng hét; câu nói lệch tình cảnh: đùa hay nói chuyện vặt khi có người bị thương hoặc nguy hiểm, nghe tin dữ mà dửng dưng, tin người lạ ngay (loại này là high); 4) hành động vô lý (người đã ngã vẫn đánh, vũ khí gãy rồi lại lành,\n"
             "người chưa vào cảnh đã nói, bị thương nặng mà cảnh sau khoẻ re không lý do, trúng chiêu mà không ai chịu hậu quả, nói nhầm đối tượng, che chở người không gặp nguy); 5) nhịp phim lê thê hoặc nhảy cóc: cảnh sau không phải hậu quả của cảnh trước, kẻ địch hay biến cố lớn ập tới không có dấu hiệu, đổi nơi chốn hay thời gian mà không ai nói, người bị đánh gục rồi không biết ra sao; 6) nội dung không phù hợp để đăng công khai hoặc\n"
@@ -709,7 +798,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Sửa kịch bản theo góp ý của người kiểm duyệt. Chỉ trả về những cảnh có thay đổi, đủ toàn bộ các bước "
             "của cảnh đó; giữ nguyên phần không bị góp ý.\n"
-            f"{_story(project, episode)}\n{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{TALK}\n"
+            f"{_story(project, episode)}\n{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [{"id": "id cảnh cần thay", ...phân cảnh}]}', .6, check)
         by_id = {s.id: k for k, s in enumerate(episode.scenes)}
         for raw in data["scenes"]:
@@ -744,7 +833,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Viết lại MỘT phân cảnh theo đúng yêu cầu của người dùng, vẫn khớp với cảnh trước và cảnh sau.\n"
             f"{self._around(project, episode, scene)}CẢNH HIỆN TẠI: {_script([scene])}\n{look}"
-            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{TALK}\n"
+            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [đúng một phân cảnh]}', .8, self._need_scenes(project))
         return clean_scene(data["scenes"][0], project, scene)
 
@@ -767,7 +856,7 @@ class Writer:
             f"Bạn là biên kịch. Người dùng muốn sửa ĐÚNG MỘT KHUNG (bước số {n + 1}) trong phân cảnh. Các khung khác do người dùng đã ưng, giữ nguyên, "
             "nên khung mới phải nối tự nhiên với khung liền trước và liền sau, không lặp lại việc chúng đã kể.\n"
             f"{self._around(project, episode, scene)}CẢNH ĐANG SỬA: {json.dumps(shown, ensure_ascii=False)}\nCÁC BƯỚC CỦA CẢNH:\n{listed}\n"
-            f"{FORMAT}{RULES}{TALK}\nYÊU CẦU CỦA NGƯỜI DÙNG CHO KHUNG SỐ {n + 1} (quan trọng nhất): {wish}\n"
+            f"{FORMAT}{RULES}{TALK}{diction.guide(project.genre)}\nYÊU CẦU CỦA NGƯỜI DÙNG CHO KHUNG SỐ {n + 1} (quan trọng nhất): {wish}\n"
             "Phần nào của khung mà yêu cầu không nhắc tới thì giữ như cũ. Được đổi loại bước nếu yêu cầu cần. "
             f"Bình thường trả về đúng 1 bước; chỉ khi một bước không diễn được hết yêu cầu mới tách thành tối đa {room} bước liền nhau.\n"
             'Trả về JSON: {"beats": [bước thay cho khung này], "new_pics": true nếu yêu cầu muốn đổi hình minh hoạ của lời kể, ngược lại false}', .7, check)

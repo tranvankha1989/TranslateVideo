@@ -19,6 +19,7 @@ from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, 
 
 from . import armory, joins, load, store
 from .engine import arms
+from .engine.director import VIEW
 from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
 from .voices import FFMPEG, line_path, read_line
@@ -310,7 +311,8 @@ class FilmManager:
     @staticmethod
     def _fresh(folder: Path) -> Path:
         tmp = folder.with_name(folder.name + ".tam")
-        shutil.rmtree(tmp, ignore_errors=True)
+        if not store.wipe(tmp):  # thư mục dở của lần trước còn bị giữ: làm ở chỗ khác, dọn sau
+            tmp = folder.with_name(f"{folder.name}-{uuid4().hex[:6]}.tam")
         tmp.mkdir(parents=True)
         return tmp
 
@@ -321,7 +323,7 @@ class FilmManager:
         kind = folder.name.split("-")[0]
         for old in folder.parent.glob(f"{kind}-*"):
             if old != folder:
-                shutil.rmtree(old, ignore_errors=True)
+                store.wipe(old)
 
     def character_preview(self, project_id: str, character: FilmCharacter, form: str = "", act: bool = False) -> str:
         files = store.files_dir(project_id)
@@ -337,7 +339,7 @@ class FilmManager:
                                     "cache_dir": str(store.CACHE_DIR), "out": str(tmp / name)}, tmp)
                 os.replace(tmp / name, out)
             finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+                store.wipe(tmp)
             for old in sorted(files.glob("xem_*"), key=lambda f: f.stat().st_mtime)[:-40]:
                 old.unlink(missing_ok=True)
         return store.url(out)
@@ -395,7 +397,7 @@ class FilmManager:
                 os.replace(tmp, folder)
             except OSError as exc:  # việc vẽ đang chạy vừa dọn mất hình cũ: cứ để nó vẽ lại
                 logger.warning(f"🎬 [Phim] Không dùng lại được hình cũ: {exc}")
-                shutil.rmtree(tmp, ignore_errors=True)
+                store.wipe(tmp)
 
     @staticmethod
     def _keep(tmp: Path, old: dict, keys: dict) -> None:
@@ -419,7 +421,7 @@ class FilmManager:
             self._worker(job, self._spec(project, episode, scene, weapons, kind="stills", out_dir=str(tmp), keep={b: heads for b, (_, heads) in old.items()}), tmp, on_line=on_line)
             self._publish(tmp, folder)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            store.wipe(tmp)
 
     # ── Dựng video ──────────────────────────────────────────────────────────
     def start_render(self, project_id: str, episode_id: str, scene_ids: list[str], api_key: Optional[str] = None) -> Job:
@@ -515,7 +517,7 @@ class FilmManager:
                 f.unlink(missing_ok=True)
             self._publish(tmp, folder)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            store.wipe(tmp)
 
     @staticmethod
     async def _all(*tasks):
@@ -578,7 +580,7 @@ class FilmManager:
                 hows.append("dissolve" if how == "bridge" else how)
                 if how != "bridge":
                     continue
-                sky = joins.spec(a, b)
+                sky = joins.spec(a, b, tuple(weapons[s.id].get(VIEW, 0) for s in (a, b)))
                 folder = scene_dir(project_id, f"noi_{b.id}") / f"phim-{digest(store.ENGINE_VERSION, joins.VERSION, sky, *store.shape(project))}"
                 if not (folder / "scene.mp4").is_file():
                     await self._film(job, {"bridge": sky, "ffmpeg": FFMPEG, "tall": project.aspect == "portrait", "genre": project.genre, "cache_dir": str(store.CACHE_DIR),
@@ -606,7 +608,7 @@ class FilmManager:
                     await asyncio.to_thread(self._stamp, job, work_dir, project, episode_id, sum(i["frames"] for i in items) / 30)
                 os.replace(work_dir / "tap.mp4", project_dir(project_id) / name)
             finally:
-                shutil.rmtree(work_dir, ignore_errors=True)
+                store.wipe(work_dir)
 
             def put(p: FilmProject):
                 e = store.episode_of(p, episode_id)
@@ -640,7 +642,7 @@ class FilmManager:
         except (RuntimeError, OSError) as exc:
             logger.warning(f"🎬 [Phim] Không tính được mốc nhạc của cảnh {scene.id}: {exc}")
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            store.wipe(tmp)
 
     @staticmethod
     def _audio_part(project_id: str, folder: Path, music: SceneMusic) -> dict:
@@ -673,7 +675,7 @@ class FilmManager:
                 self._mux_episode(tmp)
                 os.replace(tmp / "tap.mp4", out)
             finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+                store.wipe(tmp)
             for old in sorted(folder.glob("nhac-*.mp4"), key=lambda f: f.stat().st_mtime)[:-3]:
                 old.unlink(missing_ok=True)
         return store.url(out)

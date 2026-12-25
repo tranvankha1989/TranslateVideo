@@ -4,8 +4,10 @@ import json
 import os
 import re
 import shutil
+import stat
 import threading
 import time
+from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
@@ -16,19 +18,37 @@ from urllib.parse import quote
 from app.core.config import OUTPUTS_DIR, logger
 from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmProject, FilmProof, FilmScene, SceneMusic
 
-from . import joins, timing
-from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, rested, settle
+from . import flow, joins, timing
+from .engine.backgrounds import VIEWS, place_key
+from .engine.director import AWAKE, EXTRA, FOE, ICE, MARKS, ORDER, PLACE, POSE, SIDE, SORE, STAGE, VIEW, WOUND, infer_foes, line_up, next_weapons, plan, present, rested, settle
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "5"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
+ENGINE_VERSION = "6"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
 OUTRO_VERSION = 1
-OLD_VERSIONS = ("4", "3", "2", "1")
+OLD_VERSIONS = ("5", "4", "3", "2", "1")
 MUSIC_VERSION = "nhạc 2"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 _places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
 _looking: ContextVar[dict[str, Path]] = ContextVar("looking", default={})  # phim đang xem thử, chưa thêm vào danh sách
+
+
+def wipe(folder: Path) -> bool:
+    """Xoá cả thư mục. OneDrive hay gắn cờ chỉ đọc vào thư mục, Windows vì thế không cho xoá: gỡ cờ rồi xoá lại."""
+    def unlock(func, path, _):
+        try:
+            os.chmod(path, stat.S_IWRITE)
+            func(path)
+        except OSError:
+            pass  # đang bị giữ: lượt sau thử lại, hoặc nơi gọi dùng tên khác
+
+    for wait in (0, .15, .5):
+        time.sleep(wait)
+        if not folder.exists():
+            return True
+        shutil.rmtree(folder, onerror=unlock)
+    return not folder.exists()
 
 
 class FilmError(RuntimeError):
@@ -146,7 +166,7 @@ def list_projects() -> list[FilmProject]:
 def delete(project_id: str) -> None:
     load(project_id)
     with _lock:
-        shutil.rmtree(project_dir(project_id), ignore_errors=True)
+        wipe(project_dir(project_id))
 
 
 def episode_of(project: FilmProject, episode_id: str) -> FilmEpisode:
@@ -166,17 +186,23 @@ def scene_of(episode: FilmEpisode, scene_id: str) -> FilmScene:
 # ── Trạng thái suy ra từ nội dung ───────────────────────────────────────────
 def scene_content(scene: FilmScene) -> dict:
     data = scene.model_dump(exclude={"approved_hash", "music_file", "music_volume", "music_follow", "into"})
-    data.pop("air_own")
+    for k in ("air_own", "extras", "stuck"):  # hai mục sau đã nằm trong sổ đầu cảnh
+        data.pop(k)
+    if data["ambient"] is None:
+        data.pop("ambient")
     if not data["air"]:
         data.pop("air")
     for b in data["beats"]:
         for k in ("how", "form", "sound"):  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
             if b[k] is None:
                 b.pop(k)
-    if data["background_frame"] is None:
-        data.pop("background_frame")
+    if not scene.background_image and place_key(scene.background, scene.hour) == scene.background:
+        data["hour"] = None  # nơi này vốn đã vẽ đúng giờ đó
+    for k in ("background_frame", "hour", "row"):
+        if not data[k]:
+            data.pop(k)
     for b in data["beats"]:
-        for k in ("shield", "area"):
+        for k in ("shield", "area", "item", "doing"):
             if not b[k]:
                 b.pop(k)
         pics = [{k: v for k, v in p.items() if v is not None} for p in b.pop("pics")]
@@ -232,12 +258,23 @@ def start_weapons(project: FilmProject, episode_id: str) -> dict[str, dict[str, 
     """Vũ khí mỗi người đang cầm khi bắt đầu từng cảnh của tập (nối từ tập 1 tới đây)."""
     now = {c.id: c.weapon for c in project.characters} | {c.id + FOE: 1 for c in project.characters if is_foe(c.role)}
     out: dict[str, dict[str, str]] = {}
+    names, seen = {c.name: c.id for c in project.characters}, Counter()
     for e in project.episodes:
         now = rested(now)
         for s in e.scenes:
+            spot = now.get(PLACE)
             now = settle(now, s.model_dump())
+            now = {k: v for k, v in now.items() if k not in STAGE and not k.endswith(ICE)}
+            here, ice, side = flow.staging(s, names, now.get(ORDER) or [], now.get(PLACE) != spot or bool(s.caption.strip()))
+            place = joins.place(s)[0]
+            for who, how in flow.postures(s.context, names).items():  # lời tả nói rõ thì theo lời tả, đừng giữ dáng của cảnh trước
+                now.pop(who + POSE, None)
+                if how != "stand" and who not in ice:
+                    now[who + POSE] = how
+            now |= {k: v for k, v in ((EXTRA, here), (SIDE, side), (VIEW, 0 if s.background_image else seen[place] % VIEWS)) if v} | {i + ICE: 1 for i in ice}
             if e.id == episode_id:
                 out[s.id] = dict(now)
+            seen[place] += 1
             now = next_weapons(now, s.model_dump())
         if e.id == episode_id:
             break
@@ -295,7 +332,7 @@ def is_foe(role: str) -> bool:
 def cast_ids(scene: FilmScene, weapons: Optional[dict] = None) -> list[str]:
     """Người có mặt trong cảnh; đưa thêm sổ vũ khí thì tính cả người bị thương nằm lại từ cảnh trước."""
     ids = {w for b in scene.beats for w in (b.who, b.target, b.shield, *(x for p in b.pics for x in (p.who, p.target))) if w}
-    return sorted(ids | {k[:-1] for k in weapons or {} if k.endswith(POSE)})
+    return sorted(ids | {k[:-1] for k in weapons or {} if k.endswith(POSE)} | {*((weapons or {}).get(EXTRA) or [])})
 
 
 def speaker(project: FilmProject, beat):
@@ -318,8 +355,15 @@ def _cast(project: FilmProject, ids: list[str], voices: bool) -> list:
     return out
 
 
-def _carried(weapons: dict, ids: list[str], marks=MARKS) -> dict:
-    return {k: weapons.get(k) for k in ids} | {k + m: weapons[k + m] for k in ids for m in marks if k + m in weapons}
+def _carried(weapons: dict, ids: list[str], marks=MARKS, seats=True) -> dict:
+    row = [w for w in weapons.get(ORDER) or [] if w in ids]
+    told = {k: weapons[k] for k in STAGE if k in weapons} if seats else {}
+    return {k: weapons.get(k) for k in ids} | {k + m: weapons[k + m] for k in ids for m in marks if k + m in weapons} | ({ORDER: row} if len(row) > 1 and seats else {}) | told
+
+
+def bare(weapons: dict) -> dict:
+    """Sổ đầu cảnh như các bản trước 3.26 vẫn ghi: chưa có người đứng ngoài, băng, bên trái bên phải."""
+    return {k: v for k, v in weapons.items() if k not in STAGE and not k.endswith((ICE, SORE))}
 
 
 def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
@@ -339,6 +383,7 @@ def panels_dir(project: FilmProject, scene: FilmScene, weapons: dict) -> Path:
 
 def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[str, str]:
     """Khung lời kể có hình riêng không phụ thuộc khung bên cạnh: khoá chưa đổi thì dùng lại hình đã vẽ, dù khung đã dời chỗ."""
+    weapons = bare(weapons)
     data, ids = scene_content(scene), cast_ids(scene, weapons)
     beats = data.pop("beats")
     for k in ("title", "context", "caption", "music"):
@@ -347,7 +392,7 @@ def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[
     for n, (b, now) in enumerate(zip(scene.beats, beats)):
         if b.type == "narrate" and b.text.strip() and any(p.place or p.sign or p.image for p in b.pics):
             state = next_weapons(weapons, {"beats": [x.model_dump() for x in scene.beats[:n]]})
-            out[b.id] = digest(ENGINE_VERSION, data, {**now, "text": True, "take": 0}, look, _carried(state, ids), *shape(project))
+            out[b.id] = digest(ENGINE_VERSION, data, {**now, "text": True, "take": 0}, look, _carried(state, ids, seats=False), *shape(project))
     return out
 
 
@@ -378,6 +423,8 @@ def shape(project: FilmProject) -> list:
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
+    if version != ENGINE_VERSION:
+        weapons = bare(weapons)
     data = scene_content(scene)
     for k in ("title", "context", "music"):
         data.pop(k)
@@ -385,7 +432,7 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
     ids = cast_ids(scene, None if old else weapons)
     one = project.voice_mode == "narration"  # một giọng: đổi giọng nhân vật không ảnh hưởng gì
     narrator = project.narrator.model_dump() if any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
-    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
+    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS, version == ENGINE_VERSION), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
 
 
 def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
@@ -408,8 +455,15 @@ def url(path: Path) -> str:
     raise FilmError("Không tìm thấy file của phim.")
 
 
+def seats(scene: FilmScene, weapons: dict) -> list[str]:
+    """Những người đứng sẵn lúc mở cảnh, từ trái sang phải."""
+    beats, known = plan([b.model_dump() for b in scene.beats]), set(cast_ids(scene, weapons))
+    foes = {k[:-1] for k in weapons if k.endswith(FOE)} & known or infer_foes(beats, known, weapons.get(ORDER) or [])
+    return line_up(present(beats, known, weapons), beats, weapons, foes, known, scene.row)
+
+
 def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
-    weapons = start_weapons(project, episode.id)
+    weapons, links, leaps = start_weapons(project, episode.id), flow.mend(episode.scenes), flow.jumps(episode.scenes)
     out = []
     for s in episode.scenes:
         base, folder = scene_dir(project.id, s.id), video_dir(project, episode, s, weapons[s.id])
@@ -428,6 +482,7 @@ def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
             "has_old_video": not video.is_file() and any(base.glob("phim-*/scene.mp4")),
             "weapons": {k: v for k, v in weapons[s.id].items() if k in cast_ids(s)},
             "wounds": {k: weapons[s.id][k + WOUND] for k in cast_ids(s) if weapons[s.id].get(k + WOUND)},
+            "place_fix": links.get(s.id), "place_note": leaps.get(s.id) or "", "row": seats(s, weapons[s.id]),
             "awake": {k: weapons[s.id][k + AWAKE] for k in cast_ids(s) if k + AWAKE in weapons[s.id]},
         })
     return out
@@ -474,14 +529,14 @@ def apply_proof(episode: FilmEpisode, beat_ids: list[str]) -> None:
 def swap_in(tmp: Path, folder: Path) -> None:
     """Đưa thư mục vừa làm xong vào chỗ chính thức. OneDrive hay trình diệt virus có thể giữ file trong chốc lát nên phải thử lại."""
     for wait in (.1, .3, .6, 1.2, 2.4, 0):
-        shutil.rmtree(folder, ignore_errors=True)
+        wipe(folder)
         try:
             os.replace(tmp, folder)
             return
         except PermissionError:
             time.sleep(wait)
     shutil.copytree(tmp, folder, dirs_exist_ok=True)
-    shutil.rmtree(tmp, ignore_errors=True)
+    wipe(tmp)
 
 
 def script_hash(episode: FilmEpisode) -> str:

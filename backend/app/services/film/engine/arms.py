@@ -101,13 +101,13 @@ SHEATH = {
     "short_sword": ("hip", 9, bgr(74, 66, 112), bgr(200, 206, 220)),
     "great_sword": ("back", 27, bgr(98, 70, 54), IRON),
     "soft_sword": ("hip", 7.5, bgr(104, 78, 136), bgr(210, 214, 226)),
-    "twin_swords": ("hip", 8, bgr(140, 40, 50), GOLD),
+    "twin_swords": ("back", 8, bgr(140, 40, 50), GOLD),
     "ancient_sword": ("hip", 11, bgr(66, 96, 84), bgr(170, 186, 116)),
     "demon_sword": ("hip", 13, bgr(62, 34, 88), bgr(190, 60, 110)),
     "god_sword": ("hip", 11, bgr(236, 232, 240), GOLD),
     "jade_sword": ("hip", 10, bgr(56, 128, 102), bgr(214, 250, 230)),
     "tang_blade": ("hip", 10, bgr(48, 60, 92), GOLD),
-    "twin_blades": ("hip", 14, bgr(112, 66, 42), bgr(190, 196, 208)),
+    "twin_blades": ("back", 14, bgr(112, 66, 42), bgr(190, 196, 208)),
     "heavy_blade": ("back", 26, bgr(110, 60, 44), IRON),
 }
 

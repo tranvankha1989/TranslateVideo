@@ -2,11 +2,13 @@
 
 Mốc thời gian chung: c0 bắt đầu tụ lực, c1 ra chiêu, c2 trúng đích.
 """
+import cv2
 import numpy as np
 
 from . import draw as D
+from . import vfx
 from .draw import RR, U, bgr, circ, line, poly
-from .elements import _chip, _glow, _ribbon, _swirl, tones
+from .elements import _chip, _glow, _icon, _ribbon, _swirl, tones
 from .motion import CHEST, HIP, LH, RH
 from .stage import quang
 
@@ -16,35 +18,68 @@ def _ease(t):
     return t * t * (3 - 2 * t)
 
 
+SKIN = {"fire": "fire", "lightning": "fire", "water": "water", "wind": "wind", "earth": "smoke"}  # chất liệu của khối năng lượng
+
+
+def _skin(form):
+    return "wind" if form["chip"] == "crystal" else SKIN[form["el"]]
+
+
 def _orb(f, fx, w, o, r, q, i, form, seed=0):
-    """Một quả cầu sức mạnh theo hệ, tâm o và bán kính r ở toạ độ cảnh."""
+    """Một quả cầu sức mạnh theo hệ, tâm o và bán kính r ở toạ độ cảnh: khối năng lượng cuộn quanh lõi sáng."""
     el, col, z = form["el"], form["col"], w.z
-    deep, mid, light = tones(col)
+    if r < 3:
+        return
     o = np.array(o, float)
     c = np.array(w.p(*o))
-    quang(fx, c / 2, r * 1.5 * z, _glow(col, .35 if form["icon"] else .8))
-    if form["icon"] or el == "earth":
-        _chip(f, c, r * (.9 if form["icon"] else 1.05) * z, form, seed + 3, q * .16)
+    quang(fx, c / 2, r * 2.1 * z, _glow(col, .55))
+    F = vfx.Field.around([(c[0], c[1], r * 1.9 * z)])
+    if not F.ok:
         return
-    if el == "fire":
-        for g, cl in ((1, deep), (.78, mid)):  # lưỡi lửa bốc lên từ quả cầu
-            for k in range(6):
-                x = (k - 2.5) * r * .36 * g
-                y = np.sqrt(max(0, (r * g) ** 2 - x * x)) * .8
-                h = r * g * (.75 + .5 * np.sin(q * .8 + k * 2.3 + seed) + .5 * (1 - abs(k - 2.5) / 2.5))
-                lean = r * .22 * np.sin(q * .6 + k)
-                poly(f, [w.p(*(o + p)) for p in ([x - r * .3 * g, y - r * .3], [x - r * .13 * g + lean * .4, y + h * .45], [x + lean, y + h], [x + r * .2 * g + lean * .3, y + h * .35], [x + r * .3 * g, y - r * .3])], cl)
-    for g, cl in ((1, deep), (.84, mid), (.58, light), (.3, (255, 255, 255))):
-        circ(f, c, r * g * z * (1 + .04 * np.sin(q * 1.7)), cl)
+    beat = 1 + .05 * np.sin(q * 1.3 + seed)
+    F.blob(*c, r * 1.12 * beat * z, 1.25)
+    for k in range(5):  # các búi năng lượng chạy vòng quanh
+        t = q * (.30 + .05 * k) + k * 1.26 + seed
+        F.blob(c[0] + np.cos(t) * r * .8 * z, c[1] - np.sin(t) * r * .8 * z, r * .55 * z, .8)
+    rise = 6 if el == "fire" else 1.5
+    F.lick(q, z, (0, -rise * z), max(.4, r / 95), .8 if el != "water" else .5, c, q * .06 if el != "fire" else 0)
+    F.paint(f, fx, col, "fire" if el == "earth" else _skin(form), 1, .7)
+    if el == "earth":
+        for k in range(6):
+            t = q * .16 + k * 1.05
+            _chip(f, c + np.array([np.cos(t), -np.sin(t) * .8]) * r * .85 * z, r * .30 * z, form, seed + k, q * .16 + k)
+    else:
+        circ(fx, c / 2, r * .30 * z * beat, (.75, .75, .75))
     if el == "lightning":
-        for k in range(4):
+        for k in range(5):
             t = RR[((i // 2) * 7 + k * 31 + seed) % 6000][0] * 6.28
             e = np.array([np.cos(t), np.sin(t)])
-            D.bolt(f, fx, w.p(*(o + e * r * .5)), w.p(*(o + e * r * 1.7)), col, 2.6 * z, (i // 2) * 5 + k + seed, .25, .3)
+            D.bolt(f, fx, w.p(*(o + e * r * .4)), w.p(*(o + e * r * 1.8)), col, 2.4 * z, (i // 2) * 5 + k + seed, .25, .3)
     elif el in ("wind", "water"):
-        for s in range(3):
-            t = np.linspace(0, 2.4, 9) + q * .5 + s * 2.1
-            _ribbon(f, fx, [w.p(o[0] + r * 1.2 * np.cos(u), o[1] + r * 1.2 * np.sin(u)) for u in t], col, r * .07 * z)
+        for n in range(3):
+            t = np.linspace(0, 2.4, 9) + q * .5 + n * 2.1
+            _ribbon(f, fx, [w.p(o[0] + r * 1.25 * np.cos(u), o[1] + r * 1.25 * np.sin(u)) for u in t], col, r * .05 * z)
+
+
+def _seal(f, fx, w, o, r, g, q, form, flat=1.):
+    """Pháp trận xoay hiện ra lúc tụ lực; biểu tượng riêng của kỹ năng nằm ở giữa. flat < 1 = nằm trên mặt đất."""
+    if g < .05:
+        return
+    ov, col, z = f.copy(), form["col"], w.z
+    light, R = tones(col)[2], r * (.6 + .4 * g)
+    put = lambda k, t: w.p(o[0] + R * k * np.cos(t), o[1] + R * k * np.sin(t) * flat)
+    ring = lambda k, a=0., n=49, step=1: np.round(np.array([put(k, a + t) for t in np.linspace(0, 6.2832 * step, n)]) * 16).astype(np.int32)
+    for k, wide in ((1, 4), (.90, 1.6), (.62, 2.4)):
+        cv2.polylines(ov, [ring(k)], False, light, max(1, int(wide * z)), cv2.LINE_AA, 4)
+        cv2.polylines(fx, [ring(k) // 2], False, _glow(col, .55 * g), max(1, int(wide * 1.6 * z)), cv2.LINE_AA, 4)
+    for turn, way in ((0, 1), (np.pi / 3, 1)):  # hai tam giác lồng nhau xoay ngược chiều vòng chữ
+        cv2.polylines(ov, [ring(.90, -q * .03 + turn, 4)], False, light, max(1, int(2 * z)), cv2.LINE_AA, 4)
+    for k in range(18):
+        t = q * .045 + k * 6.2832 / 18
+        line(ov, put(.92, t), put(.985 if k % 3 else 1.08, t), light, (2 if k % 3 else 4) * z)
+    cv2.addWeighted(ov, .85 * g, f, 1 - .85 * g, 0, f)
+    if form["icon"] and flat == 1:
+        _icon(f, w.p(*o), R * .46 * z * g, form["icon"])
 
 
 def _shards(f, w, x, y, s, n, form, size=16, power=20, life=26, seed=0):
@@ -62,21 +97,25 @@ def _shards(f, w, x, y, s, n, form, size=16, power=20, life=26, seed=0):
             circ(f, o, g * .55, mid if k % 3 else light)
 
 
-def _burst(f, fx, w, x, y, s, form, big=1.):
-    """Nổ tung lúc trúng đích."""
-    if not 0 <= s < 24:
+def _burst(f, fx, w, x, y, q, t0, form, big=1.):
+    """Nổ tung lúc trúng đích: mỗi hệ một chất liệu, tàn dư còn vương lại."""
+    s, col, el = q - t0, form["col"], form["el"]
+    if not 0 <= s < 60:
         return f
-    u = s / 24
-    deep, mid, light = tones(form["col"])
-    c = np.array(w.p(x, y))
-    circ(f, c, 330 * big * (1 - (1 - u) ** 3) * w.z, mid, 26 * (1 - u) ** 2 * w.z + 1)
-    if s < 9:
-        g = 1 - s / 9
-        for k, cl in ((1, mid), (.7, light), (.42, (255, 255, 255))):
-            circ(f, c, 170 * big * k * (.55 + .45 * g) * g ** .4 * w.z, cl)
-        D.star(f, fx, w, x, y, 230 * big * g + 20, form["col"], .3)
-    quang(fx, c / 2, 330 * big * w.z, _glow(form["col"], (.35 if form["icon"] else .7) * (1 - u)))
-    _shards(f, w, x, y, s, int(20 * big), form, 20 * big, 24, 24)
+    grey = tuple(.30 * c + 58 for c in col) if el != "fire" else (74, 68, 70)
+    f = vfx.burst(f, fx, w, q, x, y, t0, col, big, "fire" if el in ("fire", "lightning", "earth") else _skin(form), grey)
+    if el == "lightning" and s < 26:  # điện còn chạy trên mặt đất
+        for k in range(5):
+            r = RR[((int(q * 30) // 60) * 17 + k * 23) % 6000]
+            e = (r[0] - .5) * 620 * big
+            D.bolt(f, fx, w.p(x + e * .15, 10 + 60 * r[1]), w.p(x + e, 4 + 90 * r[2] * (k % 2)), col, 4.5 * (1 - s / 26) * w.z, int(q) // 2 * 5 + k, .22, .5)
+    elif el == "water" and s < 34:  # nước toé lên rồi rơi
+        for k in range(46):
+            r = RR[(k * 61 + 3) % 6000]
+            vx, vy = (r[0] - .5) * 40 * big, (12 + 24 * r[1]) * big
+            at = lambda t: w.p(x + vx * t, max(3, y * .4 + vy * t - .75 * t * t))
+            line(f, at(max(0, s - 1.6)), at(s), tones(col)[2] if k % 3 else (255, 255, 255), (2 + 6 * r[2]) * (1 - s / 34) * w.z)
+    _shards(f, w, x, y, s, int((22 if el == "earth" or form["extra"] else 0) * big), form, 22 * big, 26, 34)
     return f
 
 
@@ -129,6 +168,42 @@ def _missile(f, fx, w, o, d, size, q, i, form, seed):
         _spear(f, fx, w, o, d, size * 1.5, form)
 
 
+def vfx_bolt(f, fx, a, b, col, w, seed, jag=.12):
+    """Tia sét chia nhánh: gãy khúc lớn trước, khúc nhỏ sau, thon về cuối, có nhánh con toé ra."""
+    a, b = np.array(a, float), np.array(b, float)
+    pts, amp = [a, b], np.linalg.norm(b - a) * jag
+    for lv in range(5):
+        out = [pts[0]]
+        for k, (p, q) in enumerate(zip(pts, pts[1:])):
+            e = q - p
+            n = np.array([-e[1], e[0]]) / (np.linalg.norm(e) + 1e-6)
+            out += [(p + q) / 2 + n * amp * (RR[(seed * 131 + lv * 47 + k * 11) % 6000][(seed + k) % 6] - .5) * 2, q]
+        pts, amp = out, amp * .55
+    m = len(pts) - 1
+    runs = [(pts, w)]
+    for j in range(4):
+        r = RR[(seed * 59 + j * 17) % 6000]
+        k = int((.12 + .75 * r[0]) * m)
+        way = pts[min(m, k + 3)] - pts[max(0, k - 3)]
+        t = np.arctan2(way[1], way[0]) + (1 if r[1] < .5 else -1) * (.35 + .6 * r[2])
+        o, twig, step = pts[k], [pts[k]], np.linalg.norm(b - a) * (.02 + .025 * r[3])
+        for h in range(7):
+            t += (RR[(seed * 23 + j * 7 + h) % 6000][4] - .5) * 1.5
+            o = o + np.array([np.cos(t), np.sin(t)]) * step
+            twig.append(o)
+        runs.append((twig, w * .42))
+    for run, wide in runs:
+        n = len(run) - 1
+        for k in range(n):
+            thin = wide * (1 - .45 * k / n)
+            line(fx, run[k] / 2, run[k + 1] / 2, _glow(col, .9), thin * 1.7)
+            line(f, run[k], run[k + 1], col, thin * 1.9)
+    for run, wide in runs:
+        n = len(run) - 1
+        for k in range(n):
+            line(f, run[k], run[k + 1], (255, 255, 255), wide * .8 * (1 - .45 * k / n))
+
+
 def prepare(S, a, v, move, form, c0, c1, c2, blocked, d):
     """Tư thế tay, chuyển động của đích và tiếng động riêng của từng chiêu."""
     up = lambda q: a.goc(q)[CHEST] + [30 * d, 260]
@@ -166,6 +241,9 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
     """Hàm vẽ chồng lên từng khung hình của chiêu."""
     d = a.f(c0 + 1)
     x0, X = a.x(c1), v.x(c1)
+    seal = form
+    if form["icon"] and form["kind"] != "custom":  # biểu tượng chỉ hiện trong pháp trận; chiêu bay ra là năng lượng sống, không phải tấm hình
+        form = {**form, "icon": None, "extra": form["el"] != "earth" and bool(form["chip"])}
     col = form["col"]
     deep, mid, light = tones(col)
     low = d * 90 + x0  # chỗ chiêu bắt đầu chạy trên mặt đất
@@ -173,28 +251,31 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
     def charge(f, fx, w, q, i):
         g = _ease((q - c0) / (c1 - c0))
         p = a.at(q)
-        if move in ("bind", "spikes"):
-            o = np.array([x0, 6.])
-            for k in range(3):
-                r = (60 + 150 * ((q * .03 + k / 3) % 1)) * g
-                pts = [w.p(o[0] + r * 1.5 * np.cos(t), o[1] + r * .24 * np.sin(t)) for t in np.linspace(0, 6.28, 25)]
-                _ribbon(f, fx, pts, col, 5 * g * w.z)
+        hands = p[[LH, RH]].mean(0)
+        ground = move in ("bind", "spikes", "wave")
+        _seal(f, fx, w, [x0, 10.] if ground else hands + [0, 50] if move != "slash" else p[CHEST] + [0, 30], 190 if ground else 128, min(1, g * 1.6), q, seal, .24 if ground else 1.)
+        if ground:
+            org = lambda t: (x0 + 300 * (RR[int(t * 7) % 6000][0] - .5), 5)
+            vfx.sparks(f, fx, w, q, org, c0 + 4, c1 + 6, int(50 * g) + 4, light, 3, 30, -.22, 3, (0, 9), 1.1, .5)
             _shards(f, w, x0, 8, (q * 1.3) % 22, 9, form, 11 * g, 9, 22, int(q / 17))
         elif move in ("sky", "rain"):
-            for k in range(2 + int(4 * g)):
-                r = RR[(k * 37 + 11) % 6000]
-                t = (q * .05 * (.8 + r[1]) + r[0]) % 1
-                o = p[RH] + [(r[2] - .5) * 130, 520 * t]
-                line(f, w.p(*o), w.p(o[0], o[1] + 90 * g), mid, 5 * (1 - t) * w.z)
-            _orb(f, fx, w, p[[LH, RH]].mean(0) + [0, 50], 34 * g, q, i, form)
+            F = vfx.Field.around([(*w.p(hands[0], hands[1] + k * 90), 90 * w.z) for k in range(8)])
+            if F.ok:  # cột năng lượng từ tay dâng lên trời
+                for k in range(16):
+                    F.blob(*w.p(hands[0], hands[1] + 50 + k * 44 * g), 42 * g * w.z, .8 * (1 - k / 20), .8, 1.3)
+                F.lick(q, w.z, (0, -22 * w.z), .8, .8)
+                F.paint(f, fx, col, _skin(form), .9, .6)
+            _orb(f, fx, w, hands + [0, 50], 38 * g, q, i, form)
         elif move != "slash":
-            _orb(f, fx, w, p[[LH, RH]].mean(0) + [0, 52], (14 + (84 if move == "ball" else 34) * g), q, i, form)
-        for k in range(14):
+            _orb(f, fx, w, hands + [0, 52], (12 + (78 if move == "ball" else 36) * g), q, i, form)
+        o = p[CHEST] + [0, 40]
+        for k in range(22):  # linh khí bị hút xoáy vào người
             r = RR[(k * 41) % 6000]
-            ph = (q * .07 + r[0]) % 1
-            e = np.array([np.cos(r[1] * 6.28), np.sin(r[1] * 6.28)]) * (1 - ph)
-            o = p[CHEST] + [0, 40]
-            line(f, w.p(*(o + e * 260)), w.p(*(o + e * 215)), mid, 4 * ph * w.z)
+            ph = (q * .045 * (.8 + .5 * r[2]) + r[0]) % 1
+            at = lambda u: w.p(*(o + np.array([np.cos(r[1] * 6.28 + 2.4 * u), np.sin(r[1] * 6.28 + 2.4 * u) * .8]) * (340 + 120 * r[3]) * (1 - u) ** 1.3))
+            b, e = at(max(0, ph - .09)), at(ph)
+            line(f, b, e, light if k % 3 else mid, (1 + 4.5 * ph) * g * w.z)
+            line(fx, np.array(b) / 2, np.array(e) / 2, _glow(col, .5 * ph * g), 4 * w.z)
 
     def bolt(f, fx, w, q, i, s):
         if s > c2 - c1 + 3:
@@ -202,8 +283,17 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
         beat = s % 14
         g = max(.35, 1 - beat / 11)
         p, goal = a.at(q)[RH], v.at(q)[CHEST]
-        for k in range(3):
-            D.bolt(f, fx, w.p(*p), w.p(*(goal + [0, (k - 1) * 52])), col, (11 if k == 1 else 5) * g * w.z, (i // 2) * 9 + k * 3, .055 + .02 * abs(k - 1), .5)
+        A, B = np.array(w.p(*p)), np.array(w.p(*goal))
+        F = vfx.Field.around([(*A, 90 * w.z), (*B, 130 * w.z)])
+        if F.ok:  # luồng plasma bọc quanh tia sét
+            for u in np.linspace(0, 1, 24):
+                F.blob(*(A + (B - A) * u + [0, 16 * w.z * np.sin(u * 11 + q * .9)]), (30 + 30 * u) * w.z, .5 * g)
+            go = (B - A) / (np.linalg.norm(B - A) + 1)
+            F.lick(q, w.z, tuple(go * 40 * w.z), .7, .95, A, np.arctan2(go[1], go[0]), 2.6)
+            F.paint(f, fx, col, "fire", .75, .7)
+        for k in range(4):
+            vfx_bolt(f, fx, w.p(*p), w.p(*(goal + [0, (k - 1.5) * 46])), col, (12 if k == 1 else 4.5) * g * w.z, (i // 2) * 9 + k * 3, .10 + .03 * abs(k - 1))
+        vfx.sparks(f, fx, w, q, lambda t: tuple(v.at(t)[CHEST]), c1 + 1, c2, 90, col, 20, 20, .5, 4, (d * 6, 4), 1.1)
         for k in range(3):  # nhánh rẽ xuống đất
             u = .25 + .22 * k
             o = p + (goal - p) * u
@@ -219,13 +309,11 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
             _orb(f, fx, w, a.at(q)[RH] + [d * 40, 20], 98, q, i, form)
         elif s < n + 6:
             at = lambda k: np.array([x0 + d * 90, 215.]) + (np.array([X - d * 40, 165.]) - [x0 + d * 90, 215.]) * ((k / n) ** 1.6) + [0, 150 * np.sin(np.pi * (k / n) ** 1.3)]
-            if form["el"] == "fire":
-                D.flame(f, fx, w, q, lambda t: at(t - c1 - 6) if t > c1 + 6 else None, 2.6, 96, 90, 13, glow=.3, cols=tones(col))
-            for k in range(9 if form["el"] != "fire" else 0, 0, -1):  # đuôi
-                t = s - 6 - k * 1.5
-                if t > 0:
-                    circ(f, w.p(*at(t)), 80 * (1 - k / 10) * w.z, (deep, mid, light)[k % 3])
-            _orb(f, fx, w, at(s - 6), 98, q, i, form)
+            fly = lambda t: at(t - c1 - 6) if t > c1 + 6 else None
+            vfx.smoke(f, fx, w, q, x0 + d * 90, 190, c1 + 5, 40, 60, tuple(.3 * c + 50 for c in col), 5, 6, 1.2, 2, .5, col)
+            vfx.path(f, fx, w, q, fly, 104, col, 17, 1., "fire" if form["el"] == "earth" else _skin(form), 5 if form["el"] == "fire" else 1)
+            vfx.sparks(f, fx, w, q, fly, c1 + 6, c2, 80, col, 7, 26, .25, 6, (0, 0), 1.2, swirl=.8)
+            _orb(f, fx, w, at(s - 6), 92, q, i, form)
 
     def bind(f, fx, w, q, i, s):
         run = _ease(s / 15)
@@ -260,12 +348,20 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
         g = min(1, s / 8) * float(np.clip((c2 - c1 + 14 - s) / 10, 0, 1))
         y = 610
         if g > 0:  # tầng mây xoáy trên đầu đích
-            dark = tuple(k * .28 + 26 for k in col)
-            for k in range(15):
-                r = RR[(k * 19 + 6) % 6000]
-                t = q * .03 * (.6 + r[1]) + k * .42
-                circ(f, w.p(X + 290 * np.cos(t), y + 46 * np.sin(t) + 26 * r[2]), (62 + 44 * r[3]) * g * w.z, dark if k % 3 else tuple(k_ * .36 + 20 for k_ in col))
-            quang(fx, np.array(w.p(X, y)) / 2, 330 * g * w.z, _glow(col, .3))
+            for lay, (size, shade, al) in enumerate(((1.15, .20, .95), (.72, .42, .7))):  # mây dày bị ánh chiêu hắt từ trong ra
+                blobs = []
+                for k in range(16):
+                    r = RR[(k * 19 + 6 + lay * 301) % 6000]
+                    t = q * .035 * (.6 + r[1]) + k * .42
+                    blobs.append((*w.p(X + 360 * size * np.cos(t), y + 34 + 58 * np.sin(t) + 34 * r[2]), (95 + 60 * r[3]) * g * size * w.z, .8))
+                F = vfx.Field.around(blobs)
+                if F.ok:
+                    for b in blobs:
+                        F.blob(*b)
+                    F.lick(q, w.z, (3 * w.z, 0), 1.5, .6)
+                    F.paint(f, fx, tuple(k * shade + 30 for k in col), "smoke", al * g, 0)
+            quang(fx, np.array(w.p(X, y)) / 2, 330 * g * w.z, _glow(col, .4))
+            _seal(f, fx, w, [X, y - 30], 210, g * .8, q, {**form, "icon": None}, .22)
         for n, t0 in enumerate((8, 22, c2 - c1 - 2)):
             b, last = s - t0, n == 2
             x = X + (0 if last else (-1) ** n * 120)
@@ -273,20 +369,30 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
                 if 0 <= b < 11:
                     k = (1 - b / 11) * (2.2 if last else 1)
                     if form["el"] == "lightning":
-                        D.bolt(f, fx, w.p(x + 60, y), w.p(x, 0), col, 12 * k * w.z, (i // 2) * 3 + n, .10, .7)
+                        vfx_bolt(f, fx, w.p(x + 60, y), w.p(x, 0), col, 13 * k * w.z, (i // 2) * 3 + n, .13)
                     else:  # cột sáng
-                        for m, cl in ((1, mid), (.62, light), (.3, (255, 255, 255))):
-                            h = 74 * k * m
-                            poly(f, [w.p(x - h, y), w.p(x + h, y), w.p(x + h * .8, 0), w.p(x - h * .8, 0)], cl)
+                        F = vfx.Field.around([(*w.p(x, y), 110 * k * w.z), (*w.p(x, 0), 150 * k * w.z)])
+                        if F.ok:
+                            for u in np.linspace(0, 1, 22):
+                                F.blob(*w.p(x, y * (1 - u)), (62 + 34 * u * u) * k * w.z, 1.1)
+                            F.lick(q, w.z, (0, 46 * w.z), .8, .7, w.p(x, y), np.pi / 2, 3.2)
+                            F.paint(f, fx, col, "fire", 1, .8)
                         line(fx, np.array(w.p(x, y)) / 2, np.array(w.p(x, 0)) / 2, _glow(col, .8), 80 * k * w.z)
                     D.star(f, fx, w, x, 12, 120 * k, col, n)
             elif -11 <= b < 0:
                 u = 1 + b / 11
-                _orb(f, fx, w, [x + (1 - u) * -d * 130, y - (y - 60) * u * u], 92 if last else 48, q, i, form, n * 9)
-            if 0 <= b < 22:
-                _shards(f, w, x, 10, b, 12, form, 15, 15, 22, n)
+                fall = lambda t, x=x, z0=c1 + t0 - 11: None if t < z0 else (x + (1 - (t - z0) / 11) * -d * 130, y - (y - 60) * ((t - z0) / 11) ** 2)
+                vfx.path(f, fx, w, q, fall, 84 if last else 46, col, 9, .6, "fire" if form["el"] == "earth" else _skin(form), 2)
+                _orb(f, fx, w, [x + (1 - u) * -d * 130, y - (y - 60) * u * u], 76 if last else 42, q, i, form, n * 9)
+            if 0 <= b < 34 and not last:
+                vfx.smoke(f, fx, w, q, x, 14, c1 + t0, 32, 58, tuple(.3 * c + 56 for c in col), n, 6, 1.6, 2, .6, col)
+                vfx.sparks(f, fx, w, q, lambda t, x=x: (x, 10), c1 + t0, c1 + t0 + 2, 34, col, 19, 30, .7, n + 20, (0, 12), 1.2, 2.6)
+                if form["el"] == "earth" or form["extra"]:
+                    _shards(f, w, x, 10, b, 9, form, 15, 15, 22, n)
 
     def rain(f, fx, w, q, i, s):
+        for k in range(5):  # sương lửa, hơi lạnh cuộn dưới chân đích
+            vfx.smoke(f, fx, w, q, X + (k - 2) * 80, 14, c1 + 12 + 8 * k, 44, 60, tuple(.35 * c + 50 for c in col), k, 5, 1.5, 1.4, .5, col)
         for k in range(26):
             r = RR[(k * 47 + 21) % 6000]
             t0 = 4 + (c2 - c1 - 12) * k / 26
@@ -295,8 +401,12 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
             way = np.array([d * 200, -620.])
             if 0 <= b < 9:
                 _missile(f, fx, w, np.array([x, y]) - way * (1 - b / 9), way, 30 + 14 * r[2], q, i, form, k)
-            elif 9 <= b < 21:
-                _shards(f, w, x, y, b - 9, 5, form, 11, 13, 12, k)
+            elif 9 <= b < 27:
+                vfx.sparks(f, fx, w, q, lambda t, x=x, y=y: (x, y), c1 + t0 + 9, c1 + t0 + 10, 9, col, 12, 18, .6, k, (0, 7), 1.1, 3)
+                if form["el"] == "earth" or form["extra"]:
+                    _shards(f, w, x, y, b - 9, 4, form, 11, 13, 12, k)
+                elif b < 15:
+                    circ(fx, np.array(w.p(x, y)) / 2, 34 * (1 - (b - 9) / 6) * w.z, _glow(col, .8))
 
     def spikes(f, fx, w, q, i, s):
         n = 12
@@ -311,18 +421,35 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
                 x = low + (X - low) * min(1, (k + .6) / n)
                 for e, c in ((-26, .62), (24, .7), (0, 1)):
                     _spike(f, w, x + e, h * c, 27 * big ** .5, d * (40 + e), form)
-                quang(fx, np.array(w.p(x, 20)) / 2, 100 * sink * w.z, _glow(col, .12))
+                quang(fx, np.array(w.p(x, 60)) / 2, 190 * sink * w.z, _glow(col, .16 + .3 * max(0, 1 - b / 9)))
                 _shards(f, w, x, 12, b, 5, form, 10, 11, 16, k)
+                vfx.sparks(f, fx, w, q, lambda t, x=x: (x, 20), q - b, q - b + 2, 12, light, 13, 26, .5, k + 40, (d * 3, 12), 1, 2.4)
+                if k % 2:
+                    vfx.smoke(f, fx, w, q, x, 8, q - b, 40, 46, tuple(.45 * c + 70 for c in col), k, 5, 1.9, .9, .42)
 
     def tornado(f, fx, w, q, i, s):
         g = min(1, s / 12) * float(np.clip((c2 - c1 + 16 - s) / 12, 0, 1))
         if g <= 0:
             return
         c = x0 + d * 150 + (X - x0 - d * 150) * _ease(s / 24)
-        for k in range(11):
+        x1, y1 = w.p(c, 12)
+        F = vfx.Field.around([(*w.p(c, 250), 330 * w.z)])
+        if F.ok:  # thân lốc: thớ gió chạy vòng quanh một cái phễu
+            h = (y1 - F.Y) / w.z
+            sway = 16 * np.sin(q * .16 + h / 88)
+            wide = (34 + .37 * np.clip(h, 0, 600)) * g
+            u = ((F.X - x1) / w.z - sway) / wide
+            t = np.arcsin(np.clip(u, -.999, .999))
+            spin = q * .42 * np.sign(d)
+            k1 = vfx.noise((t - spin) * 38, h * 1.15 - t * 60 + q * 3)
+            k2 = vfx.noise((np.pi - t - spin) * 38 + 200, h * 1.15 + t * 60 + q * 3, 1)  # nửa phía sau
+            edge = np.clip((1 - np.abs(u)) * 5, 0, 1) * np.clip(h / 20, 0, 1) * np.clip((520 - h) / 120, 0, 1)
+            F.d = (.72 * np.clip(k1 * 2 - .7, 0, 1) + .3 * np.clip(k2 * 1.8 - .7, 0, 1) + .2 + .3 * np.abs(u) ** 5).astype(np.float32) * edge * g
+            F.paint(f, fx, col, "fire" if form["el"] == "fire" else "wind", .95, .5)
+        for k in range(0, 11, 2):
             y = 12 + 44 * k
-            sway = 16 * np.sin(q * .16 + k * .5)
-            _swirl(f, fx, w, c + sway, y, (40 + 16 * k) * g, (9 + 3.4 * k) * g, -q * .55 + k * .8, 4.9, col, (5 + .7 * k) * g * w.z)
+            _swirl(f, fx, w, c + 16 * np.sin(q * .16 + k * .5), y, (44 + 17 * k) * g, (9 + 3.4 * k) * g, -q * .55 + k * .8, 3.2, col, (2.4 + .3 * k) * g * w.z)
+        vfx.smoke(f, fx, w, q, c, 6, c1 + 4, 60, 70, tuple(.3 * k + 60 for k in col), 3, 9, 2.2, .8, .55)
         if form["el"] == "fire":
             for k in range(4):
                 D.flame(f, fx, w, q, lambda t, k=k: (c + (50 + 34 * k) * np.cos(t * 1.7 + k), 40 + 100 * k), 1.6, 34, 60 + k, 8, glow=.3, cols=tones(col))
@@ -347,8 +474,14 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
         top = lambda u: H * (u ** 1.7) * (1 + .05 * np.sin(u * 22 + q * .5))
         if form["el"] == "fire" or (form["el"] == "earth" or form["icon"]):
             if form["el"] == "fire":
-                for k in range(7):
-                    D.flame(f, fx, w, q, lambda t, k=k: (head - d * 52 * k + 20 * np.sin(t + k), 20 + (120 - 14 * k) * abs(np.sin(t * 1.9 + k)) * g), 1.5, 74 * g, 120 + k, 10, glow=.22, cols=tones(col))
+                blobs = [(*w.p(head - d * (24 + 38 * k) + 14 * np.sin(q * .5 + k), (150 - 11 * k) * g * (.35 + .65 * m)), (92 - 5 * k) * g * w.z, 1.1 - .06 * k) for k in range(11) for m in (0, .5, 1)]
+                F = vfx.Field.around(blobs)
+                if F.ok:
+                    for b in blobs:
+                        F.blob(*b)
+                    F.lick(q, w.z, (d * 9 * w.z, -12 * w.z), 1.5, .95)
+                    F.paint(f, fx, col, "fire", 1, .7)
+                vfx.sparks(f, fx, w, q, lambda t: (x0 + d * 120 + (X - x0 - d * 60) * min(1.1, (t - c1) / far), 120), c1, c2 + 8, 90, col, 9, 28, -.1, 8, (-d * 5, 7), 1.3, 2.6, .9)
             else:
                 for k in range(40):
                     r = RR[(k * 17 + 8) % 6000]
@@ -356,12 +489,24 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
                     _chip(f, np.array(w.p(head - d * L * (1 - u) * .8, top(u) * r[1] + 14 * abs(np.sin(q * .5 + k)))), (22 + 24 * r[2]) * w.z, form, k, q * .22 + k)
             return
         us = np.linspace(0, 1, 16)
+        base = f.copy()
         for m, cl in ((1, deep), (.82, mid), (.5, light)):
             crest = [w.p(head - d * L * (1 - u), top(u) * m) for u in us]
             curl = [w.p(head + d * (70 * np.sin(t) * m), H * m * (1 - .24 * (1 - np.cos(t)))) for t in np.linspace(0, 2.5, 7)]  # ngọn sóng cuộn
             face = [w.p(head + d * (26 - 60 * np.sin(np.pi * t)) * m, H * .5 * m * (1 - t)) for t in np.linspace(0, 1, 6)]
             poly(f, crest + curl + face + [w.p(head - d * L, -10)], cl)
+        F = vfx.Field.around([(*w.p(head - d * 150, H * .5), 330 * w.z)])
+        if F.ok:  # vân nước chảy và bọt trên thân sóng
+            y0, x1, z0 = F.y0 * vfx.Q, F.x0 * vfx.Q, slice(F.y0 * vfx.Q, F.y1 * vfx.Q)
+            body = np.abs(f[z0, x1:F.x1 * vfx.Q].astype(np.int16) - base[z0, x1:F.x1 * vfx.Q]).max(2)[::vfx.Q, ::vfx.Q] > 6
+            n = vfx.noise((F.X - w.p(head, 0)[0]) * .30 / w.z + q * 5 * d, F.Y * .75 / w.z + (F.X * .2 * d) / w.z)
+            m = vfx.noise((F.X - w.p(head, 0)[0]) * .9 / w.z + q * 9 * d, F.Y * 1.3 / w.z, 1)
+            high = np.clip((w.p(0, H * .55)[1] - F.Y) / (H * .4 * w.z), 0, 1)
+            F.d = (np.clip(n * 1.25 - .32 + .42 * high * m, 0, 1) * body[:F.d.shape[0], :F.d.shape[1]]).astype(np.float32)
+            F.d = vfx.cv2.GaussianBlur(F.d, (0, 0), .8)
+            F.paint(f, fx, col, "water", .85, .25)
         quang(fx, np.array(w.p(head - d * 60, H * .5)) / 2, 330 * g * w.z, _glow(col, .3))
+        vfx.smoke(f, fx, w, q, X, 10, c2 - 12, 50, 80, (235, 228, 214), 9, 8, 2, 1.2, .5)
         for k in range(26):  # bọt trắng
             r = RR[(k * 23 + 14) % 6000]
             t = (q * .06 + r[0]) % 1
@@ -383,14 +528,22 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
             R = (118 if last else 80) * (1 + .3 * u)
             tilt = 0 if last else (.75, -.75, .3)[n]
             fade = float(np.clip((fly + 5 - b) / 5, 0, 1))
-            for wide, cl in ((1, deep), (.72, mid), (.36, (255, 255, 255))):
+            tail = [(*w.p(*(c + np.array([np.cos(t + tilt) * d, np.sin(t + tilt)]) * R * .92 - [d * 34 * m, 0])), (38 - 4 * m) * fade * w.z * np.cos(t * .9), .62 - .09 * m) for t in np.linspace(-1.25, 1.25, 11) for m in range(7)]
+            F = vfx.Field.around(tail)
+            if F.ok:  # luồng kiếm khí kéo dài phía sau lưỡi
+                for b_ in tail:
+                    F.blob(*b_)
+                F.lick(q, w.z, (d * 34 * w.z, 0), .5, .95, (0, 0), 0, 3.6)
+                F.paint(f, fx, col, _skin(form) if form["el"] != "earth" else "wind", .9 * fade, .6)
+            for wide, cl in ((.62, mid), (.34, (255, 255, 255))):
                 rim, back = [], []
                 for t in np.linspace(-1.35, 1.35, 15):
                     e = np.array([np.cos(t + tilt) * d, np.sin(t + tilt)])
                     rim.append(w.p(*(c + e * R)))
                     back.append(w.p(*(c + e * R - np.array([np.cos(tilt) * d, np.sin(tilt)]) * 58 * wide * fade * np.cos(t * 1.16))))
                 poly(f, rim + back[::-1], cl)
-            quang(fx, np.array(w.p(*c)) / 2, R * 1.6 * w.z, _glow(col, .5 * fade))
+            quang(fx, np.array(w.p(*c)) / 2, R * 1.6 * w.z, _glow(col, .4 * fade))
+            vfx.sparks(f, fx, w, q, lambda t, t0=t0, fly=fly: (x0 + d * 100 + (X - x0 - d * 60) * (t - c1 - t0) / fly, 170 + 150 * np.sin(t * 9)), c1 + t0, c1 + t0 + fly, 40, col, 5, 20, .2, n + 30, (-d * 9, 0), 1.1, 1.4)
             for k in range(6):
                 r = RR[(k * 27 + n * 5) % 6000]
                 o = c - [d * (40 + 150 * r[0]), (r[1] - .5) * 180]
@@ -401,12 +554,13 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
     def run(f, fx, w, q, i):
         if c0 + 6 < q < c1:
             charge(f, fx, w, q, i)
-        if c1 <= q < c2 + 34:
-            act(f, fx, w, q, i, q - c1)
+        if c1 <= q < c2 + 60:
+            if q < c2 + 34:
+                act(f, fx, w, q, i, q - c1)
             if blocked:
                 _guard(f, fx, w, v, d, q, q - c2 + 8, form)
             if q >= c2:
-                f = _burst(f, fx, w, X - (d * 90 if blocked else 0), 60 if move in ("sky", "spikes", "bind") else 150, q - c2, form, .55 if blocked else 1.15 if move in ("ball", "sky") else .85)
+                f = _burst(f, fx, w, X - (d * 90 if blocked else 0), 60 if move in ("sky", "spikes", "bind") else 150, q, c2, form, .55 if blocked else 1.15 if move in ("ball", "sky") else .85)
         return f
 
     return run

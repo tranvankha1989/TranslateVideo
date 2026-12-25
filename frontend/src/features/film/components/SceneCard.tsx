@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { AmbientPicker } from "./AmbientPicker";
 import { AIR, AIR_KEYS, airOf, BEATS, formatSeconds, formNameOf, INTO, newBeat, withAir } from "../options";
 import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneInto, SceneMusic, SceneState } from "../types";
 import { ComicPanel } from "./ComicPanel";
@@ -237,6 +238,7 @@ export function SceneCard(props: SceneCardProps) {
                   </p>
                   {scene.air_own && <Btn icon="auto_awesome" className="self-start" disabled={locked} onClick={() => onChange({ air_own: false })}>Chọn theo lời tả</Btn>}
                 </div>
+                <AmbientPicker value={scene.ambient ?? null} disabled={locked} onChange={(ambient) => onChange({ ambient })} />
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">

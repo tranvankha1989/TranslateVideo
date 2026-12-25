@@ -1,0 +1,23 @@
+"""Việc nhỏ nhân vật làm trong cảnh ngoài đánh nhau: để phim luôn có chuyện diễn ra, không chỉ đứng nói."""
+import re
+
+# id: (tên hành động trong kịch bản, các cách gọi khác không dấu, giải thích cho AI)
+DOINGS = {
+    "look": ("Nhìn quanh", "canh giac|quan sat|nghe ngong|dao mat", "ngó trước sau, cảnh giác"),
+    "search": ("Xem dấu vết", "cui xem|xem xet|kiem tra|tim dau vet|tim kiem|luc tim|do dau", "bước tới, quỳ xuống xem thứ dưới đất"),
+    "tend": ("Băng bó", "bang vet thuong|tri thuong|xem vet thuong|cham soc|boi thuoc", "tới bên target băng vết thương; vết thương vẫn còn"),
+    "lift": ("Đỡ dậy", "diu day|keo day|do len|diu", "tới đỡ target đang quỳ hay nằm đứng dậy"),
+    "ready": ("Thủ thế", "rut kiem|rut vu khi|tuot kiem|vao the", "rút vũ khí, sẵn sàng"),
+    "bow": ("Cúi chào", "om quyen|hanh le|cui dau|chao|bai ta|ta on", "ôm quyền cúi chào target"),
+    "walk": ("Đi tiếp", "di bo|cung di|buoc di|tien buoc|len duong", "cả nhóm cùng bước đi một đoạn, máy quay đi theo"),
+    "shield": ("Che chắn", "chan truoc|dung chan|bao ve|che cho", "bước lên đứng chắn trước target, đối mặt kẻ địch"),
+    "touch": ("Vỗ vai", "dat tay len vai|nam tay|an ui|tran an|dong vien", "đặt tay lên vai target"),
+}
+PAIRED = ("tend", "lift", "shield", "touch")  # phải có người thứ hai
+GUIDE = ('- {"type":"act","who","target","doing":"' + "|".join(DOINGS) + '"}  việc nhỏ nhân vật làm cho người xem thấy, xen vào giữa các câu nói: '
+         + "; ".join(f"{k} = {v[2]}" for k, v in DOINGS.items()) + f". target chỉ cần cho {', '.join(PAIRED)}, bow.")
+
+
+def called(text: str):
+    """Tên viết trong kịch bản, đã bỏ dấu -> việc nào."""
+    return next((k for k, (_, words, _) in DOINGS.items() if re.fullmatch(words, text.strip())), None)

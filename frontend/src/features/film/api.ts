@@ -29,6 +29,17 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   return JSON.parse((await res.text()).replace(/"(\/outputs\/|\/api\/film\/files\/)/g, (_, path: string) => `"${API_BASE_URL}${path}`)) as T;
 }
 
+/** Nghe thử một tiếng động hay tiếng nền, đúng như sẽ nghe trong phim. */
+export async function playSound(name: string) {
+  const audio = new Audio(`${BASE}/sounds/${name}`);
+  globalAudio.play(audio);
+  try {
+    await audio.play();
+  } catch (err) {
+    if ((err as DOMException).name !== "AbortError") throw err; // bấm sang tiếng khác khi tiếng này chưa kịp phát thì không phải lỗi
+  }
+}
+
 const ep = (pid: string, eid: string) => `/projects/${pid}/episodes/${eid}`;
 
 export const filmApi = {

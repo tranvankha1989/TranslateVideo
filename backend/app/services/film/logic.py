@@ -3,6 +3,8 @@ import re
 
 from app.schemas.film import FilmProject, FilmScene
 
+from . import diction, pace
+from .engine import genres
 from .timing import scene_seconds
 
 ATTACK = ("fight", "shoot", "special", "finish")
@@ -73,6 +75,8 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
                     dead.discard(b.who)
                 if words(b.text) > 22:
                     out.append(f"{label(n)}: câu của {who} quá dài ({words(b.text)} tiếng): «{b.text[:50]}…». Tách ra hoặc rút gọn.")
+                for word, better in diction.lapses(project.genre, b.text):
+                    out.append(f"{label(n)}: chữ «{word}» của {who} lạc văn phong {genres.style(project.genre).name}. Nên nói kiểu: {better}.")
                 if WORN.search(b.text):
                     out.append(f"{label(n)}: câu sáo «{b.text[:70]}». Viết lại theo cách riêng của {who}.")
                 key = " ".join(re.findall(r"\w+", b.text.lower()))
@@ -84,7 +88,9 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
             out.append(f"{label(n)}: có {len(crowd)} người, tối đa 4 người một cảnh.")
         if scene_seconds(project, s) > 60:
             out.append(f"{label(n)}: dài hơn một phút. Tách thành hai cảnh.")
+    for k, problem, fix in pace.notes(project, scenes):
+        out.append(f"{label(k + 1) if k >= 0 else 'Cả tập'}: {problem} {fix}")
     if minutes and not .75 <= seconds / 60 / minutes <= 1.3:
         out.append(f"Cả tập dài khoảng {seconds / 60:.1f} phút, trong khi cần khoảng {minutes:g} phút. ".replace(".", ",", 1)
-                   + ("Thêm tình tiết có ý nghĩa cho câu chuyện, đừng kéo dài lời thoại." if seconds < minutes * 60 else "Bỏ bớt cảnh hoặc câu không làm thay đổi câu chuyện."))
-    return list(dict.fromkeys(out))[:20]
+                   + ("Thêm tình tiết có ý nghĩa cho câu chuyện, đừng kéo dài lời thoại, đừng thêm khoảng lặng." if seconds < minutes * 60 else "Bỏ bớt cảnh hoặc câu không làm thay đổi câu chuyện."))
+    return list(dict.fromkeys(out))[:24]

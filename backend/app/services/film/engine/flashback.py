@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .director import FOE, POSE, WOUND, Director
+from .director import FOE, ORDER, POSE, WOUND, Director
 from .motion import WALK_CYCLE
 from .draw import TALL, bgr, circ, line, poly
 
@@ -81,7 +81,8 @@ class Flashback(Director):
         """Ngự kiếm phi hành trên không."""
         for k, a in enumerate(self.on.values()):
             a.xk, a.face = [(0, -1500 - 260 * k)], [(0, 1)]
-            self._idle(a.id, 0, 1)
+            a.act(-1 - 13 * k, ("ride", 0), *[(("ride_low", "ride")[n % 2], 44) for n in range(9)], bl=1)
+            a.rides.append((-99, 1e9))
             a.move(0, 300, a.xk[0][1] + 3000, "l")
             a.fly += [(-9, 0, 330 + 90 * k, 330 + 90 * k, "")] + [(60 * n, 60 * n + 60, *((330, 392) if n % 2 else (392, 330)), "s") for n in range(6)]
             self.S.rides.append((a, 0, 1e9, 1e9))
@@ -94,7 +95,7 @@ class Flashback(Director):
         """Quỳ trước mộ, cánh hoa rơi."""
         a = next(iter(self.on.values()))
         a.xk, a.face = [(0, -150)], [(0, 1)]
-        a.play(0, "140_01", 101, 104, .1, "pp", 1)
+        a.act(0, ("kneel", 0), bl=1)
         a.eye, a.wpn = [(0, "closed")], [(0, None)]
         self.state[a.id] = "kneel"
         self.S.pre.append(_grave)
@@ -132,7 +133,7 @@ def _grave(f, fx, v, q, i):
 def make(sign: str, who, target, place: str, key: str, chars: dict, weapons: dict, files: Path, cache, genre, length: int):
     """(cảnh nhỏ, khung bắt đầu chiếu, các tiếng động đã đổi mốc tính từ lúc bắt đầu chiếu)."""
     beats, best = ACTS[sign]
-    state = {k: v for k, v in weapons.items() if not k.endswith((POSE, WOUND))}
+    state = {k: v for k, v in weapons.items() if not k.endswith((POSE, WOUND)) and k != ORDER}
     if who not in chars:
         who = DEVIL if sign in PAIR and target in chars and target + FOE not in weapons else HERO
     if sign in PAIR and (target not in chars or target == who):

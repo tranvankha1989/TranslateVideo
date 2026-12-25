@@ -6,6 +6,8 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import butter, fftconvolve, sosfilt
 
+from . import noises
+from .backgrounds import base
 from .motion import ASSETS
 
 SR = 44100
@@ -39,6 +41,13 @@ def read_mono(path) -> np.ndarray:
 @lru_cache(maxsize=128)
 def _sound(name):
     return read_mono(ASSETS / "sfx" / f"{name}.ogg")
+
+
+@lru_cache(maxsize=1)
+def _heart():
+    x = np.arange(int(SR * .62)) / SR
+    beat = lambda at, k: k * np.sin(2 * np.pi * 52 * (x - at) + 5 * np.exp(-(x - at).clip(0) * 28)) * np.exp(-(x - at).clip(0) * 17) * (x >= at) * np.clip((x - at) * 160, 0, 1)
+    return (beat(0, .9) + beat(.23, .62)).astype(np.float32)
 
 
 @lru_cache(maxsize=32)
@@ -108,12 +117,50 @@ class SceneMixer:
         x = np.sin(2 * np.pi * np.cumsum(44 + 70 * np.exp(-t * 30)) / SR) * np.exp(-t * 3.2)
         return _norm(x + _bp(self.noise(1.6), 200, 1200) * np.exp(-t * 40) * .4)
 
+    def _pluck(self, f):
+        t = np.arange(int(1.5 * SR)) / SR
+        return sum(np.sin(2 * np.pi * f * k * (1 + .0004 * k * k) * t * (1 + .004 * np.exp(-t * 9))) * np.exp(-t * (2.2 + 1.5 * k)) * np.sin(k * .7) / k for k in range(1, 9)) * np.minimum(1, t * 900)
+
+    def _flute(self):
+        t = np.arange(int(.9 * SR)) / SR
+        f = np.interp(t, [0, .06, .4, .5, .9], [720, 784, 784, 880, 880]) * (1 + .008 * np.sin(2 * np.pi * 5.5 * t) * np.clip(t * 4, 0, 1))
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        x = np.sin(ph) + .3 * np.sin(2 * ph) + .1 * np.sin(3 * ph) + .05 * _bp(self.noise(1.), 1500, 6000)[:len(t)]
+        return _norm(x * np.minimum(1, t / .05) * np.clip((.9 - t) / .25, 0, 1))
+
     def effect(self, name, t, g, pan):
         vary = lambda x, a=.05: _speed(x, 1 + self.rng.uniform(-a, a))
         put, pick, D = self.put, self.pick, self.S.N / 30
         if name == "gun":
             put("big", vary(pick("gun"), .04), t, .85 * g, pan)
             put("fx", vary(pick("metal")), t + .55, .10, pan)
+        elif name.startswith("bed_"):  # tiếng nền suốt cảnh
+            if name == "bed_spooky":  # tiếng ma vọng rất trầm, chậm
+                x = _lp(_speed(_sound("ghost_04"), .5), 1500) * .5
+            else:
+                x = _sound("fire") * .5 if name == "bed_fire" else _sound(name)
+            i = (int(self.S.N) * 7919) % len(x)  # mỗi cảnh vào từ một chỗ khác
+            put("bed", _loop(np.roll(x, -i) if len(x) > 4 * SR else x, D, 1.), 0, .8 * g, pan)
+        elif name in noises.POINTS and noises.POINTS[name][2]:
+            _, _, files, loud, speed, _ = noises.POINTS[name]
+            x = _speed(pick(files), speed * (1 + self.rng.uniform(-.04, .04)))
+            if name in ("roar", "zombie", "growl"):  # thêm một lớp trầm cho to xác
+                low = _speed(x, .72)
+                x = _lay((x, 1), (np.pad(low, (int(.03 * SR), 0)), .8))
+            if name == "zombie":  # cả bầy, không chỉ một con
+                y = _speed(pick(files), speed * .9)
+                x = _lay((x, 1), (np.pad(y, (int(.55 * SR), 0)), .7))
+            put("fx" if g < .5 else "big", x, t, loud * g, pan)
+        elif name == "loose":  # dây cung bật
+            put("fx", _lay((_norm(pick("bow")), 1), (_speed(pick("swish"), 1.3), .5)), t, .75 * g, pan)
+        elif name == "thud":
+            put("big", _lay((_norm(pick("thud")), 1), (pick("meat"), .4)), t, .7 * g, pan)
+        elif name == "crack":
+            put("big", _lay((_norm(pick("whip")), 1), (_speed(pick("whip"), .8), .5)), t, .75 * g, pan)
+        elif name == "zither":  # gảy mấy dây liền nhau, âm giai năm cung
+            put("fx", _lay(*[(np.pad(self._pluck(f), (int(.07 * SR * k), 0)), 1 - .15 * k) for k, f in enumerate(self.rng.permutation([293.7, 329.6, 392., 440., 523.3, 587.3])[:3])]), t, .5 * g, pan)
+        elif name == "flute":
+            put("fx", self._flute(), t, .4 * g, pan)
         elif name in ("rain", "fire", "waves"):
             put("bed", _loop(_sound(name), D, .5), 0, g * (1 if name == "rain" else .8), pan)
         elif ":" in name or name == "cough":
@@ -124,12 +171,11 @@ class SceneMixer:
             k = np.arange(int(D * SR)) / SR
             put("bed", (np.sin(2 * np.pi * 49 * k) + .7 * np.sin(2 * np.pi * 51.7 * k) + .35 * np.sin(2 * np.pi * 98.6 * k) + _lp(self.noise(D), 160)[:len(k)] * 1.5) * (.6 + .4 * np.sin(k * .5)), 0, .055 * g)
         elif name == "wind":
-            k = np.arange(int(D * SR)) / SR
-            put("bed", _bp(self.noise(D), 180, 900)[:len(k)] * (.5 + .5 * np.sin(k * .8) ** 2), 0, .05 * g)
+            put("bed", _loop(_sound("bed_breeze"), D, 1.), 0, .6 * g)
         elif name == "gale":  # gió rít từng cơn
             k = np.arange(int(D * SR)) / SR
             gust = (.35 + .65 * (.5 + .5 * np.sin(k * .9 + 1)) ** 2) * (.8 + .2 * np.sin(k * 3.1))
-            put("bed", (_bp(self.noise(D), 160, 700)[:len(k)] + .5 * _bp(self.noise(D), 700, 1500)[:len(k)] * gust) * gust, 0, .16 * g)
+            put("bed", _loop(_sound("bed_gale"), D, 1.)[:len(k)] * gust, 0, 1.1 * g)
         elif name == "thunder":
             put("fx", pick("thunder"), t, .55 * g, pan)
         elif name == "blaze":  # lửa bùng lên một lúc
@@ -143,11 +189,16 @@ class SceneMixer:
         elif name == "cloth":
             put("fx", _lay((vary(pick("cloth")), 1), (pick("swish"), .3)), t, .5 * g, pan)
         elif name == "step":
-            put("fx", vary(pick("step"), .08), t, .55 * g, pan)
+            ground = {"snow": "snow", "forest": "leaf", "bamboo": "leaf"}.get(base(self.S.nen or ""))  # đi trên tuyết, trên lá khô nghe khác
+            put("fx", _lay((vary(pick("step"), .08), .5 if ground else 1), *([(_norm(pick(ground)), .8)] if ground else [])), t, .55 * g, pan)
         elif name == "drum":
             put("big", self._drum(), t, .8 * g)
         elif name == "clang":
             put("big", vary(pick("clash"), .04), t, .6 * g, pan)
+        elif name == "heart":  # hai nhịp tim trầm
+            put("big", _heart(), t, 1.1 * g, pan)
+        elif name == "tear":  # da thịt toạc ra
+            put("fx", _lay((_speed(pick("meat"), 1.25), .8), (_speed(pick("cloth"), 1.4), .6)), t, .6 * g, pan)
         elif name == "unsheathe":  # lưỡi kiếm trượt khỏi vỏ rồi ngân
             put("fx", _lay((_speed(pick("sword"), 1.3), 1), (_speed(pick("metal"), 1.5), .35)), t, .5 * g, pan)
         elif name == "sheathe":
@@ -222,6 +273,17 @@ class SceneMixer:
         env = np.array([(block[max(0, i - 39):i + 1][::-1] * decay[:min(40, i + 1)]).max() for i in range(len(block))])
         side = np.interp(np.arange(len(duck)), np.arange(len(env)) * 441, 1 - .45 * np.clip(env, 0, 1))[:, None]
         return mix[:self.n], (duck * side * hush)[:self.n, 0]
+
+
+def sample(name, out: Path):
+    """Một tiếng nghe thử, giống hệt tiếng sẽ nghe trong phim."""
+    from types import SimpleNamespace
+    m = SceneMixer(SimpleNamespace(N=210 if name.startswith("bed_") or name == "gale" else 150, nen=None, genre=SimpleNamespace(dub=1)), {})
+    m.effect(name, 0, 1., 0.)
+    x = sum(m.bus.values())[:m.n]
+    x = x / (np.abs(x).max() + 1e-9) * .7
+    k = np.where(np.abs(x).max(1) > .004)[0]
+    sf.write(str(out), x[:k[-1] + 1], SR, subtype="PCM_16")
 
 
 def scene_audio(scene, voices, wav_path: Path, duck_path: Path):

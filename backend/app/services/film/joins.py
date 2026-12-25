@@ -1,6 +1,7 @@
 """Cách chuyển từ cảnh trước sang cảnh này khi ghép cả tập."""
 from app.schemas.film import FilmScene
 
+from .engine.backgrounds import place_key
 from .engine.bridge import seconds
 from .engine.weather import of
 
@@ -8,28 +9,32 @@ VERSION = "nối 1"  # tăng khi đổi cách chuyển cảnh: chỉ phải ghé
 
 
 def place(s: FilmScene) -> list:
-    return [s.background, s.background_image, s.background_frame.model_dump() if s.background_frame and s.background_image else None]
+    """Nơi chốn, không tính giờ giấc."""
+    return ["bay" if s.background in ("sunset", "dawn", "night") and not s.background_image and s.hour else s.background, s.background_image, s.background_frame.model_dump() if s.background_frame and s.background_image else None]
 
 
 def key(s: FilmScene) -> str:
-    return "image" if s.background_image else s.background
+    return "image" if s.background_image else place_key(s.background, s.hour)
 
 
 def moved(a: FilmScene, b: FilmScene) -> bool:
-    return place(a) != place(b)
+    """Khung cảnh sau lưng nhân vật có đổi không (đổi nơi, hoặc trời tối đi)."""
+    return place(a) != place(b) or key(a) != key(b) or bool(a.background_image) and a.hour != b.hour
 
 
 def how(a: FilmScene, b: FilmScene) -> str:
     """cut = cắt thẳng, dissolve = hoà hình, black = tối dần qua đen, bridge = đoạn trời đất chuyển dần."""
     if b.into != "auto":
         return "dissolve" if b.into == "bridge" and not moved(a, b) else b.into
+    if b.hour and place(a) == place(b) and moved(a, b):  # vẫn ở đó, chỉ là trời tối dần hoặc sáng dần
+        return "bridge"
     if b.caption.strip():  # "Mười năm sau": thời gian trôi qua
         return "black"
     return "bridge" if moved(a, b) else "dissolve"
 
 
-def spec(a: FilmScene, b: FilmScene) -> dict:
-    side = lambda s: {"key": key(s), "image": s.background_image, "frame": s.background_frame.model_dump() if s.background_frame else None, "air": of(s)}
+def spec(a: FilmScene, b: FilmScene, views=(0, 0)) -> dict:
+    side = lambda s: {"view": views[s is b], "key": key(s), "image": s.background_image, "frame": s.background_frame.model_dump() if s.background_frame else None, "hour": s.hour, "air": of(s)}
     return {"from": side(a), "to": side(b)}
 
 

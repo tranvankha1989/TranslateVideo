@@ -3,11 +3,12 @@ import cv2
 import numpy as np
 
 from . import genres, weather
+from .backgrounds import base
 from .draw import RR, Ht, W
 from .motion import ss
 from .stage import V2, Canh, nen
 
-BRIGHT = {"dawn": 5, "snow": 5, "sunset": 4, "bamboo": 4, "ruins": 3, "harbor": 1, "night": 1, "storm": 1, "red": 1, "abyss": 0}
+BRIGHT = {"dawn": 5, "snow": 5, "sunset": 4, "bamboo": 4, "ruins": 3, "harbor": 1, "night": 1, "storm": 1, "red": 1, "abyss": 0, "cave": 1, "hall": 3}
 GATHER = ("red", "abyss", "storm")  # tới những nơi này thì mây đen kéo tới trước
 CLOUD = {  # ba lớp mây từ xa tới gần (lam, lục, đỏ)
     "red": ((44, 30, 92), (34, 20, 62), (26, 14, 38)),
@@ -17,7 +18,7 @@ CLOUD = {  # ba lớp mây từ xa tới gần (lam, lục, đỏ)
 
 
 def gathers(a: str, b: str) -> bool:
-    return b in GATHER and BRIGHT.get(a, 4) > BRIGHT[b] + 1
+    return base(b) in GATHER and (1 if a.endswith("@night") else BRIGHT.get(base(a), 4)) > BRIGHT[base(b)] + 1
 
 
 def seconds(a: str, b: str) -> float:

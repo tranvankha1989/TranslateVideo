@@ -8,7 +8,7 @@ import type { FilmJob, FilmScene, ProofItem } from "../types";
 import { Btn, Modal, Progress } from "./ui";
 
 const KINDS: Record<ProofItem["kind"], string> = {
-  spelling: "Sai chữ", unclear: "Khó hiểu", name: "Chưa giới thiệu", promise: "Bỏ quên", sound: "Thiếu tiếng",
+  spelling: "Sai chữ", unclear: "Khó hiểu", name: "Chưa giới thiệu", promise: "Bỏ quên", style: "Lạc văn phong", sound: "Thiếu tiếng",
 };
 
 interface ProofDialogProps {
