@@ -3,6 +3,7 @@ Bài thử phần phổ nhạc: khung tiết tấu, điền cao độ, sửa d�
 Chạy từ thư mục backend: python -m unittest tests.test_sheet
 """
 import asyncio
+import functools
 import logging
 import random
 import re
@@ -10,6 +11,7 @@ import unittest
 from unittest import mock
 
 from app.schemas.music import ComposeSheetRequest, MusicStyleSelection, SheetNote, SongSheet
+from app.services.music import harmony as hm
 from app.services.music import rhythm as rh
 from app.services.music import sheet as sh
 from app.services.music import sheet_writer as w
@@ -76,6 +78,7 @@ class FakeGemini:
             at, items = mid, []
             rows = TABLE.findall(block)
             for i, word, _, _, move in rows:
+                move = move.replace("nên ", "")
                 step = self.rng.choice((-2, -1, 1, 1, -1, 2))
                 if self.obey and move.strip() == "không thấp hơn":
                     step = abs(step)
@@ -83,11 +86,24 @@ class FakeGemini:
                     step = -abs(step)
                 at = max(1, min(len(notes) - 3, at + step + (at < mid - 2) * (move.strip() == "tùy ý") - (at > mid + 2) * (move.strip() == "tùy ý")))
                 items.append({"i": int(i), "t": word, "p": sh.spell(notes[at], "C")})
-            if peak:
+            echo = re.search(r"tiếng 1 đến (\d+) câu (\d+)", block)
+            source = next((x["notes"] for x in lines if echo and x["n"] == int(echo[2])), None)
+            if peak and not source:
                 up = [k for k, r in enumerate(rows) if r[4].strip() != "không cao hơn" and (k + 1 == len(rows) or rows[k + 1][4].strip() != "không thấp hơn")]
                 if up:
                     items[up[-1]]["p"] = sh.spell(notes[-2], "C")
+            for k, x in enumerate((source or [])[:int(echo[1])] if echo else []):
+                items[k]["p"] = x["p"]
             lines.append({"n": n, "notes": items})
+        for x in lines:  # câu nhắc lại đứng trước câu móc
+            echo = re.search(rf"\nCâu {x['n']}, [^\n]*\nNHẮC LẠI[^\n]*tiếng 1 đến (\d+) câu (\d+)", prompt)
+            if echo and int(echo[2]) > x["n"]:
+                for k in range(int(echo[1])):
+                    x["notes"][k]["p"] = next(y for y in lines if y["n"] == int(echo[2]))["notes"][k]["p"]
+        home = re.search(r"đoạn là một trong các nốt ([^,]+),", prompt)
+        if home:
+            want, last = {sh.midi(x + "4") % 12 for x in home[1].split()}, lines[-1]["notes"][-1]
+            last["p"] = sh.spell(min((v for v in notes if v % 12 in want), key=lambda v: abs(v - sh.midi(last["p"]))), "C")
         return {"lines": lines}
 
 
@@ -282,7 +298,7 @@ class TenFaults(unittest.TestCase):
 
 class NewWay(unittest.TestCase):
     def test_khung_vi_du_cua_nguoi_dung(self):
-        found = rh.candidates(6, 1, "4/4", "pop", True, random.Random(1))
+        found = rh.candidates(6, 1, "4/4", "pop", True)
         self.assertIn(rh.Pattern((2, 2), (), (3, 3, 2)), found)
 
     def test_moi_so_tieng_deu_co_mau(self):
@@ -291,7 +307,7 @@ class NewWay(unittest.TestCase):
                 for bpm in (60, 100, 140):
                     for n in (*range(1, 17), 22, 30):
                         bars = rh.line_bars([n], meter, bpm)[0]
-                        found = rh.candidates(n, bars, meter, family, rh.PROFILE[family]["fine"] and bpm <= 112, random.Random(n))
+                        found = rh.candidates(n, bars, meter, family, rh.PROFILE[family]["fine"] and bpm <= 112)
                         self.assertTrue(found, (family, meter, bpm, n, bars))
                         self.assertTrue(all(len(p.lengths) == n - 1 for p in found))
 
@@ -320,14 +336,13 @@ class NewWay(unittest.TestCase):
                         before = x.at + x.d
                         sizes.add(x.d)
                         sync += rh.syncopated(x.at, x.d, rh.BEAT[meter])
-                    self.assertGreaterEqual(row.slots[-1].d, 4)
-                    before += 2  # chỗ lấy hơi
+                    self.assertGreaterEqual(row.slots[-1].d, 2 if row.join else 4)
+                    before += 0 if row.join else 2  # chỗ lấy hơi
                     keys.append((row.pattern.lengths, row.pattern.rest))
                 if part.name == "Verse":
                     self.assertTrue(all(a != b for a, b in zip(keys, keys[1:])))
-                self.assertGreaterEqual(len(sizes), 3)
+                self.assertGreaterEqual(len(sizes), 3, (meter, genre, keys, sizes))
                 self.assertGreaterEqual(sync, 1, (meter, genre, keys))
-                self.assertGreaterEqual(sum(bool(x.pattern.pickup) for x in part.lines) * 2, len(part.lines))
 
     def test_ban_nhac_du_phach_du_tieng(self):
         for meter in rh.UNIT:
@@ -363,6 +378,212 @@ class NewWay(unittest.TestCase):
         new = sh.reword(made.sheet, LYRICS.replace("hàng cây xanh", "hàng me xanh"))
         self.assertEqual([(n.p, n.d) for n in new.notes], [(n.p, n.d) for n in made.sheet.notes])
         self.assertRaises(sh.SheetError, sh.reword, made.sheet, LYRICS.replace("cây xanh", "cây rất xanh"))
+
+
+class Step1C(unittest.TestCase):
+    """Năm mục sửa khung của Bước 1C."""
+
+    @property
+    def songs(self):
+        return self.make_songs()
+
+    @staticmethod
+    @functools.lru_cache(maxsize=1)
+    def make_songs():
+        """40 bài lời ngẫu nhiên, đủ dòng nhạc, nhịp và tốc độ."""
+        rng = random.Random(11)
+        text = "đêm về nhớ mãi người đã đi xa lạnh lẽo buồn ngủ hỏi sóng gió noel em anh mưa rơi bên hiên".split()
+        songs = []
+        for t in range(40):
+            line = lambda: " ".join(rng.choices(text, k=rng.randint(5, 11)))
+            block = lambda: "\n".join(line() for _ in range(4))
+            chorus = "[Chorus]\n" + block()
+            lyrics = "\n\n".join(["[Intro]", "[Verse]\n" + block(), chorus, "[Verse]\n" + block(), chorus, "[Outro]"][t % 2:])
+            parts = w._parts(w._plan(lyrics), sh.hook_rows(lyrics))
+            meter = ("4/4", "4/4", "3/4", "6/8", "2/4")[t % 5]
+            w._skeleton(parts, meter, rng.choice((66, 90, 106, 128)), rng.choice(list(rh.FAMILY)), rng)
+            songs.append((meter, [p for p in parts if p.lines]))
+        return songs
+
+    def test_1_ty_le_lay_da(self):
+        for meter, parts in self.songs:
+            lines = [x for p in parts for x in p.lines]
+            share = sum(bool(x.pattern.pickup) for x in lines) / len(lines)
+            self.assertTrue(0.4 <= share <= 0.65, (meter, share))
+            for x in lines:  # mẫu chọn ra đúng kiểu vào đã định
+                self.assertEqual(x.pattern.entry, x.entry)
+
+    def test_1_moi_doan_hai_kieu_vao_hai_cho_ket(self):
+        for meter, parts in self.songs:
+            for p in parts:
+                self.assertGreaterEqual(len({x.pattern.entry for x in p.lines}), 2, (meter, p.name))
+                self.assertGreaterEqual(len({x.slots[-1].at % rh.UNIT[meter] for x in p.lines}), 2, (meter, p.name))
+
+    def test_1_co_cho_pha_khuon_hai_o(self):
+        joined = 0
+        for meter, parts in self.songs:
+            lines = [x for p in parts for x in p.lines]
+            mould = 4 if meter == "3/4" else 2
+            self.assertTrue(any(x.join for x in lines) or any(x.bars > mould for x in lines), (meter, [(len(x.words), x.bars) for x in lines]))
+            for a, b in zip(lines, lines[1:]):
+                if a.join:
+                    joined += 1
+                    self.assertEqual(a.slots[-1].at + a.slots[-1].d, b.slots[0].at)
+        self.assertGreater(joined, 0)
+
+    def test_1_phien_khuc_diep_khuc_khac_mat_do(self):
+        for _, parts in self.songs:
+            verse, chorus = (rh.density(next(p.lines for p in parts if p.name == n)) for n in ("Verse", "Chorus"))
+            self.assertGreaterEqual(abs(verse - chorus) / max(verse, chorus), rh.DENSITY_GAP)
+
+    def test_1_cac_lan_diep_khuc_cung_giai_dieu(self):
+        for seed in range(4):
+            made, _ = compose(seed=seed, fake=FakeGemini(seed=seed), genre=("vpop", "ballad")[seed % 2])
+            names, box = sh._sections(made.sheet), {}
+            for x in merged(made.sheet):
+                if x[2] and not x[5] and sh._is_chorus(names[x[4]][1]):
+                    box.setdefault(names[x[4]][0], []).append(x)
+            first, second = ([(x[0] - part[0][0], x[2], x[3]) for x in part] for part in box.values())
+            self.assertEqual(first, second)
+
+    def test_2_re_tren_la_bay(self):
+        """Bài 3 bản 1B: các chữ "mai", "mong", "manh" ngân nốt Rê trên A7."""
+        for word, before, d in (("mai", "A4", 4), ("mong", "C4", 4), ("manh", "F4", 6)):
+            home = [hm.Note(0, 8, sh.midi("E4"), "a", 1), hm.Note(8, 4, sh.midi(before if before != "F4" else "E4"), "b", 1),
+                    hm.Note(12, d, sh.midi("D4"), word, 1)]
+            chords = [(0, "A7"), (16, "Dm")]
+            self.assertEqual([x[0].word for x in hm.clashes(home, chords, 4)], [word])
+            fixed = hm.settle(home, chords, "Dm", "4/4", 32)
+            self.assertEqual(hm.clashes(home, fixed, 4), [])
+            self.assertEqual(fixed[-1], (16, "Dm"))
+            self.assertEqual(fixed[0], (0, "A7sus4"))  # giữ gốc La, chỉ đổi Đô thăng thành Rê
+
+    def test_2_not_cua_hop_am_treo(self):
+        names = lambda c: {sh.spell(60 + t, "C")[:-1] for t in sh._chord_tones(c)}
+        self.assertEqual(names("A7sus4"), {"A", "D", "E", "G"})
+        self.assertEqual(names("Dsus2"), {"D", "E", "A"})
+        self.assertEqual(names("Cadd9"), {"C", "D", "E", "G"})
+        self.assertEqual(names("Am9"), {"A", "B", "C", "E", "G"})
+        self.assertEqual(names("F6"), {"F", "A", "C", "D"})
+
+    def test_2_not_kip_giai_quyet_thi_khong_tinh(self):
+        chords = [(0, "A7")]
+        note = lambda at, d, p, r=1: hm.Note(at, d, sh.midi(p), "a", r)
+        self.assertEqual(hm.clashes([note(0, 4, "D4"), note(4, 4, "C#4")], chords, 4), [])
+        self.assertEqual(len(hm.clashes([note(0, 4, "D4"), note(4, 4, "A4")], chords, 4)), 1)      # nhảy đi chỗ khác
+        self.assertEqual(len(hm.clashes([note(0, 4, "D4"), note(6, 4, "C#4")], chords, 4)), 1)     # nghỉ rồi mới tới
+        self.assertEqual(len(hm.clashes([note(0, 4, "D4"), note(4, 4, "C#4", 2)], chords, 4)), 1)  # sang câu khác
+        self.assertEqual(hm.clashes([note(0, 3, "D4"), note(3, 4, "A4")], chords, 4), [])          # nốt lướt
+        self.assertEqual(hm.clashes([note(0, 8, "C5")], [(0, "Cmaj7")], 4), [])                    # nốt thuộc hợp âm
+
+    def test_2_doi_hop_am_khong_be_not(self):
+        rng, left, total = random.Random(5), 0, 0
+        for key in ("Dm", "G", "Am", "Eb"):
+            scale = [v for v in range(57, 77) if v % 12 in sh.scale_notes(key)]
+            ring = {"Dm": ["Dm", "Gm7", "C", "A7"], "G": ["G", "Em7", "Cmaj7", "D7"], "Am": ["Am", "F", "G", "E7"], "Eb": ["Eb", "Cm", "Ab", "Bb7"]}[key]
+            for _ in range(20):
+                melody = [hm.Note(k * 4, 4, rng.choice(scale), "a", k // 8) for k in range(64)]
+                chords = [(k * 16, ring[k % 4]) for k in range(16)]
+                fixed = hm.settle(melody, chords, key, "4/4", 256)
+                left += len(hm.clashes(melody, fixed, 4))
+                total += len(hm.clashes(melody, chords, 4))
+                self.assertEqual([t for t, _ in fixed], sorted({t for t, _ in fixed}))
+        self.assertLess(left, total * 0.1)  # giai điệu ngẫu nhiên vẫn gỡ được gần hết
+
+    def test_2_ca_bai_khong_con_not_choi(self):
+        for seed in range(6):
+            made, _ = compose(seed=seed, fake=FakeGemini(seed=seed), genre=("ballad", "vpop", "bolero")[seed % 3])
+            told = sum("chỏi" in t for t in made.tips)
+            chords, at, notes = [], 0, []
+            for n in made.sheet.notes:
+                if n.c:
+                    chords.append((at, n.c))
+                at += n.d
+            notes = [hm.Note(a, d, sh.midi(p), word, r) for a, d, p, word, r, _ in merged(made.sheet) if p]
+            self.assertEqual(len({x[0].word or "nhạc dạo" for x in hm.clashes(notes, chords, 4)}) > 0, told > 0)
+
+    def test_2_hop_am_nguoi_dung_dat_thi_giu(self):
+        made, fake = compose("[Verse]\n[A7]Đêm nay gió về trên [Dm]phố\nNgười đi chưa [A7]thấy quay [Dm]lại", title="")
+        self.assertEqual([n.c for n in made.sheet.notes if n.c], ["A7", "Dm", "A7", "Dm"])
+
+    def test_3_diep_khuc_cuoi_ve_hop_am_chu(self):
+        for seed in range(6):
+            made, _ = compose(seed=seed, fake=FakeGemini(seed=seed), genre=("ballad", "vpop")[seed % 2])
+            self.assertFalse([t for t in made.tips if "hợp âm chủ" in t])
+            names, at, now, ends = sh._sections(made.sheet), 0, None, {}
+            for n in made.sheet.notes:
+                now = n.c or now
+                if n.p and not n.i and sh._is_chorus(names[n.r][1]):
+                    ends[names[n.r][0]] = (n.p, now)
+            pitch, chord = list(ends.values())[-1]
+            self.assertEqual(chord, "Am")
+            self.assertIn(sh.midi(pitch) % 12, hm.tonic_tones("Am"))
+
+    def test_3_ket_not_ngoai_hop_am_chu_thi_soan_lai(self):
+        def wrong(n, data, prompt):
+            if "đoạn [Chorus]" in prompt and "LẦN TRƯỚC" not in prompt:
+                data["lines"][-1]["notes"][-1]["p"] = "B4"
+        _, fake = compose(fake=FakeGemini(wrong))
+        self.assertTrue(any("để điệp khúc về được hợp âm chủ" in p for p in fake.prompts))
+
+    def test_3_ket_lung_phai_giai_quyet(self):
+        self.assertTrue(hm.leads_on("A7", "Dm", "Dm") and hm.leads_on("A7", "Bbmaj7", "Dm") and hm.leads_on("Dm", "F", "Dm"))
+        self.assertFalse(hm.leads_on("A7", "Gm", "Dm"))
+
+    def test_4_chon_cau_nhac_lai_net_moc(self):
+        rows = [sh.lyric_words(x) for x in ("Người ơi mưa lạnh quán cũ giờ đây", "Bao nhiêu kỷ niệm cứ thế ùa về", "Đã mãi nhớ ngã")]
+        h, o, count = sh.echo_line(rows, [0])
+        self.assertEqual((h, o), (0, 1))
+        self.assertGreaterEqual(count, 4)
+        self.assertIsNone(sh.echo_line([["đã", "về", "đã", "về", "đã"], ["về", "đã", "về", "đã", "về"]], [0]))
+
+    def test_4_cung_net(self):
+        self.assertTrue(sh.echoes([60, 64, 65, 67, 64], [60, 64, 65, 67, 64]))
+        self.assertTrue(sh.echoes([60, 64, 65, 67, 64], [62, 65, 67, 69, 65]))         # cao hơn một bậc
+        self.assertTrue(sh.echoes([60, 64, 65, 67, 64], [60, 64, 60, 67, 64]))         # đổi một nốt
+        self.assertFalse(sh.echoes([60, 64, 65, 67, 64], [60, 57, 60, 67, 64]))        # đổi hai nốt là quá với nét 5 tiếng
+        self.assertFalse(sh.echoes([60, 64, 65, 67, 64], [67, 64, 62, 60, 64]))
+
+    def test_4_net_moc_vang_hai_lan(self):
+        for seed in range(6):
+            made, _ = compose(seed=seed, fake=FakeGemini(seed=seed), genre=("ballad", "vpop", "edm")[seed % 3])
+            if not any("nét câu móc" in t for t in made.tips):
+                self.assertGreaterEqual(len(sh.hook(made.sheet)), 2)
+
+    def test_4_khong_nhac_lai_thi_tra_lai(self):
+        def flat(n, data, prompt):
+            if "đoạn [Chorus]" in prompt and "LẦN TRƯỚC" not in prompt:
+                again = int(re.search(r"Câu (\d+) NHẮC LẠI", prompt)[1])
+                for k, x in enumerate(data["lines"][again - 1]["notes"][:8]):
+                    x["p"] = ("E4", "A4")[k % 2]
+                for x in data["lines"][int(re.search(r"nét của câu (\d+)", prompt)[1]) - 1]["notes"][:8]:
+                    x["p"] = "C5"
+        _, fake = compose(fake=FakeGemini(flat))
+        self.assertTrue(any("chưa nhắc lại nét câu móc" in p for p in fake.prompts))
+
+    def test_4_khong_co_cau_hop_thi_canh_bao(self):
+        made, _ = compose("[Verse]\nđi về nhà thôi em\nmưa rơi trên phố dài\n\n[Chorus]\nđã về đã về đã về\nvề đã về đã về đã", title="")
+        self.assertTrue(any("chỉ vang một lần" in t for t in made.tips))
+
+    def judge(self, *items):
+        """Chấm một câu phiên khúc: (tiếng, cao độ, độ dài, phách mạnh)."""
+        line = rh.Line(r=1, words=[x[0] for x in items], text="a", slots=slots(*items))
+        part = w.Part(name="Verse", r=0, lines=[line], end=64)
+        return w._judge(part, [line], "C", 55, 79, None, (2, 5), [(0, "C")], "4/4", False)[0]
+
+    def test_5_nguoc_dau_nhe_duoc_giu(self):
+        """10 cặp tiếng, một cặp ngược dấu ở tiếng lướt: không dời, không trả lại."""
+        items = [("ba", "G4", 2, k % 4 == 0) for k in range(8)] + [("đã", "E4", 2, False), ("xa", "E4", 2, False), ("ba", "G4", 4, True)]
+        items[7] = ("ba", "G4", 2, False)
+        self.assertEqual(self.judge(*items), [])
+
+    def test_5_nguoc_dau_o_not_ngan_thi_tra_lai(self):
+        items = [("ba", "G4", 2, False)] * 6 + [("đã", "E4", 8, True), ("ba", "G4", 8, True)]
+        self.assertTrue(any("tiếng ngân hoặc phách mạnh" in t for _, t in self.judge(*items)))
+
+    def test_5_qua_15_phan_tram_thi_tra_lai(self):
+        items = [("ba", "G4", 2, False), ("đã", "E4", 2, False)] * 4
+        self.assertTrue(any("Quá nhiều" in t for _, t in self.judge(*items)))
 
 
 if __name__ == "__main__":

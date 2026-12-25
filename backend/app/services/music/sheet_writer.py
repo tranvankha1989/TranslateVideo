@@ -5,6 +5,7 @@ Gemini đóng vai nhạc sĩ phổ nhạc cho lời (giai điệu, hợp âm, nh
 
 Phổ nhạc cho lời chia việc như sau: code dựng khung tiết tấu (rhythm.py), Gemini chọn giọng, tốc độ, vòng hợp âm rồi điền
 cao độ cho từng đoạn. Đoạn nào thiếu tiếng, thừa tiếng hay ra ngoài tầm giọng thì trả lại cho Gemini, code không tự vá.
+Sau cùng code soát hợp âm với giai điệu (harmony.py): đổi hợp âm ở chỗ nốt ngân bị chỏi, điệp khúc cuối về hợp âm chủ.
 """
 import asyncio
 import base64
@@ -18,6 +19,7 @@ import httpx
 from app.core.config import logger
 from app.schemas.music import ComposeSheetRequest, ReadSheetResponse, SheetNote, SheetView, SongSheet
 from app.services import gemini_keys
+from app.services.music import harmony as hm
 from app.services.music import rhythm as rh
 from app.services.music import sheet as sh
 from app.services.music.lyrics_writer import GeminiBusy, LyricsError, _ask_gemini, normalize_lyrics
@@ -29,7 +31,7 @@ MAX_IMAGE = 8_000_000
 SHEET_MODELS = ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash"]
 MAX_TRIES = 4        # số lần Gemini được soạn một đoạn
 BEND_LIMIT = 0.08    # code dời quá chừng này số nốt của đoạn thì soạn lại
-CLASH_LIMIT = 0.15   # số cặp tiếng ngược dấu được phép còn lại
+CLASH_LIMIT = 0.15   # số cặp tiếng ngược dấu được phép còn lại, miễn không rơi vào nốt ngân hay phách mạnh
 
 NOTATION = """CÁCH GHI GIAI ĐIỆU (melody), các ký hiệu cách nhau bằng dấu cách:
 - Nốt: tên nốt + quãng tám + ":" + độ dài. C4 là Đô giữa. Thăng "#", giáng "b", ví dụ C#5:2, Bb4:4. Ghi đúng cao độ thật, kể cả dấu hóa ở đầu khuông.
@@ -66,9 +68,9 @@ TẦM GIỌNG của đoạn, chỉ dùng các nốt này: {notes}.
 Nốt trong từng hợp âm: {tones}.
 {lift}
 CÁCH VIẾT GIAI ĐIỆU
-1. Theo đúng cột "so với tiếng trước". "không thấp hơn" nghĩa là bằng hoặc cao hơn; "không cao hơn" là bằng hoặc thấp hơn; "tùy ý" thì đi đâu cũng được.
+1. Cột "so với tiếng trước": "không thấp hơn" nghĩa là bằng hoặc cao hơn, "không cao hơn" là bằng hoặc thấp hơn, hai loại này bắt buộc. Có chữ "nên" là tiếng nhẹ, lướt qua: được đi ngược ở tối đa {loose} chỗ trong đoạn khi giai điệu nhờ vậy hay hơn. "tùy ý" thì đi đâu cũng được. Đây là bài hát, đừng để giai điệu nhấp nhô y như giọng nói.
 2. Trong khuôn đó vẫn phải có đường nét: mỗi câu đi lên tới một đỉnh rồi hạ, hoặc ngược lại, dùng từ 4 cao độ trở lên. Không đứng mãi quanh hai ba nốt, không đọc đều đều. Chủ yếu đi liền bậc và nhảy quãng 3, quãng 4, thỉnh thoảng một quãng 5 hoặc 6 ở chỗ nhấn. Không nhảy quá một quãng tám.
-3. Tiếng ghi "mạnh" hoặc dài từ 6 trở lên nên là nốt trong hợp âm đang vang.
+3. Tiếng ghi "mạnh" hoặc dài từ 6 trở lên nên là nốt trong hợp âm đang vang. Tiếng dài từ {beat} trở lên không được cao hơn một nốt của hợp âm đúng nửa cung (ví dụ Rê trên A7, vì A7 có Đô thăng).
 4. Cuối câu 1, câu 3 dừng ở nốt còn lơ lửng; cuối đoạn dừng ở nốt nghe trọn.
 {rules}
 Trả về JSON, mỗi tiếng đúng một mục, đủ mọi tiếng của mọi câu, theo thứ tự:
@@ -104,6 +106,7 @@ class Part:
     lines: list[rh.Line] = field(default_factory=list)
     start: int = 0
     end: int = 0
+    echo: Optional[tuple[rh.Line, rh.Line, int]] = None  # (câu móc, câu nhắc lại nét của nó, số tiếng của nét)
 
     @property
     def slots(self) -> list[rh.Slot]:
@@ -190,29 +193,57 @@ def _parts(rows: list[dict], hooks: list[int]) -> list[Part]:
     return parts
 
 
-def _skeleton(parts: list[Part], meter: str, bpm: int, genre: Optional[str], rng: random.Random) -> None:
-    """Dựng khung tiết tấu cho cả bài."""
+def _set_echo(parts: list[Part]) -> list[str]:
+    """Mỗi điệp khúc: chọn sẵn câu thứ hai để nhắc lại nét câu móc. Trả về lời cảnh báo khi lời không có câu nào hợp."""
+    chosen: dict[tuple[str, ...], Optional[tuple[int, int, int]]] = {}
+    warnings = []
+    for part in parts:
+        if not part.lines or not sh._is_chorus(part.name):
+            continue
+        texts = tuple(x.text for x in part.lines)
+        hooks = [k for k, x in enumerate(part.lines) if x.hook]
+        if any(texts.count(texts[k]) > 1 for k in hooks):  # câu móc hát hai lần trong điệp khúc: nét tự lặp
+            continue
+        if texts not in chosen:
+            chosen[texts] = sh.echo_line([x.words for x in part.lines], hooks)
+            if chosen[texts] is None:
+                warnings.append(f"Đoạn {part.name}: không có câu nào có thanh điệu gần giống câu móc, nên nét câu móc chỉ vang một lần. "
+                                "Viết thêm một câu gần giống câu móc thì bài dễ nhớ hơn.")
+        if chosen[texts]:
+            h, o, count = chosen[texts]
+            part.echo = (part.lines[h], part.lines[o], count)
+            part.lines[h].motif = part.lines[o].motif = count
+    return warnings
+
+
+def _skeleton(parts: list[Part], meter: str, bpm: int, genre: Optional[str], rng: random.Random) -> list[str]:
+    """Dựng khung tiết tấu cho cả bài. Trả về các cảnh báo."""
     family, unit = rh.FAMILY.get(genre or "", "pop"), rh.UNIT[meter]
     known: dict[str, rh.Pattern] = {}
     first: dict[str, list[rh.Line]] = {}
+    warnings = _set_echo(parts)
+    rh.shape_song([(p.name, p.lines) for p in parts], meter, bpm, family, rng)
     room = unit
     for k, part in enumerate(parts):
         if not part.lines:
             room = unit
             continue
-        for line, bars in zip(part.lines, rh.line_bars([len(x.words) for x in part.lines], meter, bpm)):
-            line.bars = bars
-        chorus = sh._is_chorus(part.name)
-        coming = parts[k + 1].lines[0].text if k + 1 < len(parts) and parts[k + 1].lines else None
-        after = sum(known[coming].pickup) if coming in known else 0
-        rh.choose(part.lines, chorus, first.get(part.name, []), known, room, after, meter, family, bpm, rng)
+        after = 0
+        if k + 1 < len(parts) and parts[k + 1].lines:
+            coming = parts[k + 1].lines[0]
+            after = sum(known[coming.text].pickup) if coming.text in known else 4 * (coming.entry == "pickup")
+        rh.choose(part.lines, sh._is_chorus(part.name), first.get(part.name, []), known, room, after, meter, family, bpm, rng)
         first.setdefault(part.name, part.lines)
         last = part.lines[-1]
         room = rh._hold_room(last.pattern, last.bars, unit) - rh.HOLD_MIN
+        if part.echo and not part.echo[0].motif:  # hai câu không có mẫu nào chung phần đầu
+            part.echo = None
+            warnings.append(f"Đoạn {part.name}: chưa xếp được hai câu cùng tiết tấu để nhắc lại nét câu móc.")
     layout = [{"lines": p.lines, "bars": 0 if p.lines else 4, "chorus": sh._is_chorus(p.name)} for p in parts]
     rh.lay_out(layout, meter)
     for part, box in zip(parts, layout):
         part.start, part.end = box["start"], box["end"]
+    return list(dict.fromkeys(warnings))
 
 
 def _place_chords(parts: list[Part], plan: dict, own: dict[int, dict[int, str]], key: str, meter: str) -> list[tuple[int, str]]:
@@ -235,10 +266,6 @@ def _place_chords(parts: list[Part], plan: dict, own: dict[int, dict[int, str]],
     return [x for x in out if x[0] < last] + [(last, key)]  # hết bài về hợp âm chủ
 
 
-def _chord_at(chords: list[tuple[int, str]], at: int) -> Optional[str]:
-    return next((c for t, c in reversed(chords) if t <= at), None)
-
-
 def _table(part: Part, todo: list[rh.Line], chords: list[tuple[int, str]]) -> str:
     out = []
     for n, line in enumerate(part.lines, 1):
@@ -247,11 +274,23 @@ def _table(part: Part, todo: list[rh.Line], chords: list[tuple[int, str]]) -> st
             out.append(f"Câu {n} (đã có, không trả về): " + " ".join(f"{x.word}={sh.spell(x.pitch, 'C')}" for x in line.slots))
             continue
         out.append(f"Câu {n}, {len(line.slots)} tiếng{', CÂU MÓC' if line.hook else ''}: {text}")
+        other = None
+        if part.echo and any(line is x for x in part.echo[:2]):
+            main, again, count = part.echo
+            other = again if line is main else main
+            if line is again:
+                first = next(k for k, x in enumerate(part.lines, 1) if x is main)
+                out.append(f"NHẮC LẠI NÉT CÂU MÓC: tiếng 1 đến {count} của câu này hát lại nốt của tiếng 1 đến {count} câu {first}, "
+                           f"được đổi tối đa {sh.may_change(count)} nốt khi dấu bắt buộc.")
         before, shown = None, None
         for k, x in enumerate(line.slots, 1):
             level = sh.tone_level(x.word)
-            move = "" if before is None else ("không thấp hơn" if level > before else "không cao hơn" if level < before else "tùy ý")
-            chord = _chord_at(chords, max(x.at, 0))
+            turn = 0 if before is None else level - before
+            must = before is not None and turn and (x.heavy or line.slots[k - 2].heavy)
+            if other and 1 < k <= line.motif and not turn:  # tiếng này tự do nhưng câu kia cần đi một chiều: đi theo để hai câu cùng nét
+                turn = sh.tone_level(other.words[k - 1]) - sh.tone_level(other.words[k - 2])
+            move = "" if before is None else ("" if must else "nên ") * bool(turn) + ("không thấp hơn" if turn > 0 else "không cao hơn" if turn < 0 else "tùy ý")
+            chord = hm.chord_at(chords, max(x.at, 0))
             place = "lấy đà" if x.pickup else "mạnh" if x.strong else "ngân" if x.d >= 6 else "nhẹ"
             out.append(f"{k} | {x.word} | {x.d} | {place} | {move or 'đầu câu'}" + (f" | {chord}" if chord and chord != shown else ""))
             before, shown = level, chord
@@ -294,9 +333,13 @@ def _read_part(data: dict, part: Part, todo: list[rh.Line], low: int, high: int)
     return notes, faults
 
 
+def _notes(part: Part) -> list[hm.Note]:
+    return [hm.Note(x.at, x.d, x.pitch, x.word, x.r) for x in part.slots]
+
+
 def _judge(part: Part, todo: list[rh.Line], key: str, low: int, high: int, verse: Optional[float],
-           lift: tuple[int, int]) -> tuple[list[tuple[float, str]], int]:
-    """Soát phần nhạc sau khi đã đủ tiếng: chỉnh dấu trong giới hạn, độ chênh, câu móc. Trả về ([(mức nặng, lỗi)], số nốt đã dời)."""
+           lift: tuple[int, int], chords: hm.Chords, meter: str, own: bool) -> tuple[list[tuple[float, str]], int]:
+    """Soát phần nhạc sau khi đã đủ tiếng: chỉnh dấu trong giới hạn, độ chênh, câu móc, nốt chỏi hợp âm. Trả về ([(mức nặng, lỗi)], số nốt đã dời)."""
     faults, bent, count = [], [], sum(len(x.slots) for x in todo)
     limit = int(count * BEND_LIMIT)
     clashes = pairs = 0
@@ -306,22 +349,28 @@ def _judge(part: Part, todo: list[rh.Line], key: str, low: int, high: int, verse
         return [k for k in range(1, len(line.slots)) if sh._clash(sh.tone_level(line.slots[k - 1].word), sh.tone_level(line.slots[k].word),
                                                                   line.slots[k].pitch - line.slots[k - 1].pitch) > 1]
 
+    for line in todo:
+        if not line.hook and not line.motif:  # nét câu móc và câu nhắc lại nó giữ nguyên, còn lệch thì để Gemini sửa
+            bent += sh.bend_tones(line.slots, key, low, high, limit - len(bent))
     marks, clear = [], 0
     for line in todo:
+        pairs += len(line.slots) - 1
         for k in against(line):
             a, b = line.slots[k - 1], line.slots[k]
-            heavy = (a.heavy or b.heavy) and not line.hook
+            heavy = a.heavy or b.heavy
             clear += heavy
+            clashes += 1
             up = sh.tone_level(b.word) > sh.tone_level(a.word)
             marks.append((not heavy, f"Câu {names[id(line)]}: “{b.word}” ({sh.spell(b.pitch, key)}) phải {'không thấp hơn' if up else 'không cao hơn'} "
                                      f"“{a.word}” ({sh.spell(a.pitch, key)})."))
-    for line in todo:
-        if not line.hook:  # nét câu móc giữ nguyên, còn lệch thì gợi ý đổi chữ
-            bent += sh.bend_tones(line.slots, key, low, high, limit - len(bent))
-        clashes += len(against(line))
-        pairs += len(line.slots) - 1
-    if clear > limit or clashes > max(1, round(pairs * CLASH_LIMIT)):
-        faults.append((1 + 10 * max(0.0, clashes / pairs - CLASH_LIMIT), f"Quá nhiều chỗ nốt đi ngược dấu ({len(marks)} chỗ):\n  " + "\n  ".join(t for _, t in sorted(marks)[:12])))
+    if clear:
+        faults.append((1 + 0.2 * clear, "Nốt đi ngược dấu ở tiếng ngân hoặc phách mạnh:\n  " + "\n  ".join(t for light, t in marks if not light)))
+    if clashes > max(1, int(pairs * CLASH_LIMIT)):
+        faults.append((1 + 10 * max(0.0, clashes / pairs - CLASH_LIMIT), f"Quá nhiều chỗ nốt đi ngược dấu ({clashes} chỗ):\n  " + "\n  ".join(t for _, t in sorted(marks)[:12])))
+    notes, beat = _notes(part), sh.BEAT[meter]
+    for note, _, chord in hm.clashes(notes, chords if own else hm.settle(notes, chords, key, meter, part.end), beat):
+        n = next(k for k, line in enumerate(part.lines, 1) if line.r == note.r)
+        faults.append((1, f"Câu {n}: tiếng “{note.word}” ngân nốt {sh.spell(note.pitch, key)} chỏi với hợp âm {chord}. Chọn nốt khác."))
     if sh._is_chorus(part.name):
         if verse is not None:
             gap = _mean(part.slots) - verse
@@ -337,12 +386,52 @@ def _judge(part: Part, todo: list[rh.Line], key: str, low: int, high: int, verse
                 faults.append((1, f"Câu móc {names[id(line)]} phải có nốt cao nhất điệp khúc ({sh.spell(top, key)})."))
             if line.slots[-1].pitch == min(x.pitch for x in part.slots) < top:
                 faults.append((1, f"Câu móc {names[id(line)]} đang rơi xuống nốt thấp nhất điệp khúc ở tiếng cuối. Hãy kết cao hơn."))
+        if not own and part.slots[-1].pitch % 12 not in hm.tonic_tones(key):
+            good = sorted({sh.spell(60 + t, key)[:-1] for t in hm.tonic_tones(key)})
+            faults.append((1, f"Tiếng cuối của đoạn, “{part.slots[-1].word}” ({sh.spell(part.slots[-1].pitch, key)}), phải là một trong các nốt {' '.join(good)} để điệp khúc về được hợp âm chủ."))
+        if part.echo:
+            main, again, size = part.echo
+            if not sh.echoes([x.pitch for x in main.slots[:size]], [x.pitch for x in again.slots[:size]]):
+                faults.append((1.5, f"Câu {names[id(again)]} chưa nhắc lại nét câu móc. Tiếng 1 đến {size} của câu {names[id(main)]} đang là "
+                               f"{' '.join(sh.spell(x.pitch, key) for x in main.slots[:size])}: cho tiếng 1 đến {size} của câu {names[id(again)]} hát lại đúng các nốt đó, "
+                               f"đổi tối đa {sh.may_change(size)} nốt. Nếu dấu của hai câu không hợp thì sửa nét của cả hai câu."))
     return faults, len(bent)
 
 
-def _build(parts: list[Part], chords: list[tuple[int, str]], key: str, meter: str, bpm: int, lyrics: str, hooks: list[int]) -> SongSheet:
-    """Ghép khung và cao độ thành bản nhạc. Nhạc dạo lấy nét của câu móc."""
-    events: list[tuple[int, int, int, str, int, bool]] = []  # (lúc vào, độ dài, cao độ, tiếng, dòng lời, là nhạc cụ)
+def _harmonize(parts: list[Part], events: list[tuple[int, int, int, str, int, bool]], chords: hm.Chords, key: str, meter: str,
+               own: bool) -> tuple[hm.Chords, list[str]]:
+    """Soát hợp âm với giai điệu của cả bài. Trả về (hợp âm đã sửa, cảnh báo). Hợp âm người dùng đặt thì chỉ báo, không sửa."""
+    notes = [hm.Note(at, d, pitch, word, r) for at, d, pitch, word, r, _ in events]
+    end, warnings = max(part.end for part in parts), []
+    choruses = [part for part in parts if part.lines and sh._is_chorus(part.name)]
+    tonic = hm.tonic_tones(key)
+    if not own:
+        locked = {max(t for t, _ in chords)}  # hợp âm chủ ở cuối bài
+        for _ in range(3):
+            for part in choruses:
+                last, final = _notes(part)[-1], part is choruses[-1]
+                now, coming = hm.chord_at(chords, last.at + hm.ANTICIPATE), hm.chord_at(chords, part.end) if part.end < end else None
+                if last.pitch % 12 not in tonic or (now == key and (not final or hm.chord_at(chords, part.end - 1) == key)):
+                    continue
+                if final or (coming and not hm.leads_on(now, coming, key)):
+                    chords, at = hm.close_chorus(notes, chords, last, part.end, key, meter)
+                    locked.add(at)
+            settled = hm.settle(notes, chords, key, meter, end, frozenset(locked))
+            if settled == chords:
+                break
+            chords = settled
+    if choruses:
+        last = choruses[-1].slots[-1]
+        if hm.chord_at(chords, last.at + hm.ANTICIPATE) != key or last.pitch % 12 not in tonic:
+            warnings.append(f"Điệp khúc cuối chưa kết về hợp âm chủ {key}.")
+    for note, _, chord in hm.clashes(notes, chords, sh.BEAT[meter]):
+        warnings.append(f"Tiếng “{note.word or 'nhạc dạo'}” ngân nốt {sh.spell(note.pitch, key)} còn chỏi với hợp âm {chord}.")
+    return chords, list(dict.fromkeys(warnings))
+
+
+def _events(parts: list[Part], key: str, meter: str) -> list[tuple[int, int, int, str, int, bool]]:
+    """Mọi nốt của bài: (lúc vào, độ dài, cao độ, tiếng, dòng lời, là nhạc cụ). Nhạc dạo lấy nét của câu móc."""
+    events: list[tuple[int, int, int, str, int, bool]] = []
     lines = [line for part in parts for line in part.lines]
     motif = next((line for line in lines if line.hook), lines[0])
     base = min(x.at for x in motif.slots if not x.pickup)
@@ -360,7 +449,12 @@ def _build(parts: list[Part], chords: list[tuple[int, str]], key: str, meter: st
             at, _, p = made[-1]
             made[-1] = (at, part.end - at, min((tonic + o for o in (-12, 0, 12)), key=lambda v: abs(v - p)))
         events += [(at, d, p, "", part.r, True) for at, d, p in made]
-    events.sort()
+    return sorted(events)
+
+
+def _build(parts: list[Part], events: list[tuple[int, int, int, str, int, bool]], chords: hm.Chords, key: str, meter: str, bpm: int,
+           lyrics: str, hooks: list[int]) -> SongSheet:
+    """Ghép các nốt và hợp âm thành bản nhạc."""
     size, total = sh.BAR[meter], max(part.end for part in parts)
     changes = dict(chords)
     notes: list[SheetNote] = []
@@ -396,15 +490,17 @@ async def compose(req: ComposeSheetRequest) -> SheetView:
     async with httpx.AsyncClient(timeout=100.0) as client:
         ask = Asker(client, _key(req.api_key))
         key, meter, bpm, ring = await _choose_plan(ask, req, lyrics, own, style, parts)
-        _skeleton(parts, meter, bpm, req.style.genre, random.Random(req.seed))
+        notices = _skeleton(parts, meter, bpm, req.style.genre, random.Random(req.seed))
         chords = _place_chords(parts, ring, own, key, meter)
-        warnings, bent = await _fill_parts(ask, req, parts, chords, key, meter, bpm, style)
-    sheet = _build(parts, chords, key, meter, bpm, lyrics, hooks)
+        warnings, bent = await _fill_parts(ask, req, parts, chords, key, meter, bpm, style, bool(own))
+    events = _events(parts, key, meter)
+    chords, rubs = _harmonize(parts, events, chords, key, meter, bool(own))
+    sheet = _build(parts, events, chords, key, meter, bpm, lyrics, hooks)
     logger.info(f"🎼 [Sheet] {', '.join(sorted(ask.used))} phổ nhạc: giọng {key}, nhịp {meter}, {bpm} BPM, {len(sheet.notes)} nốt, "
                 f"{ask.calls} lượt hỏi, điệp khúc cao hơn phiên khúc {sh.chorus_lift(sheet)} nửa cung, dời {bent} nốt cho thuận dấu, "
                 f"còn {sh.tone_clashes(sheet)} chỗ ngược dấu, {len(warnings)} đoạn chưa đạt")
     made = view(sheet)
-    made.tips = warnings + made.tips
+    made.tips = warnings + notices + rubs + made.tips
     return made
 
 
@@ -464,7 +560,7 @@ async def _choose_plan(ask: Asker, req: ComposeSheetRequest, lyrics: str, own: d
 
 
 async def _fill_parts(ask: Asker, req: ComposeSheetRequest, parts: list[Part], chords: list[tuple[int, str]], key: str, meter: str,
-                      bpm: int, style: str) -> tuple[list[str], int]:
+                      bpm: int, style: str, own: bool) -> tuple[list[str], int]:
     """Gemini điền cao độ từng đoạn theo thứ tự hát. Trả về (đoạn còn chưa đạt, số nốt đã dời)."""
     lift = LIFT.get(req.style.arc or "", (2, 5))
     zones, scale = ZONES[lift[0]], sh.scale_notes(key)
@@ -492,11 +588,12 @@ async def _fill_parts(ask: Asker, req: ComposeSheetRequest, parts: list[Part], c
                        f"tức trung bình quanh {sh.spell(round(mean + sum(lift) / 2), key)}.")
             rules.append(f"5. CÂU MÓC là câu {', '.join(map(str, hooks))}: người nghe phải nhớ ngay. Nốt CAO NHẤT của cả đoạn nằm ở câu móc, "
                          "câu móc không kết ở nốt thấp nhất đoạn.")
-            head = part.lines[hooks[0] - 1].pattern.head if hooks else None
-            twins = [n for n, line in enumerate(part.lines, 1) if line.pattern.head == head]
-            if len(twins) > 1:
-                rules.append(f"6. Các câu {', '.join(map(str, twins))} mở đầu cùng một tiết tấu: cho chúng cùng một nét lên xuống ở phần đầu, "
-                             "câu sau có thể cao hoặc thấp hơn vài bậc, để nét móc được nhắc lại.")
+            if part.echo:
+                main, again = ([line is x for line in part.lines].index(True) + 1 for x in part.echo[:2])
+                rules.append(f"6. Câu {again} NHẮC LẠI nét của câu {main} trong {part.echo[2]} tiếng đầu: viết nét đó sao cho hợp dấu của cả hai câu, "
+                             f"rồi dùng lại y nguyên, chỉ đổi tối đa {sh.may_change(part.echo[2])} nốt.")
+            if not own:
+                rules.append(f"7. Tiếng cuối cùng của đoạn là một trong các nốt {' '.join(sorted({sh.spell(60 + t, key)[:-1] for t in hm.tonic_tones(key)}))}, để bài về được hợp âm chủ {key}.")
         elif kind == "verse":
             aim = "Phiên khúc kể chuyện, để dành chỗ cao cho điệp khúc: trung bình ở khoảng giữa tầm giọng trên." if zones["chorus"] != zones["verse"] else ""
             if verse:
@@ -506,11 +603,12 @@ async def _fill_parts(ask: Asker, req: ComposeSheetRequest, parts: list[Part], c
         else:
             rules.append("5. Đoạn này đổi màu: nét nhạc khác hẳn các đoạn trước.")
         spelled = [sh.spell(v, key) for v in range(low, high + 1) if v % 12 in scale]
-        used = list(dict.fromkeys(c for x in part.slots if (c := _chord_at(chords, max(x.at, 0)))))
+        used = list(dict.fromkeys(c for x in part.slots if (c := hm.chord_at(chords, max(x.at, 0)))))
         tones = "; ".join(f"{c} = " + " ".join(sorted({sh.spell(60 + t, key)[:-1] for t in sh._chord_tones(c)})) for c in used)
         prompt = FILL.format(section=part.name, style=style, key=key, meter=meter, bpm=bpm, table=_table(part, todo, chords),
                              done="CÁC ĐOẠN ĐÃ VIẾT:\n" + "\n".join(done) + "\n" if done else "", notes=" ".join(spelled),
-                             tones=tones or "tự chọn", lift=aim, rules="\n".join(rules))
+                             tones=tones or "tự chọn", lift=aim, rules="\n".join(rules), beat=sh.BEAT[meter],
+                             loose=int(sum(len(x.slots) - 1 for x in todo) * CLASH_LIMIT))
         best: Optional[tuple[float, list[str], int, dict[int, list[int]]]] = None
         extra, broken = "", []
         for _ in range(MAX_TRIES):
@@ -521,7 +619,7 @@ async def _fill_parts(ask: Asker, req: ComposeSheetRequest, parts: list[Part], c
                 for n, line in enumerate(part.lines, 1):
                     for x, pitch in zip(line.slots, got.get(n, [])):
                         x.pitch = pitch
-                found, moved = _judge(part, todo, key, low, high, _mean(verse) if verse else None, lift)
+                found, moved = _judge(part, todo, key, low, high, _mean(verse) if verse else None, lift, chords, meter, own)
                 faults, weight = [t for _, t in found], sum(c for c, _ in found)
                 final = {n: [x.pitch for x in line.slots] for n, line in enumerate(part.lines, 1)}
                 if best is None or weight < best[0]:

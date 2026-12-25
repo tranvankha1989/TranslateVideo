@@ -10,6 +10,7 @@ và cho giao diện vẽ khuông nhạc (một bè, có lời dưới nốt).
 """
 import re
 import unicodedata
+from itertools import combinations
 from typing import Optional
 
 from app.schemas.music import SheetNote, SongSheet
@@ -376,10 +377,15 @@ def _chord_tones(chord: Optional[str]) -> set[int]:
         return set()
     root = midi(m[1] + "4") % 12
     kind = m[2]
-    third = 3 if kind.startswith("m") and not kind.startswith("maj") or kind.startswith("dim") else 4
+    third = (5 if "sus4" in kind else 2 if "sus2" in kind else
+             3 if kind.startswith("m") and not kind.startswith("maj") or kind.startswith("dim") else 4)
     fifth = 6 if "dim" in kind or "b5" in kind else 8 if kind == "aug" else 7
     tones = {root, (root + third) % 12, (root + fifth) % 12}
-    if "7" in kind:
+    if "9" in kind:
+        tones.add((root + 2) % 12)
+    if kind.endswith("6"):
+        tones.add((root + 9) % 12)
+    if "7" in kind or kind in ("9", "m9", "maj9"):
         tones.add((root + (11 if "maj" in kind else 10)) % 12)
     return tones
 
@@ -413,15 +419,50 @@ def hook_rows(lyrics: str, title: str = "", wish: str = "") -> list[int]:
     return out
 
 
+def may_change(count: int) -> int:
+    """Nét móc `count` tiếng khi nhắc lại được đổi mấy nốt vì dấu."""
+    return 1 if count < 6 else 2
+
+
+def echoes(a: list[int], b: list[int]) -> bool:
+    """b có nhắc lại nét của a không: cùng đường lên xuống, kể cả khi hát cao hay thấp hơn vài bậc, và cho phép vài nốt khác."""
+    if len(a) != len(b):
+        return False
+    for drop in range(may_change(len(a)) + 1):
+        for gone in combinations(range(len(a)), drop):
+            kept = [k for k in range(len(a)) if k not in gone]
+            shift = [b[k] - a[k] for k in kept]
+            turns = [((a[y] > a[x]) - (a[y] < a[x]), (b[y] > b[x]) - (b[y] < b[x])) for x, y in zip(kept, kept[1:])]
+            if max(shift) - min(shift) <= 2 and all(x == y for x, y in turns) and any(x for x, _ in turns):
+                return True
+    return False
+
+
 def _same_shape(a: list[list[SheetNote]], b: list[list[SheetNote]]) -> bool:
-    """Cùng tiết tấu (tiếng cuối dài ngắn tùy ý) và cùng đường lên xuống, kể cả khi hát cao hay thấp hơn vài bậc."""
+    """Cùng tiết tấu (tiếng cuối dài ngắn tùy ý) và cùng nét."""
     if any(sum(n.d for n in x) != sum(n.d for n in y) for x, y in zip(a[:-1], b[:-1])):
         return False
-    for k in range(1, len(a)):
-        x, y = (midi(w[k][0].p) - midi(w[k - 1][0].p) for w in (a, b))
-        if (x > 0) - (x < 0) != (y > 0) - (y < 0) or abs(x - y) > 2:
-            return False
-    return True
+    return echoes([midi(w[0].p) for w in a], [midi(w[0].p) for w in b])
+
+
+def echo_line(rows: list[list[str]], hooks: list[int]) -> Optional[tuple[int, int, int]]:
+    """Chọn sẵn câu nhắc lại nét câu móc: câu có thanh điệu đầu câu gần giống câu móc nhất.
+    Trả về (câu móc, câu nhắc lại, số tiếng của nét), không có câu nào hợp thì None."""
+    best = None
+    for h in hooks:
+        for o in range(len(rows)):
+            if o == h:
+                continue
+            a, b = ([tone_level(w) for w in rows[k]] for k in (h, o))
+            for count in range(4, min(len(a), len(b), 9)):
+                against = sum((a[k] - a[k - 1]) * (b[k] - b[k - 1]) < 0 for k in range(1, count))
+                if against > may_change(count):
+                    continue
+                unlike = sum(abs(x - y) for x, y in zip(a[:count], b[:count]))
+                score = (against * 2 + unlike * 0.3 - count * 0.5, h, o, count)
+                if best is None or score < best:
+                    best = score
+    return best and best[1:]
 
 
 def hook(sheet: SongSheet) -> list[list[list[SheetNote]]]:
@@ -429,12 +470,13 @@ def hook(sheet: SongSheet) -> list[list[list[SheetNote]]]:
     đoạn dài 1 đến 2 ô của chính câu đó được nhắc nhiều nhất. Lần đầu tiên trong danh sách nằm ở câu móc."""
     names, size = _sections(sheet), BAR[sheet.meter] * (2 if sheet.meter == "2/4" else 1)
     lines = {line[0][0].r: line for line in _groups(sheet)}
-    main = next((r for r in sheet.hook if r in lines), None)
-    if main is None:
+    mains = [r for r in sheet.hook if r in lines]
+    if not mains:
         return []
-    near = [line for r, line in lines.items() if names[r] == names[main]]
+    mains = [r for r in mains if names[r] == names[mains[0]]]
+    near = [line for r, line in lines.items() if names[r] == names[mains[0]]]
     best: list[list[list[SheetNote]]] = []
-    for a in range(len(lines[main])):
+    for main, a in ((r, k) for r in mains for k in range(len(lines[r]))):
         for b in range(a + 4, len(lines[main]) + 1):
             shape = lines[main][a:b]
             if not size <= sum(n.d for w in shape for n in w) <= size * 2 or len({w[0].p for w in shape}) < 2:
