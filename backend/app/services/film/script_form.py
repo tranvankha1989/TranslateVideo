@@ -172,10 +172,11 @@ LỜI KỂ:
 
 GIỚI HẠN CỦA APP:
 - Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh; ai vào sau thì có dòng [Vào] trước khi nói. Đã [Rời đi] thì không nói nữa. Đã [Ngã] thì có [Đứng dậy] mới làm tiếp.
-- Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối có móc nối sang tập sau.
+- Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối có một câu móc nối sang tập sau, đặt ở dòng cuối cùng.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
-TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa.
+TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, dòng cuối cùng có phải là câu gây tò mò không.
+Nếu bạn có skill duyet-kich-ban thì dùng nó để viết và tự duyệt trước khi trả lời.
 
 TRẢ LỜI ĐÚNG MẪU SAU, chỉ có kịch bản, không giải thích thêm, không dùng bảng:
 

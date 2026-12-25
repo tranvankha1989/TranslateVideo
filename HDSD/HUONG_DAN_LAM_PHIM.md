@@ -57,7 +57,7 @@ Muốn điền cho riêng một người thì mở người đó, bấm **Điề
 
 Nội dung đúng mẫu được đọc ngay, không cần Gemini API Key. Viết tự do thì gửi tới Gemini để đọc giúp.
 
-**Kho vũ khí:** bấm vào ô vũ khí để chọn trong 57 món có hình: kiếm, đao, thương, côn, ám khí, cung nỏ, pháp bảo và pháp khí của pháp sư (pháp trượng, nguyệt trượng, đũa phép, sách phép). Tinh thể trên pháp trượng sáng theo màu kỹ năng đầu tiên của nhân vật. Mỗi người có thế cầm riêng, giữ nguyên qua mọi cảnh.
+**Kho vũ khí:** bấm vào ô vũ khí để chọn trong 58 món có hình: kiếm, đao, thương, côn, rìu lớn, ám khí, cung nỏ, pháp bảo và pháp khí của pháp sư (pháp trượng, nguyệt trượng, đũa phép, sách phép). Tinh thể trên pháp trượng sáng theo màu kỹ năng đầu tiên của nhân vật. Mỗi người có thế cầm riêng, giữ nguyên qua mọi cảnh.
 
 **Chọn vũ khí cho cả phim:** ở trang phim, phần Nhân vật, bấm **Chọn vũ khí**. Bảng hiện ra ghi từng người đang cầm gì. Bấm **AI chọn giúp** để AI chọn món hợp vai trò, tính cách và chiêu thức, có ghi lý do; hoặc bấm vào ô của từng người để tự chọn. Xem lại rồi mới bấm lưu. Khung **Nhận / cất vũ khí** nào đưa lại đúng món cũ cũng đổi theo. Nút AI cần Gemini API Key, tự chọn thì không cần.
 
@@ -104,7 +104,7 @@ Trên thẻ mỗi nhân vật có nhãn: **Còn sống**, **Bị thương**, **�
 
 **Phim ngắn hơn số phút đã chọn?** App ghi "Phim dài khoảng…, bạn chọn…" ngay dưới các nút. Ngắn hơn thì bấm **Viết thêm cho đủ**: AI thêm lời thoại, hiệp đấu và cảnh nối, giữ nguyên diễn biến. Kịch bản viết mới tự qua bước này.
 
-**Dàn dựng hình ảnh:** AI chọn hình minh hoạ cho lời kể, cách từng người xuất hiện, ai lao ra đỡ đòn, chiêu trúng một hay nhiều người, cảnh nào chỉ là luyện tập. Lời thoại giữ nguyên. Nhân vật có phần ngoại hình tả là cầm gậy phép mà đang để gậy thường thì được đổi sang pháp trượng. Cảnh nào bị đổi thì duyệt lại cảnh đó.
+**Dàn dựng hình ảnh:** AI chọn hình minh hoạ cho lời kể, cách từng người xuất hiện, ai lao ra đỡ đòn, chiêu trúng một hay nhiều người, cảnh nào chỉ là luyện tập. Lời thoại giữ nguyên. Nhân vật có phần ngoại hình tả là cầm gậy phép mà đang để gậy thường thì được đổi sang pháp trượng; tả là cầm rìu thì đổi sang rìu lớn. Cảnh nào bị đổi thì duyệt lại cảnh đó.
 
 **Cách tính điểm:** 10 trừ các lỗi còn lại, lỗi nặng trừ 1,2 điểm, lỗi nhẹ trừ 0,4 điểm. Khi chấm lại, AI soát từng lỗi cũ xem đã sửa chưa rồi mới tìm lỗi do phần vừa đổi gây ra, và app ghi rõ sửa được mấy lỗi, thêm mấy lỗi. Kịch bản chưa đổi thì điểm giữ nguyên. Bấm **Sửa theo góp ý** mà bản mới kém điểm hơn thì app tự giữ kịch bản cũ. Bạn tự sửa tay làm phát sinh lỗi mới thì điểm vẫn có thể giảm.
 

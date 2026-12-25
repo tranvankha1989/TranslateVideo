@@ -66,8 +66,23 @@ def _own(folder: Path) -> list[Path]:
 
 
 def _files(folder: Path) -> dict[str, os.stat_result]:
-    found = [f for p in _own(folder) for f in ([p] if p.is_file() else (x for x in p.rglob("*") if x.is_file()))]
-    return {f.relative_to(folder).as_posix(): f.stat() for f in found}
+    """Mọi file cần mang theo. Bỏ hình xem trước nhân vật (xem_, tam_): sinh ra và bị dọn liên tục, thiếu thì app tự vẽ lại."""
+    def broken(exc: OSError):
+        if not isinstance(exc, FileNotFoundError):  # thư mục app vừa tự dọn thì thôi, lỗi đọc thật thì phải báo
+            raise exc
+
+    out = {}
+    for top in _own(folder):
+        found = [top] if top.is_file() else []
+        for root, dirs, names in os.walk(top, onerror=broken) if not found else ():
+            dirs[:] = [d for d in dirs if not d.startswith("tam_")]
+            found += [Path(root) / n for n in names if not n.startswith("xem_")]
+        for f in found:
+            try:
+                out[f.relative_to(folder).as_posix()] = f.stat()
+            except FileNotFoundError:
+                pass
+    return out
 
 
 def _same(a: os.stat_result, b: os.stat_result | None) -> bool:
@@ -79,7 +94,12 @@ def _sync(src: Path, dst: Path) -> None:
     for name, stat in _files(src).items():
         if name == "project.json" or not _same(stat, have.get(name)):
             (dst / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src / name, dst / name)
+            try:
+                shutil.copy2(src / name, dst / name)
+            except FileNotFoundError:
+                if (src / name).exists():
+                    raise
+                # App vừa tự dọn file này trong lúc đang chép: không còn gì để chép
 
 
 def clear(folder: Path) -> None:

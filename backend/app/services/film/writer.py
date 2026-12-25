@@ -92,7 +92,7 @@ QUY TẮC VIẾT:
   + Kẻ địch được nhắc tên thế nào thì giữ đúng một tên đó. Ai bị đánh gục thì phải cho biết sau đó họ ra sao.
   + Trời đất đổi giữa hai cảnh liền nhau cùng chỗ (bình minh → trời đỏ máu) phải do biến cố trong truyện gây ra và có người nhận ra. Máy tự làm đoạn mây kéo tới giữa hai cảnh.
 - Đánh nhau phải có lý do và làm thay đổi tình thế. Xen lời thoại giữa các hiệp đánh; không quá 2 bước đánh liền nhau.
-- Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối có móc nối sang tập sau.
+- Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối có một câu móc nối sang tập sau, đặt ở bước cuối cùng.
 - Tiếp nối đúng tóm tắt các tập trước và tình trạng nhân vật. Không để chuyện dang dở biến mất vô cớ.
 - Người đã chết chỉ được có mặt trong hồi ức hoặc lời kể, không sống lại vô cớ. Người mất tích chỉ xuất hiện khi truyện cho tìm thấy họ hoặc cho họ trở về.
 - Chỉ tả những gì các bước ở trên làm được. Không viết hành động mà máy không dựng được vào text.
@@ -107,6 +107,8 @@ SENSE = """ĐÚNG LÚC, ĐÚNG TÂM TRẠNG (quan trọng hơn mọi mẹo làm 
 - Người bạn thân thì quan tâm nhau thật lòng. Càu nhàu cũng phải lộ ra là đang lo cho bạn.
 - Đồ vật hay chi tiết riêng muốn dùng lại về sau thì lần đầu phải cho người xem hiểu nó là gì và vì sao quý với nhân vật, không ném ra đột ngột.
 - Người lạ gặp nhau phải có dè chừng, hỏi han, rồi mới tin. Tin dữ thì người nghe phải có phản ứng trước khi hỏi sang chuyện khác.
+- Chưa đủ bằng chứng thì chưa kết luận: nghe một dấu hiệu mơ hồ (một cái nón, một dáng người) thì hỏi lại hoặc phải thấy dấu riêng rồi mới tin.
+- Câu gây tò mò sang tập sau là dòng cuối cùng của tập, sau nó không còn lời nói hay hành động nào. Cảnh cuối đừng nhồi: mỗi tin quan trọng phải có một phản ứng.
 - Câu trọn ý, có chủ ngữ khi cần, nghe một lần là hiểu. Câu cụt 2–4 tiếng chỉ dùng khi có lý do (hoảng, kiệt sức, người vốn kiệm lời), không để cả cảnh toàn câu cụt.
 Ví dụ sửa, đêm mưa, bạn đang sốt, bến lạ không đèn (chỉ để hiểu cách làm, đừng chép):
   Dở: "Cho tôi cắn miếng cá đã." / "Cá này phần sư phụ, cậu sốt cũng không được ăn."

@@ -38,10 +38,10 @@ def logo_moves(seed: str, seconds: float) -> list[tuple[float, str]]:
 
 
 def give_magic(project: FilmProject) -> None:
-    """Hồ sơ tả là cầm gậy phép mà kho cũ chỉ có gậy thường thì đổi sang đúng pháp khí."""
+    """Hồ sơ tả là cầm gậy phép hay rìu mà kho cũ chỉ có gậy thường thì đổi sang đúng món."""
     for c in project.characters:
         kind = arms.find(c.appearance)
-        if kind in arms.MAGIC and c.weapon == "staff":
+        if kind in (*arms.MAGIC, "great_axe") and c.weapon == "staff":
             armory.swap(project, {c.id: kind})
 
 

@@ -157,6 +157,7 @@ export const WEAPON_LIST: [Weapon, string, string][] = [
   ["moon_staff", "Nguyệt trượng", "phapsu"],
   ["wand", "Đũa phép", "phapsu"],
   ["spell_book", "Sách phép", "phapsu"],
+  ["great_axe", "Rìu lớn", "dacbiet"],
 ];
 export const WEAPONS: Record<Weapon, string> = {
   none: "Tay không",

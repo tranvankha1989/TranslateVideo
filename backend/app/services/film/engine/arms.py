@@ -81,6 +81,7 @@ ARMS = {
     "moon_staff": Arm("Nguyệt trượng", "phapsu", "pole", 116, 150),
     "wand": Arm("Đũa phép", "phapsu", "blade", 84, 14),
     "spell_book": Arm("Sách phép", "phapsu", "palm", 60),
+    "great_axe": Arm("Rìu lớn", "dacbiet", "pole", 170, 130),  # món thêm sau để cuối, hình nhỏ trong vukhi.webp xếp theo thứ tự này
 }
 SWING = tuple(k for k, a in ARMS.items() if a.use in ("blade", "pole"))
 # Kiếm một lưỡi cầm một tay thì mới gãy được thành "broken"
@@ -262,6 +263,24 @@ def _heavy_blade(p):
     p.shape([(166, 16), (146, 30), (60, 26), (16, 12), (60, 16), (146, 18)], bgr(236, 244, 252))
     for u in (56, 84, 112, 140):  # khoen đồng dọc sống đao
         p.ball(u, -17, 6, GOLD, 3)
+
+
+def _great_axe(p):  # rìu trận: cán gỗ bọc sắt, lưỡi lớn hình quạt một bên, gai ngắn bên kia
+    _shaft(p, 130, 150, bgr(104, 66, 42), bgr(168, 118, 74), 10)
+    p.ball(-132, 0, 8, IRON2)
+    for u in (-26, -14, 26, 38):
+        p.stroke([(u, -6), (u, 6)], 5, bgr(60, 38, 28))
+    p.shape([(146, -6), (178, 0), (146, 6)], bgr(206, 216, 230))
+    p.shape([(102, -6), (118, -52), (137, -6)], bgr(176, 188, 206))
+    t = np.linspace(-1, 1, 13)
+    rim = [(120 + 72 * k, 88 - 26 * k * k) for k in t]
+    p.shape([(100, 4), *rim, (140, 4)], bgr(164, 176, 196))
+    p.shape([*rim, *((120 + 62 * k, 73 - 23 * k * k) for k in t[::-1])], bgr(238, 246, 254))
+    p.stroke([(108, 24), (102, 50)], 3, bgr(112, 124, 146))
+    p.stroke([(132, 24), (138, 50)], 3, bgr(112, 124, 146))
+    p.shape([(97, -11), (143, -11), (143, 11), (97, 11)], IRON2)
+    p.ball(120, 0, 6, GOLD)
+    p.tassel(92, 0, RED, 2, 24)
 
 
 def _sickle(p):
@@ -692,7 +711,7 @@ DRAW = {
     "god_bow": lambda p: _bow(p, 108, GOLD, bgr(255, 250, 214), 9, bgr(255, 240, 170), bgr(255, 210, 100)),
     "demon_bow": lambda p: _bow(p, 106, bgr(56, 26, 80), bgr(196, 110, 255), 9, bgr(220, 150, 255), VIOLET),
     "crossbow": _crossbow, "dragon_orb": _dragon_orb, "spirit_orb": _spirit_orb, "god_seal": _seal, "pagoda": _pagoda, "mirror": _mirror,
-    "sash": _sash, "soul_bell": _bell, "magic_staff": _magic_staff, "moon_staff": _moon_staff, "wand": _wand, "spell_book": _spell_book,
+    "sash": _sash, "soul_bell": _bell, "magic_staff": _magic_staff, "moon_staff": _moon_staff, "wand": _wand, "spell_book": _spell_book, "great_axe": _great_axe,
 }
 
 
@@ -763,7 +782,7 @@ MORE = {"sword": "kiếm", "staff": "gậy|côn|trượng", "ruyi_staff": "gậy
         "sickle": "lưỡi hái|liềm", "judge_brush": "bút", "gourd": "hồ lô|bầu hồ lô", "sash": "dải lụa|lăng|hỗn thiên lăng", "soul_bell": "chuông", "mirror": "gương|gương thần", "pagoda": "tháp",
         "god_seal": "ấn", "knives": "dao|phi dao", "stars": "tiêu sao", "needles": "kim|kim châm", "fire_spear": "hoả thương", "twin_swords": "hai thanh kiếm", "twin_blades": "hai thanh đao",
         "nunchaku": "côn nhị khúc", "magic_staff": "gậy phép|gậy phép thuật|trượng phép|quyền trượng|gậy pháp sư", "wand": "đũa thần|đũa phép thuật",
-        "spell_book": "sách phép thuật|sách ma pháp|ma thư|quyển sách phép", "moon_staff": "trượng mặt trăng|gậy mặt trăng"}
+        "spell_book": "sách phép thuật|sách ma pháp|ma thư|quyển sách phép", "moon_staff": "trượng mặt trăng|gậy mặt trăng", "great_axe": "rìu|búa rìu|rìu chiến|rìu khổng lồ|đại phủ|cự phủ|chiến phủ"}
 
 
 def _words(text) -> str:
