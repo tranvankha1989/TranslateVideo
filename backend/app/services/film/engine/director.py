@@ -13,7 +13,7 @@ import numpy as np
 from . import draw as D
 from . import arms, elements, genres, moves, weather, wounds
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
-from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, pose, ss
+from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, fit, pose, ss
 from .stage import BLADES, NV, Canh, cape, scarf
 
 SLASH = [("02_09", 50, 66, 82), ("02_09", 122, 132, 142), ("02_09", 184, 195, 206)]
@@ -564,7 +564,7 @@ class Director:
         T = t - (imp - a) / v
         at.play(T, clip, a, b, v, bl=4)
         d = at.f(t)
-        reach = pose(clip, imp)[joint][0] * at.k
+        reach = (fit(pose(clip, imp), at.build) if getattr(at, "build", None) else pose(clip, imp))[joint][0] * at.k
         start = t - (lead or (imp - a) / v)
         x0, x1 = at.x(start), vic.at(t)[tgt, 0] - d * (reach + gap)
         at.move(start, t, x1)

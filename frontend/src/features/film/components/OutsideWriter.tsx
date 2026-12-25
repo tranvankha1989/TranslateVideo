@@ -45,7 +45,7 @@ export function OutsideWriter({ view, idea, minutes, onUse, onAsSource }: Outsid
   const read = async () => {
     setBusy("read");
     try {
-      const found = await filmApi.readScript(project.id, episode.id, text);
+      const found = await filmApi.readScript(project.id, episode.id, text, minutes);
       setOdd(!found.scenes.length);
       if (found.scenes.length) setDraft(found);
     } catch (e) {
@@ -128,6 +128,16 @@ function Review({ view, draft, onClose, onUse }: { view: EpisodeView; draft: Scr
   const frames = draft.scenes.reduce((n, s) => n + s.beats.length, 0);
   const memory = draft.memory;
 
+  const copyFix = async () => {
+    const list = draft.problems.map((x, i) => `${i + 1}. ${x}`).join("\n");
+    try {
+      await navigator.clipboard.writeText(`Sửa kịch bản vừa viết theo các góp ý sau. Phần không bị góp ý thì giữ nguyên từng chữ. Trả về TRỌN kịch bản đúng mẫu cũ, không giải thích.\n\n${list}`);
+      toast.success("Đã chép. Dán vào cuộc trò chuyện với AI đã viết kịch bản.");
+    } catch {
+      toast.error("Không chép được. Hãy thử lại.");
+    }
+  };
+
   const use = async () => {
     setBusy(true);
     if (await onUse({ ...draft, memory: keep ? memory : null })) onClose();
@@ -144,6 +154,14 @@ function Review({ view, draft, onClose, onUse }: { view: EpisodeView; draft: Scr
       <div className="flex flex-col gap-6">
         <p className="text-sm text-on-surface">{draft.scenes.length} cảnh, {frames} khung, dài khoảng {formatSeconds(draft.seconds)}.</p>
         {!!episode.scenes.length && <p className="text-sm text-amber-200">Tập này đang có kịch bản. Bấm Thay kịch bản cũ thì bản hiện tại mất; cảnh nào giống hệt thì vẫn giữ hình và dấu duyệt.</p>}
+        {!!draft.problems.length && (
+          <div className="flex flex-col items-start gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
+            <p className="font-medium">App soát thấy {draft.problems.length} chỗ chưa ổn trong truyện:</p>
+            <ul className="flex max-h-60 w-full list-disc flex-col gap-2 overflow-y-auto pl-4 leading-relaxed">{draft.problems.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            <Btn icon="content_copy" onClick={() => void copyFix()}>Chép yêu cầu sửa cho AI</Btn>
+            <p className="max-w-prose text-xs leading-relaxed opacity-80">Dán vào đúng cuộc trò chuyện với AI đã viết kịch bản, rồi dán câu trả lời mới vào đây. Thấy không cần sửa thì cứ dùng luôn.</p>
+          </div>
+        )}
         {!!draft.notes.length && (
           <div className="rounded-lg border border-white/10 bg-white/5 p-4 text-xs leading-relaxed text-on-surface-variant">
             <p className="font-medium text-on-surface">App tự hiểu {draft.notes.length} chỗ, bạn xem có đúng ý không:</p>

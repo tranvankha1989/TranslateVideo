@@ -369,6 +369,8 @@ export interface ScriptDraft {
   skipped: { line: string; why: string }[];
   /** Chỗ app tự hiểu thêm hoặc đổi cho hợp truyện. */
   notes: string[];
+  /** Lỗi logic app tự soát, để gửi lại cho AI đã viết. */
+  problems: string[];
   seconds: number;
 }
 

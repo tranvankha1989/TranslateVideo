@@ -30,7 +30,30 @@ def pose(c, f):
     return o[i] * (1 - (f - i)) + o[i + 1] * (f - i)
 
 
+def fit(p, build):
+    """Đổi tỉ lệ thân, chân của bộ xương theo hình vẽ (build = hệ số thân, hệ số chân); bàn chân đang chống đất đứng nguyên chỗ."""
+    torso, leg = build
+    o = p.copy()
+    up = p[NECK] - p[HIP]
+    long = np.linalg.norm(up) + 1e-6
+    up = up / long * max(long, 40) * torso  # thân quay xiên về phía người xem cũng không bị bẹp
+    neck = p[HIP] + up
+    for j in (HEAD, LE, LH, RE, RH):
+        o[j] = p[j] - p[NECK] + neck
+    o[CHEST] = o[NECK] = neck
+    for a, b, c in ((LK, LF, LT), (RK, RF, RT)):
+        o[a] = p[HIP] + (p[a] - p[HIP]) * leg
+        o[b] = o[a] + (p[b] - p[a]) * leg
+        o[c] = o[b] + p[c] - p[b]
+    w = np.exp(-(p[[LF, RF], 1] - p[[LF, RF], 1].min()) / 30)
+    o += (w[:, None] * (p[[LF, RF]] - o[[LF, RF]])).sum(0) / w.sum()
+    o[:, 1] += max(0., min(p[:, 1].min(), 8) - o[:, 1].min())
+    return o
+
+
 class Actor:
+    build = None  # (hệ số thân, hệ số chân) khi nhân vật có hình vẽ riêng, xem puppet.build
+
     def __init__(s, x, face):
         s.seg = []
         s.xk = [(0, x)]
@@ -78,6 +101,11 @@ class Actor:
             still = pose(c, a)
             p = p + (still[HIP] - p[HIP])
             p[list(LEGS)] = still[list(LEGS)]
+            if s.build:  # người có hình vẽ chân to: đứng dạng chân ra một chút, không thì hai chân bắt chéo
+                gap = p[RF, 0] - p[LF, 0]
+                add = (40 * (1 if gap >= 0 else -1) - gap) / 2 if abs(gap) < 40 else 0
+                for j, w in ((RF, 1), (RT, 1), (RK, .5), (LF, -1), (LT, -1), (LK, -.5)):
+                    p[j, 0] += add * w
         return p
 
     def at(s, t):
@@ -96,6 +124,8 @@ class Actor:
                     w = 0.6 if j == CHEST else 1.0
                     q = p[HIP] + (p[j] - p[HIP]) @ r.T
                     p[j] = p[j] * (1 - w) + q * w
+        if s.build:
+            p = fit(p, s.build)
         for T0, T1, h in s.yk:
             if T0 < t < T1:
                 u = (t - T0) / (T1 - T0)

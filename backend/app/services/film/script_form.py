@@ -8,6 +8,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmScene
 from . import pictures
 from .engine import arms, genres, weather
 from .engine.elements import move_of
+from .logic import problems
 from .profiles import _fold
 from .store import before, is_foe, recap, start_weapons
 from .timing import episode_seconds
@@ -146,16 +147,34 @@ CHUYỆN CÒN DANG DỞ:
 {f'{chr(10)}KỊCH BẢN GỐC, bám sát nội dung này:{chr(10)}<<<{chr(10)}{episode.source}{chr(10)}>>>{chr(10)}' if episode.source.strip() else ''}{f'{chr(10)}KỊCH BẢN HIỆN TẠI:{chr(10)}{now}{chr(10)}' if now else ''}
 ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể nên vào khoảng {round(seconds * 1.7 / 10) * 10} tiếng, phần còn lại là hành động.
 
-CÁCH VIẾT:
-- Liền mạch với các tập trước: đúng tình trạng từng người, đúng vũ khí, đúng cách xưng hô. Người đã chết chỉ được nhắc lại, không sống lại vô cớ.
-- Lời thoại là văn nói tự nhiên của người Việt, mỗi câu 3–14 tiếng, đọc thành tiếng phải xuôi. Mỗi người một giọng riêng theo tính cách. Câu sau bắt vào câu trước.
-- Đừng nói điều người xem đang nhìn thấy. Tránh câu sáo như "đừng mong thoát", "ta tuyệt đối không để". Kẻ mạnh nói ít, không cần quát.
-- Không viết tiếng kêu như "a", "hự". Không để động tác trong lời thoại: động tác viết thành dòng hành động riêng.
-- Đánh nhau phải có lý do và có hậu quả. Bị thương thì mang vết thương tới khi có [Hồi phục]. Không quá 2 hành động đánh liền nhau, xen lời thoại vào giữa.
-- Các cảnh phải liền một mạch: cảnh sau là hậu quả của cảnh trước, câu đầu cảnh sau bắt vào câu cuối cảnh trước. Đổi nơi chốn hay nhảy thời gian thì có dòng Chữ hiện hoặc một câu Kể nói rõ.
-- Biến cố lớn có điềm báo ở cuối cảnh trước: gió đổi chiều, trời tối lại, ai đó khựng lại giữa câu. Kẻ địch mạnh thì cho thấy điềm báo và phản ứng của nhân vật trước, hắn xuất hiện sau, rồi mới đánh. Ai bị đánh gục thì cho biết sau đó ra sao.
-- Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh. Mỗi cảnh một nơi chốn, 5–12 dòng. Cảnh cuối có móc nối sang tập sau.
-- Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
+CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không in ra): nhân vật chính muốn gì, ai cản, cái giá phải trả, cuối tập điều gì đã khác đầu tập.
+- Một mạch duy nhất: mỗi cảnh nối với cảnh trước bằng "vì thế" hoặc "nhưng", không phải "rồi sau đó". Bỏ một cảnh mà chuyện vẫn hiểu được thì cảnh đó thừa.
+- Câu đầu cảnh sau bắt vào câu cuối cảnh trước. Đổi nơi chốn hay nhảy thời gian thì có dòng Chữ hiện hoặc một câu Kể nói rõ bao lâu, ở đâu, vì sao tới đó.
+- Ai làm gì cũng có lý do người xem hiểu được. Kẻ địch tới vì muốn một thứ cụ thể, biết chỗ nhờ đâu cũng phải rõ.
+- Biến cố lớn có điềm báo ở cuối cảnh trước. Thứ tự: điềm báo, phản ứng của nhân vật, kẻ địch xuất hiện, nói điều hắn muốn, bị từ chối, rồi mới đánh.
+- Đánh nhau phải làm đổi tình thế và có hậu quả. Bị thương thì mang vết thương tới khi có [Hồi phục]. Ai bị đánh gục thì cho biết sau đó ra sao. Không quá 2 hành động đánh liền nhau.
+- Chi tiết quan trọng phải gài trước, dùng lại sau. Điều một người chưa được biết thì người đó không nói ra như đã biết.
+- Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
+
+ĐỐI THOẠI:
+- Văn nói tự nhiên của người Việt, mỗi câu 3–14 tiếng, đọc thành tiếng phải xuôi.
+- Mỗi cuộc nói chuyện có người muốn điều gì đó và người kia né, từ chối hoặc hỏi ngược. Câu sau trả lời đúng câu trước, không để mỗi người đọc một lời tuyên bố.
+- Che tên đi vẫn đoán được ai nói: kẻ mạnh nói ít, thong thả; người nhát nói vòng, kiếm cớ; người thầy hỏi ngược. Giữ đúng tính cách ghi ở trên.
+- Ít nói thẳng cảm xúc; để lộ qua chuyện nhỏ, câu nói lảng, một chi tiết riêng của hai người.
+- Không nói điều người xem đang nhìn thấy. Không giải thích cốt truyện cho người đã biết rồi. Tránh câu sáo như "đừng mong thoát", "không thể nào", "ta tuyệt đối không để".
+- Không viết tiếng kêu như "a", "hự". Động tác viết thành dòng hành động riêng, không để trong lời thoại.
+
+LỜI KỂ:
+- Kể như một người đang kể chuyện, KHÔNG phải gạch đầu dòng: mỗi câu Kể 15–30 tiếng, có từ nối (vì thế, nhưng, cho tới một đêm, từ đó), câu sau là hậu quả của câu trước.
+- Có đoạn dẫn truyện mở đầu thì đi theo một mạch từ quá khứ tới đúng lúc Cảnh 1 bắt đầu, câu cuối dẫn thẳng vào Cảnh 1. Dài bao nhiêu theo ý tưởng: 1 phút khoảng 200 tiếng, chia ra 2–3 cảnh, mỗi câu Kể kèm 2–3 hình.
+- Trong các cảnh có nhân vật, tối đa 1 câu Kể mỗi cảnh, chỉ để nói điều hình không cho thấy (thời gian, ký ức, điều sắp tới). Hình và thoại đã rõ thì bỏ. Không tính đoạn mở đầu, tổng lời kể phải ít hơn lời thoại.
+
+GIỚI HẠN CỦA APP:
+- Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh; ai vào sau thì có dòng [Vào] trước khi nói. Đã [Rời đi] thì không nói nữa. Đã [Ngã] thì có [Đứng dậy] mới làm tiếp.
+- Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối có móc nối sang tập sau.
+- Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
+
+TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước không; ai cũng có mặt đúng lúc; độ dài đã đủ chưa.
 
 TRẢ LỜI ĐÚNG MẪU SAU, chỉ có kịch bản, không giải thích thêm, không dùng bảng:
 
@@ -373,7 +392,7 @@ def _settle(r: Reader, scenes: list[dict], status: Optional[dict]) -> list[str]:
     return notes
 
 
-def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
+def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float = 0) -> dict:
     """Đọc kịch bản theo mẫu. Trả về phân cảnh, phần ghi nhớ cho tập sau và những dòng không hiểu; không lưu gì."""
     r, skipped, notes, told = Reader(project), [], [], []
     title, summary, threads, status = "", [], None, None
@@ -538,6 +557,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
                 weather.give(new, weather.of(old))
             ready.append(old.model_copy(deep=True) if old and scene_text(project, old, 1) == scene_text(project, new, 1) else new)  # cảnh chép y nguyên thì giữ cả hình, dấu duyệt
     draft = episode.model_copy(update={"scenes": ready})
+    seconds = episode_seconds(project, draft) if ready else 0
     memory = None if status is None and threads is None else {"characters": list((status or {}).values()), "threads": threads}
     return {"title": title[:120], "summary": " ".join(summary)[:1500], "scenes": [s.model_dump() for s in ready], "memory": memory, "skipped": skipped[:60], "notes": notes[:20],
-            "seconds": episode_seconds(project, draft) if ready else 0}
+            "problems": problems(project, ready, seconds, minutes), "seconds": seconds}

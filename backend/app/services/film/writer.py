@@ -111,6 +111,8 @@ LỜI THOẠI PHẢI CÓ CHẤT:
 - Giọng máy đọc theo mặt chữ, nên viết câu tròn hơi, dễ đọc, không viết tiếng kêu như "khụ", "hự", "aaa".
 - "emotion" đúng với lòng người nói lúc đó. Đừng để angry hàng loạt: kẻ mạnh doạ người thường là calm, người cố nén đau thường là calm hoặc sad.
 - Người kể chuyện chỉ nói điều hình không cho thấy: thời gian, ký ức, điều sắp xảy ra. Không tả lại động tác.
+  Nhiều câu kể liền nhau thì phải thành một mạch: mỗi câu 15–30 tiếng, có từ nối, câu sau là hậu quả của câu trước, không phải các câu cụt đặt cạnh nhau.
+- Mỗi cuộc nói chuyện có người muốn điều gì đó, người kia né, từ chối hoặc hỏi ngược. Điều ai chưa được biết thì người đó không nói ra như đã biết.
 Ví dụ sửa (chỉ để hiểu cách làm, đừng chép):
   "Hôm nay cả thầy lẫn trò các ngươi đừng mong thoát!" → "Thầy già rồi. Trò thì còn nhỏ. Ta nên bắt đầu từ ai?" (calm)
   "Không! Con muốn ở lại chiến đấu cùng sư phụ!" → "Sư phụ dạy con đủ thứ. Có dạy bỏ chạy đâu." (sad)

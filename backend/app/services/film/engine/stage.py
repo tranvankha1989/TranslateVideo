@@ -7,7 +7,7 @@ from . import draw as D
 from . import arms, elements, genres, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, ss
-from .puppet import draw_head, draw_puppet
+from .puppet import build, draw_fist, draw_head, draw_puppet
 
 FPS = 30
 
@@ -58,6 +58,7 @@ class NV(Actor):
         s.P = None
         s.lifts = []  # (từ, tới): giơ trượng phép niệm chú
         s.wound = [(0, 0)]  # (lúc bị thương, mức 0..3), xem wounds.py
+        s.build = build(look.get("joints")) if look.get("body_image") else None
         s.cape = None
         s.windy = False
 
@@ -487,6 +488,15 @@ def expression(c, i, q0, mouth):
     return next((faces[k] for k in (want, *INSTEAD.get(want, ()), "normal") if k in faces), None)
 
 
+def gripping(c, q):
+    """Tay nào đang nắm chuôi vũ khí ("a" tay thuận, "b" tay kia); pháp bảo, cung và ám khí thì tay vẫn xoè."""
+    kd = last(c.wpn, q)
+    arm = arms.ARMS.get(kd)
+    if not arm or arm.use not in ("blade", "pole") or not c.look.get("body_image") or (c.calm(q) > .5 and last(c.hold, q) == "back"):
+        return ""  # giấu sau lưng thì vũ khí nằm sau người, không thấy nắm tay
+    return "ab" if arm.dual else "a"
+
+
 def man(im, v, c, p, i, q0, mono=None, mouth=0):
     k = c.k
     z = v.z * k
@@ -499,7 +509,7 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
         face = None if form or mono else expression(c, i, q0, mouth)
-        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None)
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0))
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -634,6 +644,10 @@ def weapon(im, fx, v, c, p, q0, E):
         back = max(16.0, (floor - a[1]) / (-d[1] * z)) if kd in ("staff", "magic_staff", "moon_staff") and d[1] < -.1 and a[1] - d[1] * 165 * z > floor else None
         nock = v.p(*p[LH]) if arm.use == "bow" and kd != "crossbow" and any(h == "L" and x + 4 < q0 < y for x, y, h, *_ in c.aims) else None
         arms.draw(im, fx, kd, a, b, z, side, q0, E, calm > .5, form["col"] if form else gem(c) if kd in arms.MAGIC else None, back, nock)
+        if gripping(c, q0):
+            draw_fist(im, v, c, p[RH], d, c.look)
+            if arm.dual:
+                draw_fist(im, v, c, p[LH], [g[0], -g[1]], c.look, True)
         if form and arm.use in ("blade", "pole"):
             elements.blade(im, fx, v, c, a, b, z, q0, form)
         elif E > 0 and kd == "sword":

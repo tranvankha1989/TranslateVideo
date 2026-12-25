@@ -91,6 +91,7 @@ Không muốn dùng AI thì bấm **Tự viết tay** rồi thêm từng khung.
 1. Mở tập, chọn **Nhờ AI ngoài, dán vào**. Gõ ý tưởng (không bắt buộc) và chọn độ dài.
 2. Bấm **Chép câu lệnh cho AI**, dán vào ChatGPT hoặc AI bạn quen dùng. Câu lệnh có sẵn nhân vật, tính cách, vũ khí, chuyện các tập trước và mẫu kịch bản.
 3. Chép toàn bộ câu trả lời, dán vào ô số 2, bấm **Đọc kịch bản**. App cho xem lại từng cảnh và liệt kê dòng nào chưa hiểu.
+   App cũng tự soát lỗi trong truyện: người đã rời đi mà vẫn nói, ngã rồi mà vẫn đánh, lời kể rời rạc, câu sáo, sai độ dài. Có lỗi thì bấm **Chép yêu cầu sửa cho AI**, dán vào đúng cuộc trò chuyện đó, rồi dán câu trả lời mới vào ô số 2.
 4. Bấm **Dùng kịch bản này**. Sau đó làm như bình thường: xem truyện tranh, sửa, duyệt, dựng video.
 
 Mẫu là chữ thường nên bạn tự gõ hoặc sửa tay cũng được:

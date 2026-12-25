@@ -1,4 +1,5 @@
 """Hình vẽ toàn thân của người dùng -> con rối: cắt theo khớp rồi gắn từng mảnh vào xương đang chuyển động."""
+import copy
 from functools import lru_cache
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import cv2
 import numpy as np
 
 from .draw import Ht, W
-from .motion import HEAD, HIP, LE, LF, LH, LK, NECK, RE, RF, RH, RK
+from .motion import HEAD, HIP, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT
 from .weather import blow
 
 # Điểm khớp người dùng đánh dấu trên hình (toạ độ 0..1). "a" = tay/chân gần người xem, "b" = phía xa.
@@ -104,11 +105,9 @@ def save_clean_png(src: bytes, dest: Path, keep=False) -> tuple[int, int]:
     return img.shape[1], img.shape[0]
 
 
-@lru_cache(maxsize=16)
-def _pieces(src, joints: tuple, cape=None):
-    img = _picture(src)
+def _owners(img, J):
+    """Mỗi điểm ảnh thuộc xương nào gần nhất: (số thứ tự xương, khoảng cách tới từng xương)."""
     h, w = img.shape[:2]
-    J = {k: np.array([x * w, y * h]) for k, (x, y) in {**DEFAULT_JOINTS, **dict(joints)}.items()}
     Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
     dist = []
     for name, a, b in BONES:
@@ -117,47 +116,349 @@ def _pieces(src, joints: tuple, cape=None):
         t = np.clip(((X - p[0]) * d[0] + (Y - p[1]) * d[1]) / (d @ d + 1e-6), 0, 1)
         r = np.hypot(X - p[0] - t * d[0], Y - p[1] - t * d[1])
         dist.append(r * {"body": .55, "head": .5}.get(name, 1.0))  # thân và đầu rộng hơn tay chân
-    dist = np.stack(dist)
-    owner = dist.argmin(0)
-    size = np.linalg.norm(J["head"] - (J["foot_a"] + J["foot_b"]) / 2)
-    out = {}
-    for i, (name, a, b) in enumerate(BONES):
-        m = (owner == i).astype(np.uint8) * 255
-        if cape is not None and name != "head":
-            m[_is_cape(img, dist[i], J[a], J[b], name, size, cape)] = 0
-        # chờm qua mảnh kề một chút quanh khớp để không hở khi gập
-        for j in (a, b):
-            near = np.hypot(X - J[j][0], Y - J[j][1]) < size * (.030 if name not in ("body", "head") else .02)
-            m[near] = 255
-        if cape is not None and name != "head":  # vụn áo choàng còn sót: chỉ giữ mảng lớn nhất
-            _, lab, stat, _ = cv2.connectedComponentsWithStats((np.minimum(m, img[..., 3]) > 60).astype(np.uint8))
-            if len(stat) > 2:
-                m[(lab > 0) & (lab != 1 + stat[1:, cv2.CC_STAT_AREA].argmax())] = 0
-        m = np.minimum(m, img[..., 3])
-        ys, xs = np.where(m > 0)
-        if not len(xs):
+    own, top = np.stack(dist).argmin(0), len(BONES) - 3
+    solid = img[..., 3] > 60
+    for i, (name, a, b) in enumerate(BONES):  # dải băng, đuôi tóc bay sang vùng của tay: không dính vào xương tay thì trả về cho đầu
+        if name == "head":
             continue
-        x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), xs.max() + 3, ys.max() + 3
-        piece = np.dstack([img[y0:y1, x0:x1, :3], cv2.GaussianBlur(m, (0, 0), .7)[y0:y1, x0:x1]])
-        out[name] = (piece, J[a] - [x0, y0], J[b] - [x0, y0])
+        n, lab = cv2.connectedComponents(((own == i) & solid).astype(np.uint8))
+        bone = np.zeros((h, w), np.uint8)
+        cv2.line(bone, tuple(int(k) for k in J[a]), tuple(int(k) for k in J[b]), 1, 5)
+        keep = set(np.unique(lab[bone > 0]))
+        near = set(np.unique(lab[cv2.dilate(((own == top) & solid).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0]))
+        for k in (near - keep) - {0}:
+            own[lab == k] = top
+    return own
+
+
+@lru_cache(maxsize=16)
+def _pieces(src, joints: tuple, cape=None):
+    """Cái đầu (cứng, không uốn): (hình, điểm cổ, điểm đỉnh đầu) và cỡ người trên hình."""
+    img = _picture(src)
+    h, w = img.shape[:2]
+    J = {k: np.array([x * w, y * h]) for k, (x, y) in {**DEFAULT_JOINTS, **dict(joints)}.items()}
+    size = max(np.linalg.norm(J["head"] - (J["foot_a"] + J["foot_b"]) / 2), h * .25)  # chấm khớp sai bét cũng không chia cho 0
+    m = (_owners(img, J) == [n for n, *_ in BONES].index("head")).astype(np.uint8) * 255
+    Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
+    for j in ("neck", "head"):  # chờm xuống cổ một chút để không hở khi nghiêng đầu
+        m[np.hypot(X - J[j][0], Y - J[j][1]) < size * .02] = 255
+    d = (J["hip"] - J["neck"]) / (np.linalg.norm(J["hip"] - J["neck"]) + 1e-6)
+    m[((X - J["neck"][0]) * d[0] + (Y - J["neck"][1]) * d[1] > size * .004) & (np.abs((X - J["neck"][0]) * d[1] - (Y - J["neck"][1]) * d[0]) < size * (.15 if cape is None else 9))] = 0  # vai là của thân
+    m = np.minimum(m, img[..., 3])
+    ys, xs = np.where(m > 0)
+    if not len(xs):
+        return {}, size
+    x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), xs.max() + 3, ys.max() + 3
+    piece = np.dstack([img[y0:y1, x0:x1, :3], cv2.GaussianBlur(m, (0, 0), .7)[y0:y1, x0:x1]])
+    return {"head": (piece, J["neck"] - [x0, y0], J["head"] - [x0, y0])}, size
+
+
+# ── Tay chân và thân: duỗi thẳng thành dải rồi uốn theo khớp ─────────────────
+# Mỗi chi là MỘT dải liền (vai → khuỷu → bàn tay), nên gập kiểu gì nét viền cũng không đứt.
+PALM = .74  # phần uốn dừng ở lòng bàn tay, các ngón giữ nguyên hình
+
+
+def _curve(a, k, b, round_):
+    """Đường gấp khúc bo tròn ở khớp: (các điểm, tham số t: 0 ở đầu, 1 ở khớp, 2 ở cuối)."""
+    a, k, b = (np.asarray(q, float) for q in (a, k, b))
+    l1, l2 = np.linalg.norm(k - a) + 1e-6, np.linalg.norm(b - k) + 1e-6
+    r = min(round_, .42 * l1, .42 * l2)
+    p, q = k + (a - k) * r / l1, k + (b - k) * r / l2
+    s = np.linspace(0, 1, 6)[:, None]
+    bend = (1 - s) ** 2 * p + 2 * s * (1 - s) * k + s ** 2 * q
+    t = np.where(s < .5, 1 - (r / l1) * (1 - 2 * s), 1 + (r / l2) * (2 * s - 1))[:, 0]
+    return np.vstack([a, bend, b]), np.concatenate([[0.], t, [2.]])
+
+
+def _along(pts, ts, t):
+    """Điểm và hướng trên đường cong tại các t (ngoài 0..2 thì kéo dài thẳng, tính theo điểm ảnh)."""
+    t = np.asarray(t, float)
+    c = np.clip(t, 0, 2)
+    i = np.clip(np.searchsorted(ts, c, "right") - 1, 0, len(ts) - 2)
+    w = ((c - ts[i]) / (ts[i + 1] - ts[i] + 1e-9))[:, None]
+    at = pts[i] * (1 - w) + pts[i + 1] * w
+    d = np.gradient(at, axis=0) if len(at) > 2 else np.tile(pts[-1] - pts[0], (len(at), 1))
+    out = (t < 0) | (t > 2)
+    if out.any():
+        d[t < 0], d[t > 2] = pts[1] - pts[0], pts[-1] - pts[-2]
+    return at, d / (np.linalg.norm(d, axis=1)[:, None] + 1e-9)
+
+
+class _Strip:
+    """Dải đã duỗi thẳng: hàng = dọc theo xương, cột = ngang xương."""
+
+    def __init__(s, img, pts, ts, n1, n2, top, tail, half):
+        s.n1, s.n2, s.top, s.half = n1, n2, top, half
+        u = np.arange(-top, n1 + n2 + tail, dtype=float)
+        t = np.where(u < n1, u / n1, 1 + (u - n1) / n2)
+        at, d = _along(pts, ts, t)
+        at = at + d * np.where(u < 0, u, np.where(u > n1 + n2, u - n1 - n2, 0))[:, None]
+        w = np.arange(-half, half + 1, dtype=float)
+        nx, ny = -d[:, 1], d[:, 0]
+        s.mx = (at[:, :1] + nx[:, None] * w).astype(np.float32)
+        s.my = (at[:, 1:] + ny[:, None] * w).astype(np.float32)
+        s.u, s.w = u, w
+        s.tex = s.take(img)
+        s.small = None
+
+    def take(s, a):
+        return cv2.remap(a, s.mx, s.my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+    def mid(s, k):
+        """Phần sát trục, chắc chắn là da hoặc vải của chính chi đó."""
+        return s.tex[:, s.half - k:s.half + k + 1]
+
+    def done(s):
+        used = np.where((s.tex[..., 3] > 0).any(0))[0]
+        if len(used):  # bỏ lề trống hai bên cho nhẹ
+            keep = int(min(s.half, max(abs(used[0] - s.half), abs(used[-1] - s.half)) + 2))
+            s.tex, s.half = s.tex[:, s.half - keep:s.half + keep + 1].copy(), keep
+        s.small = cv2.GaussianBlur(s.tex, (0, 0), .8)  # dùng khi vẽ nhỏ, để nét viền không răng cưa
+        return s
+
+
+def _runs(alpha, half):
+    """Bề rộng liền mạch từ trục ra hai bên ở mỗi hàng."""
+    solid = alpha > 110
+    left = np.argmin(np.pad(solid[:, half::-1], ((0, 0), (0, 1))), axis=1)
+    right = np.argmin(np.pad(solid[:, half:], ((0, 0), (0, 1))), axis=1)
+    return left, right
+
+
+def _trim(strip, rows, side, limit, ink):
+    """Cắt bớt phần thừa ở một bên của dải tại các hàng, chỗ cắt vẽ lại nét viền cho liền."""
+    pen = 3.2
+    for r in rows:
+        lim = limit(strip.u[r])
+        d = strip.w * side
+        a = strip.tex[r, :, 3].astype(float)
+        if a[np.abs(d - lim - 2).argmin()] > 110:  # hình còn tiếp sang mảng khác: đây là vết cắt, cần viền
+            k = np.clip((d - (lim - pen)) / 1.2, 0, 1)[:, None] * (d > 0)[:, None]
+            strip.tex[r, :, :3] = (strip.tex[r, :, :3] * (1 - k) + ink * k).astype(np.uint8)
+        strip.tex[r, :, 3] = (a * np.clip(lim + .5 - d, 0, 1)).astype(np.uint8)
+
+
+@lru_cache(maxsize=16)
+def _strips(src, joints: tuple, cape=None):
+    """Cắt hình thành các dải tay, chân, thân và hai bàn chân."""
+    img = _picture(src)
+    h, w = img.shape[:2]
+    J = {k: np.array([x * w, y * h]) for k, (x, y) in {**DEFAULT_JOINTS, **dict(joints)}.items()}
+    size = max(np.linalg.norm(J["head"] - (J["foot_a"] + J["foot_b"]) / 2), h * .25)
+    img = img.copy()
+    img[img[..., 3] == 0] = 0
+    own = _owners(img, J)
+    names = [n for n, *_ in BONES]
+    px = img[img[..., 3] > 240][:, :3]
+    lum = px.astype(float).sum(1)
+    ink = np.median(px[lum <= np.percentile(lum, 4)], 0) if len(px) else np.zeros(3)
+    out, fists = {}, {}
+    half = int(size * .16)
+    for kind, x in (("arm", "a"), ("arm", "b"), ("leg", "a"), ("leg", "b")):
+        A, K, F = J[f"{'shoulder' if kind == 'arm' else 'hip'}_{x}"], J[f"{'elbow' if kind == 'arm' else 'knee'}_{x}"], J[f"{'hand' if kind == 'arm' else 'foot'}_{x}"]
+        F = K + (F - K) * PALM if kind == "arm" else F - (F - K) / (np.linalg.norm(F - K) + 1e-6) * size * .075
+        for _ in range(2):  # khớp chấm hơi lệch thì kéo xương về đúng giữa tay, chân
+            n1, n2 = max(8, int(np.linalg.norm(K - A))), max(8, int(np.linalg.norm(F - K)))
+            L, R = _runs((S := _Strip(img, *_curve(A, K, F, size * .04), n1, n2, 0, 0, half)).tex[..., 3], half)
+            off, fits = np.clip((R - L) / 2, -size * .05, size * .05), []
+            for a, b in ((n1 * .5, n1 * .95), (n1 * 1.05, n1 + n2 * (.6 if kind == "arm" else .95))):
+                m = (S.u > a) & (S.u < b) & (L + R > 3) & (L + R < size * .16)
+                fits.append(np.polyfit(S.u[m], off[m], 1) if m.sum() > 12 else (0., 0.))
+            nor = lambda a, b: np.array([-(b - a)[1], (b - a)[0]]) / (np.linalg.norm(b - a) + 1e-6)
+            at = lambda f, u: float(np.clip(np.polyval(f, u), -size * .05, size * .05))
+            A, K, F = A + nor(A, K) * at(fits[0], n1 * .5), K + nor(A, F) * (at(fits[0], n1) + at(fits[1], n1)) / 2, F + nor(K, F) * at(fits[1], n1 + n2)
+        n1, n2 = max(8, int(np.linalg.norm(K - A))), max(8, int(np.linalg.norm(F - K)))
+        pts, ts = _curve(A, K, F, size * .04)
+        S = _Strip(img, pts, ts, n1, n2, int(size * .06), int(size * (.12 if kind == "arm" else .05)), half)
+        mine = np.isin(own, [names.index(f"{kind}_{x}1"), names.index(f"{kind}_{x}2")])
+        mine = cv2.dilate(mine.astype(np.uint8) * 255, np.ones((3, 3), np.uint8))
+        L, R = _runs(S.tex[..., 3], half)
+        band = (S.u > n1 * .55) & (S.u < n1 * .9)
+        wl, wr = float(np.median(L[band])), float(np.median(R[band]))
+        thick = max(4., min(wl, wr))
+        wl, wr = min(wl, thick * 1.5), min(wr, thick * 1.5)
+        S.tex[..., 3] = np.minimum(S.tex[..., 3], np.maximum(S.take(mine), 255 * ((np.abs(S.w)[None] <= thick) & (S.u < n1 * (.6 if kind == "arm" else .45))[:, None]).astype(np.uint8)))
+        if kind == "leg" or cape is not None:  # đùi dính chân kia hoặc váy, bắp tay dính áo choàng: lấy khúc sạch bên dưới lật lên
+            c, k = int(np.argmin(np.abs(S.u - n1 * .5))), max(4, int(n1 * .35))
+            for r in range(c):
+                S.tex[r] = S.tex[min(len(S.tex) - 1, c + k - abs((c - r) % (2 * k) - k))]
+        if kind == "arm":
+            inner = np.sign((J["hip"] - A) @ np.array([-(K - A)[1], (K - A)[0]])) or 1
+            lim = wr if inner > 0 else wl
+            _trim(S, np.where((S.u >= 0) & (S.u < n1 * .95))[0], inner, lambda u: lim + 1.5, ink)
+        r0 = (wl + wr) / 2 + 1
+        for r in np.where(S.u < 0)[0]:  # đầu trên bo tròn
+            reach = max(0., r0 * r0 - S.u[r] ** 2) ** .5
+            S.tex[r, :, 3] = (S.tex[r, :, 3] * np.clip(reach + (.5 if reach else 0) - np.abs(S.w - (wr - wl) / 2), 0, 1)).astype(np.uint8)
+        if kind == "leg":  # cổ chân cũng bo tròn, xoay bàn chân kiểu gì cũng khít
+            e = S.u - n1 - n2
+            row = int(np.argmin(np.abs(e)))
+            bl, br = (float(k[row]) for k in _runs(S.tex[..., 3], half))
+            r1 = (bl + br) / 2 + .5
+            for r in np.where(e > 0)[0]:
+                S.tex[r, :, 3] = (S.tex[r, :, 3] * np.clip(max(0., r1 * r1 - e[r] ** 2) ** .5 + (.5 if e[r] < r1 else 0) - np.abs(S.w - (br - bl) / 2), 0, 1)).astype(np.uint8)
+        out[f"{kind}_{x}"] = S.done()
+        if kind == "arm":
+            span = sum(_runs(S.tex[..., 3], S.half))[(S.u > n1 + n2 * .85) & (S.u < n1 + n2 * 1.15)]
+            palm = float(np.percentile(span, 60)) / 2 if len(span) else thick
+            tone = np.median(S.mid(3)[(S.u > n1 * .4) & (S.u < n1 + n2 * .6)][..., :3].reshape(-1, 3), 0)
+            fists[x] = (float(np.clip(palm, thick * 1.05, thick * 1.7)), tone, ink)
+        if kind == "leg":
+            d = (F - K) / (np.linalg.norm(F - K) + 1e-6)
+            Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
+            past = (X - F[0]) * d[0] + (Y - F[1]) * d[1]
+            m = np.minimum(cv2.bitwise_and(img[..., 3], mine), (np.clip(past + 1.5, 0, 1) * 255).astype(np.uint8))
+            ys, xs = np.where(m > 0)
+            if len(xs):
+                x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), xs.max() + 3, ys.max() + 3
+                at = F - [x0, y0]
+                piece = np.dstack([img[y0:y1, x0:x1, :3], m[y0:y1, x0:x1]])
+                toe = (np.where(piece[..., 3] > 110)[1] - at[0])
+                out[f"foot_{x}"] = (piece, at, 1 if not len(toe) or toe.max() >= -toe.min() else -1, float(ys.max() - F[1]))
+    out["fist"] = fists
+    if cape is not None:  # áo choàng vẽ sẵn che mất một tay, một chân: lấy tay, chân bên kia lật sang
+        tone = np.median(np.vstack([out[f"leg_{x}"].mid(3)[-int(size * .15):, :, :3].reshape(-1, 3) for x in "ab"]), 0)
+        for kind in ("arm", "leg"):
+            two = [out[f"{kind}_{x}"] for x in "ab"]
+            bad = [(np.linalg.norm(S.tex[S.tex[..., 3] > 200][:, :3] - tone, axis=1) > 60).mean() for S in two]
+            if max(bad) > min(bad) + .08:
+                good = int(np.argmin(bad))
+                new = copy.copy(two[good])
+                new.tex = new.tex[:, ::-1].copy()
+                out[f"{kind}_{'ab'[1 - good]}"] = new.done()
+    if cape is not None:
+        r1 = min(fists.values(), key=lambda f: np.linalg.norm(f[1] - tone))[0]
+        fists.update(dict.fromkeys("ab", (r1, tone, ink)))
+    t = (J["hip"] - J["neck"])[None] * np.linspace(.3, .8, 25)[:, None] + J["neck"]
+    shirt = np.median(img[np.clip(t[:, 1].astype(int), 0, h - 1), np.clip(t[:, 0].astype(int), 0, w - 1), :3], 0)
+    for x in "ab":  # áo khác màu tay: vạt áo dính vào bắp tay thì thay bằng khúc tay sạch bên dưới
+        S = out[f"arm_{x}"]
+        if np.linalg.norm(shirt - fists[x][1]) < 45:
+            continue
+        solid = S.tex[..., 3] > 110
+        on = (np.linalg.norm(S.tex[..., :3].astype(float) - shirt, axis=2) < 30) & solid
+        part = on.sum(1) / np.maximum(1, solid.sum(1))
+        rows = np.where((part > .08) & (part < .7) & (S.u < S.n1))[0]
+        if len(rows) and S.u[rows[-1]] < S.n1 * .85:
+            c, end = rows[-1] + 3, int(S.top + S.n1 * 1.05)
+            k = max(4, end - c)
+            for r in range(int(S.top), c):
+                S.tex[r] = S.tex[min(len(S.tex) - 1, c + k - abs((c - r) % (2 * k) - k))]
+            S.done()
+    for x in "ab":  # tay cầm vũ khí: bỏ các ngón xoè, nắm tay vẽ sau vũ khí (draw_fist)
+        S = copy.copy(out[f"arm_{x}"])
+        S.tex = S.tex.copy()
+        e = S.u - S.n1 - S.n2
+        S.tex[..., 3] = (S.tex[..., 3] * np.clip(1 - e / 2, 0, 1)[:, None]).astype(np.uint8)
+        out[f"arm_{x}_nam"] = S.done()
+    # Thân: bỏ tay, giữ váy và áo
+    N, H = J["neck"], J["hip"]
+    n = max(10, int(np.linalg.norm(H - N)))
+    S = _Strip(img, *_curve(N, (N + H) / 2, H, 1), n / 2, n / 2, int(size * .05), int(size * .16), int(size * .2))
+    arms_ = np.isin(own, [names.index(f"arm_{x}{k}") for x in "ab" for k in (1, 2)]).astype(np.uint8) * 255
+    L, R = _runs(S.tex[..., 3], S.half)
+    band = (S.u > n * .4) & (S.u < n * .85)
+    wl, wr = float(np.percentile(L[band], 25)), float(np.percentile(R[band], 25))
+    wide = 1.5 if cape is not None else 1.  # khăn quấn cổ rộng hơn thân
+    S.tex[..., 3] = np.minimum(S.tex[..., 3], np.where((S.u >= n * .6)[:, None], 255 - S.take(arms_), 255).astype(np.uint8))
+    for side, lim in ((-1, wl), (1, wr)):
+        _trim(S, np.where(S.u < n * (.6 if cape is None else 1.2))[0], side, lambda u, lim=lim: (lim + 1.5) * (1 + (wide - 1) * float(np.clip((.55 - u / n) / .2, 0, 1))) * (1 if u > n * .16 else .55 + .45 * max(0., 1 - (1 - max(0., u) / (n * .16)) ** 2) ** .5), ink)
+    legs = np.vstack([out[f"leg_{x}"].tex[out[f"leg_{x}"].tex[..., 3] > 240][:, :3] for x in "ab"]) // 6 * 6 + 3
+    palette, often = np.unique(legs, axis=0, return_counts=True)
+    palette = palette[often > len(legs) * .008].astype(float)  # màu có thật trên chân, không tính viền nhoè
+    skin = np.ones(S.tex.shape[:2], np.float32) * 999
+    for t in palette:  # mọi sắc độ của chân, cả phần tô bóng
+        skin = np.minimum(skin, np.linalg.norm(S.tex[..., :3] - t, axis=2))
+    solid = S.tex[..., 3] > 110
+    # có vải khác màu chân ngay dưới háng là mặc váy; nét viền tối không tính
+    lit = S.tex[..., :3].max(2) > ink.max() + .4 * (palette.max() - ink.max()) if len(palette) else solid
+    low = ((S.u > n * .97) & (S.u < n * 1.04))[:, None] & solid & lit
+    share = float((skin[low] > 16).mean()) if low.any() else 0.
+    skirt = share > .35
+    if not skirt:  # hông thon dần vào đùi
+        for side, lim in ((-1, wl), (1, wr)):
+            _trim(S, np.where((S.u > n * .78) & (S.u < n * 1.15))[0], side, lambda u, lim=lim: lim * (1 - .30 * min(1., (u - n * .78) / (n * .26)) ** 1.6) + 1.5, ink)
+    cloth = solid & lit & (skin > 16) & (S.u > n * .9)[:, None]
+    hem = 0.
+    if skirt:
+        full = [u for u, c, a in zip(S.u, cloth, solid) if u > n and c.sum() > .3 * max(1, a.sum())]
+        cutoff = next((a for a, b in zip(full, full[1:]) if b - a > 6), full[-1] if full else n)
+        ends = [(w, S.u[np.where(c & (S.u <= cutoff))[0][-1]]) for w, c in zip(S.w, cloth.T) if (c & (S.u <= cutoff)).sum() > 3]
+        if len(ends) > 12:  # gấu váy là một đường cong đều
+            x, y = np.array(ends, float).T
+            hem = np.polyfit(x, y, 2)
+            for _ in range(3):
+                good = y > np.polyval(hem, x) - size * .006
+                hem = np.polyfit(x[good], y[good], 2) if good.sum() > 8 else hem
+    for j in range(len(S.w)):
+        end = n * 1.01 + .22 * wl * max(0., 1 - (S.w[j] / (max(wl, wr) + 1)) ** 2) ** .5
+        if np.ndim(hem):
+            end = max(end, float(np.polyval(hem, S.w[j])) + size * .006)
+        S.tex[:, j, 3] = (S.tex[:, j, 3] * np.clip(end + .5 - S.u, 0, 1)).astype(np.uint8)
+    n_, lab, stat, _ = cv2.connectedComponentsWithStats((S.tex[..., 3] > 60).astype(np.uint8))
+    if n_ > 2:  # vụn tay áo còn sót
+        S.tex[(lab > 0) & (lab != 1 + stat[1:, cv2.CC_STAT_AREA].argmax()), 3] = 0
+    out["body"] = S.done()
     return out, size
 
 
-def _is_cape(img, r, p, q, name, size, cape):
-    """Điểm ảnh thuộc áo choàng vẽ sẵn trong hình (app tự vẽ áo choàng khác, bay theo chuyển động)."""
-    limit = size * {"body": .060, "arm": .045, "leg": .060}[name[:3] if name != "body" else name]
-    line = np.zeros(img.shape[:2], np.uint8)
-    u, v = p + (q - p) * .25, p + (q - p) * .8
-    cv2.line(line, tuple(int(k) for k in u), tuple(int(k) for k in v), 255, max(2, int(size * .015)))
-    core = img[(line > 0) & (img[..., 3] > 200)][:, :3].astype(np.float32)
-    far = r > limit
-    if not len(core):
-        return far
-    px = img[..., :3].astype(np.float32)
-    skin = np.linalg.norm(px - np.median(core, 0), axis=2)
-    cloth = np.linalg.norm(px - np.array(cape, np.float32), axis=2)
-    collar = np.hypot(*(np.mgrid[0:img.shape[0], 0:img.shape[1]] - p[::-1, None, None])) < size * .11 if name == "body" else False
-    return (far | ((cloth < skin) & (r > limit * .4))) & ~np.asarray(collar)
+def _bend(im, S: _Strip, a, k, b, g, facing, flat, shade=1., halves=True):
+    """Vẽ một dải theo đường a → k → b trên màn hình. g = tỉ lệ hình → màn hình."""
+    pts, ts = _curve(a, k, b, 13 * g / .5)
+    tex = S.small if g < .8 else S.tex
+    m = S.half * g + 2
+    seg, d = pts[:-1], np.diff(pts, axis=0)
+    ll = (d * d).sum(1) + 1e-9
+    last_ = len(d) - 1
+    for part in ((slice(0, last_), slice(1, last_ + 1)) if halves else (slice(0, last_ + 1),)):
+        ids = np.arange(last_ + 1)[part]
+        q = np.vstack([pts[ids], pts[ids[-1] + 1:ids[-1] + 2]])
+        if ids[0] == 0:  # phần dải thò ra ngoài hai đầu (đầu vai, ngón tay, váy)
+            q = np.vstack([q, pts[0] - d[0] / ll[0] ** .5 * S.top * g])
+        if ids[-1] == last_:
+            q = np.vstack([q, pts[-1] + d[-1] / ll[-1] ** .5 * (len(S.tex) - S.top - S.n1 - S.n2) * g])
+        x0, y0 = np.maximum(0, np.floor(q.min(0) - m)).astype(int)
+        x1, y1 = np.minimum([im.shape[1], im.shape[0]], np.ceil(q.max(0) + m)).astype(int)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1, dtype=np.float32), np.arange(y0, y1, dtype=np.float32))
+        best = np.full(X.shape, 1e12, np.float32)
+        U_, V_ = np.zeros_like(best), np.full_like(best, 1e6)
+        for i in ids:
+            dx, dy, l2 = float(d[i, 0]), float(d[i, 1]), float(ll[i])  # số thường để mảng giữ float32
+            px, py = X - float(seg[i, 0]), Y - float(seg[i, 1])
+            raw = (px * dx + py * dy) / l2
+            t = np.clip(raw, 0, 1)
+            over = raw - t if i in (0, last_) else 0.  # kéo dài thẳng ở hai đầu dải
+            if i == 0 and last_:
+                over = np.minimum(over, 0)
+            elif i == last_ and last_:
+                over = np.maximum(over, 0)
+            ex, ey = px - (t + over) * dx, py - (t + over) * dy
+            r2 = ex * ex + ey * ey
+            near = r2 < best
+            tt = float(ts[i]) + float(ts[i + 1] - ts[i]) * t
+            u = np.where(tt < 1, tt * S.n1, S.n1 + (tt - 1) * S.n2) + over * (l2 ** .5 / float(g))
+            v = np.sqrt(r2) * np.sign(dx * py - dy * px) * float(facing / g)
+            if halves and ((i == ids[-1] and i != last_) or (i == ids[0] and i != 0)):  # đầu cắt giữa khớp: nửa kia lo phần còn lại
+                v = np.where((raw > 1.0001) if i == ids[-1] else (raw < -.0001), 1e6, v)
+            best = np.where(near, r2, best)
+            U_, V_ = np.where(near, u, U_), np.where(near, v, V_)
+        ok = np.abs(V_) <= S.half
+        got = cv2.remap(tex, np.where(ok, V_ + S.half, -9).astype(np.float32), (U_ + S.top).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        al = got[..., 3:].astype(np.float32) / 255
+        col = np.array(flat, np.float32) if flat is not None else got[..., :3].astype(np.float32) * shade
+        im[y0:y1, x0:x1] = (im[y0:y1, x0:x1] * (1 - al) + col * al).astype(np.uint8)
+
+
+def build(joints) -> tuple[float, float] | None:
+    """Tỉ lệ thân và chân của hình vẽ so với bộ xương động tác, để người giữ đúng dáng đã vẽ."""
+    J = {k: np.array(v, float) * [.52, 1] for k, v in {**DEFAULT_JOINTS, **(joints or {})}.items()}
+    body = np.linalg.norm(J["hip"] - J["neck"])
+    leg = np.mean([np.linalg.norm(J[f"knee_{x}"] - J["hip"]) + np.linalg.norm(J[f"foot_{x}"] - J[f"knee_{x}"]) for x in "ab"])
+    share = float(np.clip(.92 * body / (body + leg + 1e-6), .25, .5))
+    return 214 * share / 47, 214 * (1 - share) / 165
+
 
 
 def paste(im, piece, M):
@@ -191,6 +492,8 @@ def _face(path, src, joints, cape):
     g = r / max(r2, 1)
     under = head.copy()
     under[:max(0, int(c[1] + r * .7)), :, 3] = 0  # cổ, tóc dài xoã dưới cằm
+    if cape is not None:  # khăn quấn cổ là của thân
+        under[..., 3] = 0
     return face, np.array([[g, 0, c[0] - g * c2[0]], [0, g, c[1] - g * c2[1]], [0, 0, 1]]), under
 
 
@@ -209,35 +512,63 @@ def _windy(which, face, path, joints, cape, facing, i):
     return blow(img, c, r, -facing, i), np.array([[1, 0, -m], [0, 1, -m], [0, 0, 1.]])
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None):
-    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió."""
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=()):
+    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa)."""
     joints = tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items()))
     pieces, size = _pieces(path, joints, cape)
+    S = _strips(path, joints, cape)[0]
     q = np.array([v.p(*a) for a in p])
+    z = k * v.z
+    g = 335 * z / size
     up = q[NECK] - q[HIP]
-    sh = q[NECK] - up * .10
-    top = q[HEAD] + (q[HEAD] - q[NECK]) * .85
-    D = {
-        "arm_b1": (sh, q[LE]), "arm_b2": (q[LE], q[LH]), "leg_b1": (q[HIP], q[LK]), "leg_b2": (q[LK], q[LF]),
-        "leg_a1": (q[HIP], q[RK]), "leg_a2": (q[RK], q[RF]), "body": (q[NECK], q[HIP]), "head": (q[NECK], top),
-        "arm_a1": (sh, q[RE]), "arm_a2": (q[RE], q[RH]),
-    }
-    g = 335 * k * v.z / size
-    for name, *_ in BONES:
-        if name not in pieces:
-            continue
-        piece, a, b = pieces[name]
-        A, B = D[name]
-        e, f = b - a, B - A
-        le, lf = np.linalg.norm(e) + 1e-6, np.linalg.norm(f) + 1e-6
-        ue, uf = e / le, f / lf
+    up = up / (np.linalg.norm(up) + 1e-6)
+    ahead = np.array([-up[1], up[0]]) * facing  # hướng ngực
+    sh, hip = q[NECK] - up * 9 * z, q[HIP] - up * 2 * z
+    FAR = .84  # tay chân phía xa sẫm hơn để tách khỏi phía gần
+
+    def arm(x, e, h, side, shade):
+        _bend(im, S[f"arm_{x}" + ("_nam" if x in grips else "")], sh + ahead * side * z, q[e], q[h], g, facing, flat, shade=shade)
+
+    # hông mỗi chân nằm về phía bàn chân của nó, để đứng yên hai chân không bắt chéo nhau
+    apart = 5 * np.tanh((p[LF, 0] - p[RF, 0]) * facing / (12 * k))
+
+    def leg(x, kn, an, toe, side, shade):
+        knee = q[kn]
+        shin = (q[an] - knee) / (np.linalg.norm(q[an] - knee) + 1e-6)
+        way = (p[toe] - p[an]) * [1, -1] + [0, -6 * k]  # mocap: mũi chân thấp hơn cổ chân khi đứng yên
+        long = np.linalg.norm(way)
+        way = way / (long + 1e-6) + np.array([facing, 0]) * max(0., 1 - long / (14 * k))
+        turn = abs(np.arctan2(shin[0] * way[1] - shin[1] * way[0], shin @ way))
+        turn = -np.clip(turn, .8, 2.5) * facing
+        c, s_ = np.cos(turn), np.sin(turn)
+        fore = np.array([shin[0] * c - shin[1] * s_, shin[0] * s_ + shin[1] * c])  # hướng mũi chân
+        down = np.array([-fore[1], fore[0]]) * facing
+        foot = S.get(f"foot_{x}")
+        ankle = q[an] + down * (8 * z - (foot[3] * g if foot else 0))
+        if foot:
+            piece, at, toe_, _ = foot
+            piece = piece.copy()
+            piece[..., :3] = flat if flat is not None else (piece[..., :3] * shade).astype(np.uint8)
+            L = np.column_stack([fore * toe_, down]) * g
+            paste(im, piece, np.column_stack([L, ankle - L @ at]))
+        _bend(im, S[f"leg_{x}"], hip + ahead * side * z, knee, ankle, g, facing, flat, shade=shade)
+
+    arm("b", LE, LH, 7, FAR)
+    leg("b", LK, LF, LT, apart, FAR)
+    leg("a", RK, RF, RT, -apart, 1.)
+    _bend(im, S["body"], q[NECK], (q[NECK] + q[HIP]) / 2, q[HIP], g, facing, flat, halves=False)
+    if "head" in pieces:
+        piece, a, b = pieces["head"]
+        ue = (b - a) / (np.linalg.norm(b - a) + 1e-6)
+        uf = q[HEAD] - q[NECK]
+        uf = uf / (np.linalg.norm(uf) + 1e-6)
         ne, nf = np.array([-ue[1], ue[0]]), np.array([-uf[1], uf[0]]) * facing
-        L = np.outer(uf, ue) * (lf / le if name != "head" else (g * .5 + lf / le * .5)) + np.outer(nf, ne) * g
-        M = np.column_stack([L, A - L @ a])
+        L = (np.outer(uf, ue) + np.outer(nf, ne)) * g
+        M = np.column_stack([L, q[NECK] - L @ a])
         if flat is not None:
             piece = piece.copy()
             piece[..., :3] = flat
-        elif face and name == "head":
+        elif face:
             img, put, piece = _face(face, path, joints, cape)
             if wind is not None:
                 under, room = _windy("under", face, path, joints, cape, facing, wind)
@@ -247,10 +578,31 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
             else:
                 paste(im, piece, M)
                 piece, M = img, M @ put
-        elif wind is not None and name == "head":
+        elif wind is not None:
             piece, room = _windy("head", None, path, joints, cape, facing, wind)
             M = M @ room
         paste(im, piece, M)
+    arm("a", RE, RH, -7, 1.)
+
+
+def draw_fist(im, v, c, hand, grip, look, far=False):
+    """Nắm tay ôm quanh chuôi vũ khí, vẽ sau vũ khí. grip = hướng chuôi trên màn hình."""
+    joints = tuple(sorted((a, tuple(b)) for a, b in (look.get("joints") or {}).items()))
+    S, size = _strips(look["body_image"], joints, look.get("cape"))
+    r, tone, ink = S["fist"]["b" if far else "a"]
+    g = 335 * c.k * v.z / size
+    r, tone = r * g, tone * (.84 if far else 1)
+    o, d = np.array(v.p(*hand)), np.asarray(grip, float) / (np.linalg.norm(grip) + 1e-6)
+    n = np.array([-d[1], d[0]])
+    pen = max(1.2, 3.4 * g)
+    dot = lambda q: tuple(int(round(k * 16)) for k in q)
+    ang = float(np.degrees(np.arctan2(d[1], d[0])))
+    cv2.ellipse(im, dot(o), dot((r * 1.08, r * .98)), ang, 0, 360, tuple(map(float, ink)), -1, cv2.LINE_AA, 4)
+    cv2.ellipse(im, dot(o), dot((r * 1.08 - pen, r * .98 - pen)), ang, 0, 360, tuple(map(float, tone)), -1, cv2.LINE_AA, 4)
+    line = tuple(map(float, tone * .45 + ink * .55))
+    for u in (-.36, .02, .40):  # kẽ ngón tay vắt ngang chuôi
+        a = o + d * r * u
+        cv2.line(im, dot(a - n * r * .10), dot(a + n * r * .62), line, max(1, int(round(pen * .6))), cv2.LINE_AA, 4)
 
 
 @lru_cache(maxsize=16)

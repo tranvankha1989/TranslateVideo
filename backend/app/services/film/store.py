@@ -17,8 +17,8 @@ from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, reste
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
-ENGINE_VERSION = "2"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
-OLD_VERSION = "1"
+ENGINE_VERSION = "3"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
+OLD_VERSIONS = ("2", "1")
 MUSIC_VERSION = "nhạc 2"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 
@@ -250,7 +250,7 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
     data = scene_content(scene)
     for k in ("title", "context", "music"):
         data.pop(k)
-    old = version == OLD_VERSION  # bản trước chưa nhớ vết thương và phe
+    old = version == "1"  # bản trước chưa nhớ vết thương và phe
     ids = cast_ids(scene, None if old else weapons)
     narrator = project.narrator.model_dump() if any(b.type == "narrate" for b in scene.beats) else None
     return digest(version, data, _cast(project, ids, True), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, episode.subtitles, *shape(project))
@@ -258,8 +258,8 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
 
 def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
     """Thư mục video của cảnh. Chưa dựng bằng cách vẽ mới mà còn bản dựng từ cách vẽ trước thì dùng tạm bản đó."""
-    new, old = (scene_dir(project.id, scene.id) / f"phim-{video_hash(project, episode, scene, weapons, v)}" for v in (ENGINE_VERSION, OLD_VERSION))
-    return old if not (new / "scene.mp4").is_file() and (old / "scene.mp4").is_file() else new
+    all_ = [scene_dir(project.id, scene.id) / f"phim-{video_hash(project, episode, scene, weapons, v)}" for v in (ENGINE_VERSION, *OLD_VERSIONS)]
+    return next((d for d in all_ if (d / "scene.mp4").is_file()), all_[0])
 
 
 def scene_dir(project_id: str, scene_id: str) -> Path:

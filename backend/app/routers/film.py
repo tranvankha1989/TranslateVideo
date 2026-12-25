@@ -444,7 +444,7 @@ def read_script_form(pid: str, eid: str, req: ReadScriptRequest):
     """Đọc câu trả lời theo mẫu thành phân cảnh, chưa lưu gì."""
     with friendly():
         p = store.load(pid)
-        return script_form.read(req.text, p, store.episode_of(p, eid))
+        return script_form.read(req.text, p, store.episode_of(p, eid), req.minutes)
 
 
 @router.delete("/projects/{pid}/episodes/{eid}")

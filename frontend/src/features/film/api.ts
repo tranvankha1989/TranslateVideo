@@ -106,7 +106,7 @@ export const filmApi = {
   /** Câu lệnh kèm mẫu kịch bản để dán vào ChatGPT, Gemini... */
   scriptForm: (pid: string, eid: string, body: { idea: string; minutes: number; revise: boolean }) =>
     request<{ text: string; past: PastEpisode[] }>(`${ep(pid, eid)}/form`, "POST", body),
-  readScript: (pid: string, eid: string, text: string) => request<ScriptDraft>(`${ep(pid, eid)}/form/read`, "POST", { text }),
+  readScript: (pid: string, eid: string, text: string, minutes = 0) => request<ScriptDraft>(`${ep(pid, eid)}/form/read`, "POST", { text, minutes }),
   removeEpisode: (pid: string, eid: string) => request<FilmOverview>(ep(pid, eid), "DELETE"),
   approve: (pid: string, eid: string, scene_ids: string[], approved: boolean) =>
     request<EpisodeView>(`${ep(pid, eid)}/approve`, "POST", { scene_ids, approved }),

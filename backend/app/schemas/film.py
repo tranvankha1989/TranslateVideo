@@ -368,6 +368,7 @@ class ScriptFormRequest(_Model):
 
 class ReadScriptRequest(_Model):
     text: str = Field(min_length=1, max_length=200_000)
+    minutes: float = Field(default=0, ge=0, le=60)  # độ dài đã yêu cầu; 0 = không soát
 
 
 class PicturesRequest(_Model):
