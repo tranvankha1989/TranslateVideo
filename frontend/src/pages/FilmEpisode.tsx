@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "@/features/film/api";
+import { ArrangeScenes } from "@/features/film/components/ArrangeScenes";
 import { SceneCard } from "@/features/film/components/SceneCard";
 import { ScriptBox } from "@/features/film/components/ScriptBox";
 import { Btn, Check, Icon, Progress } from "@/features/film/components/ui";
@@ -20,6 +21,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const api = useEpisode(projectId, episodeId);
   const { view, setScenes, start } = api;
   const [wrapUp, setWrapUp] = useState<WrapUp | null>(null);
+  const [arranging, setArranging] = useState(false);
   const shown = useRef(new Set<string>());
   const waitingWrap = useRef("");
   const beforeAi = useRef<{ job: string; scene: FilmScene } | null>(null);
@@ -87,6 +89,13 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
       const next = [...list];
       [next[i], next[i + by]] = [next[i + by], next[i]];
       return next;
+    });
+
+  // Cảnh vừa được thêm trong lúc hộp sắp xếp đang mở thì nằm cuối, không bị mất
+  const arrange = (ids: string[]) =>
+    setScenes((list) => {
+      const place = (s: FilmScene) => (ids.includes(s.id) ? ids.indexOf(s.id) : ids.length);
+      return [...list].sort((a, b) => place(a) - place(b));
     });
 
   const askWrapUp = () =>
@@ -216,6 +225,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             <p className="text-sm text-on-surface-variant mr-auto">
               Đã duyệt {approved}/{scenes.length} cảnh, đã dựng {rendered}/{scenes.length}{total > 0 && ` (${formatSeconds(total)})`}
             </p>
+            {scenes.length > 1 && <Btn icon="swap_vert" disabled={!!aiJob} onClick={() => setArranging(true)}>Sắp xếp cảnh</Btn>}
             <Check checked={episode.title_card} onChange={(title_card) => api.setMeta({ title_card })}>Thẻ tên tập</Check>
             <Check checked={episode.subtitles} onChange={(subtitles) => api.setMeta({ subtitles })}>Phụ đề</Check>
             {approved < scenes.length && (
@@ -237,6 +247,14 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             )}
           </div>
         </div>
+      )}
+      {arranging && !aiJob && (
+        <ArrangeScenes
+          scenes={scenes}
+          thumb={(s) => s.beats.map((b) => byId[s.id]?.panels[b.id] ?? api.lastPanels[b.id]).find(Boolean)?.url}
+          onSave={arrange}
+          onClose={() => setArranging(false)}
+        />
       )}
       {wrapUp && <WrapUpDialog view={view} proposal={wrapUp} onClose={() => setWrapUp(null)} onSaved={() => void api.reload()} />}
     </div>

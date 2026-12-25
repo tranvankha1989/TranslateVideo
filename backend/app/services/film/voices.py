@@ -18,6 +18,9 @@ FFMPEG = os.environ.get("FFMPEG_BINARY") or "ffmpeg"
 # (tốc độ, cao độ) cộng thêm theo cảm xúc, để câu nói bớt đều đều
 EMOTION = {"angry": (1.07, .3), "sad": (.91, -.3), "scared": (1.10, .6), "surprised": (1.05, .6), "calm": (.95, 0), "normal": (1, 0)}
 RETRY_WAITS = (2, 6, 12)
+# Bắt máy đọc nói nhanh hơn mức này là ép cả câu vào khoảng thời gian ngắn hơn, nó sẽ bỏ hẳn vài chữ.
+# Muốn nhanh hơn thì để nó đọc đủ chữ ở mức này rồi mới tua nhanh bản thu.
+SAFE_SPEED = 1.0
 _lock = threading.Lock()
 
 
@@ -79,7 +82,7 @@ def read_line(project_id: str, text: str, voice: FilmVoice, emotion: str = "norm
             return out
         try:
             _speak(text, voice, voice.speed * fast, up, 42 + take * 17, raw, tuned, out)
-            if swallowed(text, out):  # đọc nhanh tới mức nuốt chữ: đọc lại một lần, chậm hơn
+            if swallowed(text, out, _tempo(voice.speed * fast)):  # đọc nhanh tới mức nuốt chữ: đọc lại một lần, chậm hơn
                 logger.warning(f"🎬 [Phim] Câu bị đọc nuốt chữ, đọc lại chậm hơn: {text[:60]}")
                 try:
                     _speak(text, voice, min(1.0, voice.speed * fast * .8), up, 43 + take * 17, raw, tuned, out)
@@ -95,9 +98,10 @@ def _speak(text: str, voice: FilmVoice, speed: float, up: float, seed: int, raw:
     from model_handler import generate_audio, is_shared_gpu
 
     reference = _reference(voice.voice_id)
+    tempo = _tempo(speed)
     for wait in (*RETRY_WAITS, None):  # máy đọc giọng trên mạng thỉnh thoảng lỗi một nhịp
         try:
-            generate_audio(text=text.strip(), output_path=raw, mode="clone", num_step=32, speed=round(speed, 3),
+            generate_audio(text=text.strip(), output_path=raw, mode="clone", num_step=32, speed=round(min(speed, SAFE_SPEED), 3),
                            seed=seed, audio_format="wav", enhance_audio=False, **reference)
             break
         except Exception as exc:
@@ -111,7 +115,10 @@ def _speak(text: str, voice: FilmVoice, speed: float, up: float, seed: int, raw:
             time.sleep(wait)
     r = 2 ** ((voice.pitch + up) / 12)
     # Đổi cao độ kiểu băng quay nhanh/chậm: cách kéo cao độ bằng rubberband làm tiếng Việt nghe méo, khó hiểu
-    chain = "aresample=44100" + (f",asetrate={int(44100 * r)},aresample=44100,atempo={1 + .55 * (1 / r - 1):.4f}" if abs(r - 1) > .01 else "")
+    if abs(r - 1) > .01:
+        chain = f"aresample=44100,asetrate={int(44100 * r)},aresample=44100,atempo={(1 + .55 * (1 / r - 1)) * tempo:.4f}"
+    else:
+        chain = "aresample=44100" + (f",atempo={tempo:.4f}" if tempo > 1 else "")
     done = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(raw), "-af", chain, "-ac", "1", str(tuned)], capture_output=True)
     if done.returncode:
         raise RuntimeError(done.stderr.decode("utf-8", "replace")[-300:])
@@ -119,15 +126,20 @@ def _speak(text: str, voice: FilmVoice, speed: float, up: float, seed: int, raw:
     _finish(x, rate, out)
 
 
+def _tempo(speed: float) -> float:
+    """Phần phải tua nhanh thêm. Mũ .8 là cách model_handler đổi tốc độ ra độ dài, giữ để câu dài đúng như trước."""
+    return max(1.0, (speed / SAFE_SPEED) ** .8)
+
+
 def silent(path: Path) -> bool:
     x, _ = sf.read(str(path), dtype="float32")
     return not len(x) or float(np.abs(x).max()) < .02
 
 
-def swallowed(text: str, path: Path) -> bool:
-    """Người nói nhanh nhất cũng chỉ chừng 7 tiếng một giây."""
+def swallowed(text: str, path: Path, tempo: float = 1.0) -> bool:
+    """Người nói nhanh nhất cũng chỉ chừng 7 tiếng một giây. tempo: bản thu đã được tua nhanh bao nhiêu."""
     n = len(text.split())
-    return n >= 4 and n / sf.info(str(path)).duration > 8.5
+    return n >= 4 and n / (sf.info(str(path)).duration * tempo) > 8.5
 
 
 def _finish(x: np.ndarray, rate: int, out: Path) -> None:

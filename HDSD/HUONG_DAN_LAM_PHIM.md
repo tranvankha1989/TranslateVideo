@@ -167,6 +167,8 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 - Nhờ AI sửa ngay tại khung: bấm **AI sửa** dưới khung tranh, chọn **Chỉ khung này** hoặc **Cả phân cảnh**, rồi gõ yêu cầu. Sửa xong mà không ưng thì bấm **Lấy lại bản cũ** ở thông báo vừa hiện.
 - Muốn cảnh diễn ra khác đi: bấm **Tả lại cảnh này**, gõ mong muốn, AI viết lại riêng cảnh đó.
 
+**Đổi thứ tự cảnh:** bấm **Sắp xếp cảnh** ở thanh dưới cùng, kéo thả các cảnh rồi bấm **Lưu thứ tự**. Muốn chèn cảnh vào giữa thì bấm **Thêm cảnh** ở cuối tập trước, rồi kéo nó tới chỗ cần.
+
 Ưng cảnh nào thì bấm **Duyệt cảnh**. Sửa nội dung sau khi duyệt thì phải duyệt lại.
 
 ## 4. Dựng video và ghép phim
