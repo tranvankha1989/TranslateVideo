@@ -30,6 +30,9 @@ export interface FilmSong {
   seconds: number;
 }
 
+/** Cách chuyển từ cảnh trước sang cảnh này. */
+export type SceneInto = "auto" | "cut" | "dissolve" | "black" | "bridge";
+
 export interface SceneMusic {
   music: MusicCue;
   /** Bài riêng, thay cho nhạc có sẵn. */
@@ -193,6 +196,7 @@ export interface FilmScene extends SceneMusic {
   air: Air[];
   /** Người dùng tự chọn hiệu ứng, không theo lời tả nữa. */
   air_own: boolean;
+  into: SceneInto;
   caption: string;
   beats: FilmBeat[];
   approved_hash: string;

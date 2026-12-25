@@ -4,6 +4,8 @@ Các con số đo từ phim đã dựng thật; sai lệch cả tập khoảng m
 """
 from app.schemas.film import FilmEpisode, FilmProject, FilmScene
 
+from . import joins
+
 WORDS = 3.6  # tiếng mỗi giây ở tốc độ đọc 1,0
 FIXED = {"enter": 2.1, "leave": 1.7, "special": 5.3, "finish": 4.0, "awaken": 3.9, "fall": 2.4, "get_up": 1.8, "kneel": 1.2,
          "break_weapon": 2.5, "get_weapon": 1.6, "calm_down": 1.4, "hurt": 1.8, "heal": 2.0, "train": 3.9}
@@ -30,4 +32,4 @@ def scene_seconds(project: FilmProject, scene: FilmScene) -> float:
 
 
 def episode_seconds(project: FilmProject, episode: FilmEpisode) -> float:
-    return sum(scene_seconds(project, s) for s in episode.scenes) + (3 if episode.title_card else 0)
+    return sum(scene_seconds(project, s) for s in episode.scenes) + joins.added_seconds(episode.scenes) + (3 if episode.title_card else 0)

@@ -671,16 +671,19 @@ def arc(im, v, q0, act, j, t0):
 
 
 # ── nền ──
-def nen(key, v, A):
+def nen(key, v, A, sky=None):
+    """sky: hàm vẽ thêm lên nền trời, nằm sau núi."""
     if "image" in A:
         c, _, (ox, oy), p = A["image"]
         zl = 1 + (v.z - 1) * p**0.5
         if TALL:  # khổ dọc cao hơn: phóng ảnh lên và nhấc mặt đất để phủ kín
             zl, oy = zl * 1.28, int(c.shape[0] * 0.66)
         M = np.float32([[zl, 0, OX - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, OY + v.cy * v.z + v.dy - oy * zl]])
-        return cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REFLECT_101)
+        f = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REFLECT_101)
+        return sky(f) if sky else f
     if "b1" not in A:
-        return D.bg(v, A)
+        f = D.bg(v, A)
+        return sky(f) if sky else f
     f = None
     for k in ("sky", "b1", "b2", "b3", "gnd"):
         c, a, (ox, oy), p = A[k]
@@ -691,7 +694,7 @@ def nen(key, v, A):
         M = np.float32([[zl, 0, OX - (ox + v.cx * p) * zl + v.dx * p**0.5], [0, zl, base - oy * zl]])
         I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REFLECT_101 if TALL and k == "gnd" else cv2.BORDER_REPLICATE)
         if a is None:
-            f = I
+            f = sky(I) if sky else I
             continue
         # Khổ dọc nhìn xuống dưới hết lớp đất: kéo dài mép đất, không để lộ lớp nền phía sau
         f = D.over(f, I, cv2.warpAffine(a, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE if TALL and k == "gnd" else cv2.BORDER_CONSTANT))

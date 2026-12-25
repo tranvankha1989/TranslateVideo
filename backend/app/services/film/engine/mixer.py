@@ -355,7 +355,11 @@ def episode_audio(parts: list[dict], out: Path):
         n = int(round(p["frames"] / 30 * SR))
         x, _ = sf.read(p["wav"], dtype="float32", always_2d=True)
         d = np.load(p["duck"])
-        mixes.append(np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n])
+        x = np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n]
+        a, b = min(SR // 20, n // 4), min(int(.35 * SR), n // 4)  # tiếng gió, tiếng sóng không bị cắt ngang ở chỗ nối
+        x[:a] *= np.linspace(0, 1, a, dtype=np.float32)[:, None]
+        x[n - b:] *= np.linspace(1, 0, b, dtype=np.float32)[:, None]
+        mixes.append(x)
         ducks.append(np.interp(np.arange(n), np.arange(len(d)) * 441, d).astype(np.float32))
     mix = np.concatenate(mixes)
     mix += _score(parts, len(mix)) * np.concatenate(ducks)[:, None]

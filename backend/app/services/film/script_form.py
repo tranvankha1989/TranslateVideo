@@ -147,6 +147,8 @@ CÁCH VIẾT:
 - Đừng nói điều người xem đang nhìn thấy. Tránh câu sáo như "đừng mong thoát", "ta tuyệt đối không để". Kẻ mạnh nói ít, không cần quát.
 - Không viết tiếng kêu như "a", "hự". Không để động tác trong lời thoại: động tác viết thành dòng hành động riêng.
 - Đánh nhau phải có lý do và có hậu quả. Bị thương thì mang vết thương tới khi có [Hồi phục]. Không quá 2 hành động đánh liền nhau, xen lời thoại vào giữa.
+- Các cảnh phải liền một mạch: cảnh sau là hậu quả của cảnh trước, câu đầu cảnh sau bắt vào câu cuối cảnh trước. Đổi nơi chốn hay nhảy thời gian thì có dòng Chữ hiện hoặc một câu Kể nói rõ.
+- Biến cố lớn có điềm báo ở cuối cảnh trước: gió đổi chiều, trời tối lại, ai đó khựng lại giữa câu. Kẻ địch mạnh thì cho thấy điềm báo và phản ứng của nhân vật trước, hắn xuất hiện sau, rồi mới đánh. Ai bị đánh gục thì cho biết sau đó ra sao.
 - Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh. Mỗi cảnh một nơi chốn, 5–12 dòng. Cảnh cuối có móc nối sang tập sau.
 - Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 

@@ -84,6 +84,13 @@ QUY TẮC VIẾT:
   + Che chở ai thì người đó phải đang gặp nguy trước mắt người xem. Kẻ địch nói xong câu đe doạ thì phải ra tay hoặc bị chặn lại.
   + Người có mặt ở cảnh trước, cùng nơi chốn, thì cảnh sau vẫn còn đó trừ khi đã "leave". Ai vào cảnh, ai rời cảnh đều phải thấy.
   + Thức tỉnh xong là lúc mạnh nhất: phải ra đòn thắng thế ngay. Muốn kiệt sức gục xuống thì để sau trận, có lời thoại báo trước là đang đuối sức.
+- NỐI CẢNH, để cả tập là một mạch chứ không phải nhiều mẩu rời:
+  + Mỗi cảnh là hậu quả của cảnh trước ("vì thế nên…", "nhưng rồi…"), không phải "rồi sau đó". Bỏ một cảnh đi mà chuyện vẫn hiểu được thì cảnh đó thừa.
+  + Biến cố lớn phải có dấu hiệu trước: cuối cảnh yên bình cho một điều lạ (gió đổi chiều, chim im bặt, ai đó khựng lại giữa câu) rồi cảnh sau mới xảy ra.
+    Kẻ địch mạnh thì người xem thấy điềm báo và phản ứng của nhân vật trước, hắn xuất hiện sau, rồi mới đánh.
+  + Câu hoặc bước đầu của cảnh sau bắt vào câu cuối của cảnh trước. Nhảy thời gian hay đổi nơi chốn thì có caption hoặc một câu kể ngắn nói rõ bao lâu, ở đâu, vì sao tới đó.
+  + Kẻ địch được nhắc tên thế nào thì giữ đúng một tên đó. Ai bị đánh gục thì phải cho biết sau đó họ ra sao.
+  + Trời đất đổi giữa hai cảnh liền nhau cùng chỗ (bình minh → trời đỏ máu) phải do biến cố trong truyện gây ra và có người nhận ra. Máy tự làm đoạn mây kéo tới giữa hai cảnh.
 - Đánh nhau phải có lý do và làm thay đổi tình thế. Xen lời thoại giữa các hiệp đánh; không quá 2 bước đánh liền nhau.
 - Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối có móc nối sang tập sau.
 - Tiếp nối đúng tóm tắt các tập trước và tình trạng nhân vật. Không để chuyện dang dở biến mất vô cớ.
@@ -170,7 +177,7 @@ def _source(episode: FilmEpisode) -> str:
 def _script(scenes: list[FilmScene]) -> str:
     keep = []
     for s in scenes:
-        d = s.model_dump(exclude={"approved_hash", "background_image", "background_frame", "music_file", "music_volume", "music_follow", "rain", "prop", "air_own"})
+        d = s.model_dump(exclude={"approved_hash", "background_image", "background_frame", "music_file", "music_volume", "music_follow", "rain", "prop", "air_own", "into"})
         d["air"] = weather.of(s)
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
@@ -253,7 +260,7 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
     if old and old.background_image and data.get("background", old.background) == old.background:
         data.update(background_image=old.background_image, background_frame=old.background_frame)
     if old:
-        data.update(music_file=old.music_file, music_volume=old.music_volume, music_follow=old.music_follow)
+        data.update(music_file=old.music_file, music_volume=old.music_volume, music_follow=old.music_follow, into=old.into)
     if old and old.air_own:  # người dùng đã tự chọn không khí cho cảnh này
         data.update(air=old.air, air_own=True, rain=old.rain, prop=old.prop)
     scene = FilmScene(id=old.id if old else new_id("c"), beats=beats[:40], **data)
@@ -561,7 +568,7 @@ class Writer:
             "Bạn là người kiểm duyệt kịch bản khó tính. Không khen xã giao. Đọc kịch bản dưới đây và chỉ ra lỗi thật:\n"
             "1) sai cốt truyện, trái với tập trước hoặc tình trạng nhân vật; 2) sai xưng hô, câu nói không hợp tính cách;\n"
             "3) lời thoại gượng, sáo, khó đọc thành tiếng, tối nghĩa, ai cũng nói giọng giống nhau hoặc câu nào cũng hét; 4) hành động vô lý (người đã ngã vẫn đánh, vũ khí gãy rồi lại lành,\n"
-            "người chưa vào cảnh đã nói, bị thương nặng mà cảnh sau khoẻ re không lý do, trúng chiêu mà không ai chịu hậu quả, nói nhầm đối tượng, che chở người không gặp nguy); 5) nhịp phim lê thê hoặc nhảy cóc; 6) nội dung không phù hợp để đăng công khai hoặc\n"
+            "người chưa vào cảnh đã nói, bị thương nặng mà cảnh sau khoẻ re không lý do, trúng chiêu mà không ai chịu hậu quả, nói nhầm đối tượng, che chở người không gặp nguy); 5) nhịp phim lê thê hoặc nhảy cóc: cảnh sau không phải hậu quả của cảnh trước, kẻ địch hay biến cố lớn ập tới không có dấu hiệu, đổi nơi chốn hay thời gian mà không ai nói, người bị đánh gục rồi không biết ra sao; 6) nội dung không phù hợp để đăng công khai hoặc\n"
             "chép nhân vật, chiêu thức của phim truyện có sẵn; 7) nếu có kịch bản gốc: sai hoặc thiếu tình tiết chính so với gốc.\n"
             f"{story}KỊCH BẢN TẬP NÀY (\"{episode.title}\"):\n{_script(episode.scenes)}\n{FORMAT}\n{again}"
             'Trả về JSON: {"verdict": "nhận xét chung 1–2 câu về kịch bản hiện tại, nói thẳng, không cho điểm", '

@@ -167,6 +167,7 @@ class FilmScene(SceneMusic):
     air: list[Air] = Field(default_factory=list, max_length=12)  # không khí: gió, tuyết, sương...
     air_own: bool = False  # người dùng tự chọn hiệu ứng thì không đổi theo lời tả nữa
     caption: str = Field(default="", max_length=60)
+    into: Literal["auto", "cut", "dissolve", "black", "bridge"] = "auto"  # cách chuyển từ cảnh trước sang cảnh này, xem joins.py
     beats: list[FilmBeat] = Field(default_factory=list, max_length=40)
     approved_hash: str = Field(default="", max_length=64)
 

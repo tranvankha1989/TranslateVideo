@@ -1,4 +1,4 @@
-import type { Act, Air, Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, Mural, MusicCue, Sign, Weapon } from "./types";
+import type { Act, Air, Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, Mural, MusicCue, SceneInto, Sign, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -410,10 +410,18 @@ export function newBeat(type: BeatType, who: string | null, target: string | nul
   };
 }
 
+export const INTO: Record<SceneInto, { label: string; hint: string }> = {
+  auto: { label: "App tự chọn", hint: "Đổi bối cảnh thì trời đất chuyển dần, có chữ như “Mười năm sau” thì tối dần, còn lại hoà nhẹ." },
+  bridge: { label: "Trời đất chuyển dần", hint: "Thêm 2–4 giây cho thấy cảnh vật đổi: mây đen kéo tới, trời tối hoặc sáng dần. Chỉ có khi hai cảnh khác bối cảnh." },
+  dissolve: { label: "Hoà nhẹ vào nhau", hint: "Hình cũ mờ dần sang hình mới trong chưa tới nửa giây." },
+  black: { label: "Tối dần qua đen", hint: "Hợp khi thời gian trôi qua hoặc chuyển sang chuyện khác." },
+  cut: { label: "Cắt thẳng", hint: "Đổi hình ngay, hợp với cảnh đánh nhau hoặc gây bất ngờ." },
+};
+
 export function newScene(after?: FilmScene): FilmScene {
   return {
     id: newId("c"), title: "", context: "", background: after?.background ?? "sunset",
-    background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", air: after?.air ?? [], air_own: false, caption: "",
+    background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", air: after?.air ?? [], air_own: false, into: "auto", caption: "",
     music: after?.music ?? "tense", music_file: after?.music_file ?? null, music_volume: after?.music_volume ?? 1, music_follow: after?.music_follow ?? true, beats: [], approved_hash: "",
   };
 }

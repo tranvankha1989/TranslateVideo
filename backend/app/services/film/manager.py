@@ -15,7 +15,7 @@ from uuid import uuid4
 from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
-from . import armory, store
+from . import armory, joins, store
 from .engine import arms
 from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
@@ -445,6 +445,19 @@ class FilmManager:
                 if not (folder / "scene.mp4").is_file():
                     await self._film(job, {"card": title, "ffmpeg": FFMPEG, "tall": project.aspect == "portrait"}, folder, "Thẻ tên tập", lambda a: .5 * a)
                 folders.insert(0, (folder, episode.scenes[0]))
+            hows = ["none"] * (len(folders) - len(scenes) + 1)  # thẻ tên tập và cảnh đầu tự sáng dần từ đen
+            for k, (a, b) in enumerate(zip(episode.scenes, episode.scenes[1:])):
+                how = joins.how(a, b)
+                hows.append("dissolve" if how == "bridge" else how)
+                if how != "bridge":
+                    continue
+                sky = joins.spec(a, b)
+                folder = scene_dir(project_id, f"noi_{b.id}") / f"phim-{digest(store.ENGINE_VERSION, joins.VERSION, sky, *store.shape(project))}"
+                if not (folder / "scene.mp4").is_file():
+                    await self._film(job, {"bridge": sky, "ffmpeg": FFMPEG, "tall": project.aspect == "portrait", "genre": project.genre, "cache_dir": str(store.CACHE_DIR),
+                                           "files_dir": str(store.files_dir(project_id))}, folder, "Đoạn chuyển cảnh", lambda a, k=k: .5 * (k + a) / len(scenes))
+                folders.insert(len(hows) - 1, (folder, b))
+                hows.append("dissolve")
             for k, (s, folder) in enumerate(scenes):
                 job.report("Tìm cao trào để đặt nhạc", .5 + .05 * k / len(scenes))
                 await asyncio.to_thread(self._find_cues, job, project, episode, s, weapons[s.id], folder)
@@ -455,7 +468,9 @@ class FilmManager:
                 await asyncio.to_thread(self._worker, job, {"kind": "join", "scenes": items, "out": str(work_dir / "mix.wav")}, work_dir)
                 job.report("Nối các cảnh", .85)
                 name = f"tap{number}_{final[:8]}.mp4"
-                await asyncio.to_thread(self._mux_episode, work_dir, [f for f, _ in folders], [i["frames"] for i in items])
+                clips = [{"mp4": str(f / "scene.mp4"), "frames": i["frames"], "how": how} for (f, _), i, how in zip(folders, items, hows)]
+                await asyncio.to_thread(self._worker, job, {"kind": "splice", "clips": clips, "out_dir": str(work_dir), "ffmpeg": FFMPEG}, work_dir)
+                await asyncio.to_thread(self._mux_episode, work_dir, sum(i["frames"] for i in items) / 30)
                 if project.logo:
                     job.report("Gắn logo", .9)
                     await asyncio.to_thread(self._stamp, job, work_dir, project)
@@ -523,7 +538,9 @@ class FilmManager:
             try:
                 item = self._audio_part(project_id, folder, music)
                 self._worker(None, {"kind": "join", "scenes": [item], "out": str(tmp / "mix.wav")}, tmp)
-                self._mux_episode(tmp, [folder], [item["frames"]])
+                # Ghi rõ độ dài: phần tiếng xem thử trong scene.mp4 có thể dài hơn hình vài mili giây
+                (tmp / "list.txt").write_text(f"file '{(folder / 'scene.mp4').as_posix()}'\nduration {item['frames'] / 30:.6f}\n", encoding="utf-8")
+                self._mux_episode(tmp)
                 os.replace(tmp / "tap.mp4", out)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -531,14 +548,12 @@ class FilmManager:
                 old.unlink(missing_ok=True)
         return store.url(out)
 
-    def _mux_episode(self, d: Path, folders: list[Path], frames: list[int]):
-        # Ghi rõ độ dài từng cảnh: phần tiếng xem thử trong scene.mp4 có thể dài hơn hình vài mili giây
-        lines = "".join(f"file '{(f / 'scene.mp4').as_posix()}'\nduration {n / 30:.6f}\n" for f, n in zip(folders, frames))
-        (d / "list.txt").write_text(lines, encoding="utf-8")
+    def _mux_episode(self, d: Path, fade_at: float = 0):
+        """Nối các đoạn trong list.txt với mix.wav. fade_at: cả tập dài bao nhiêu giây, để tiếng nhỏ dần ở cuối."""
         log = self._ffmpeg("-i", d / "mix.wav", "-af", "loudnorm=I=-15:TP=-2:LRA=14:print_format=json", "-f", "null", "-")
         gain = max(-12.0, min(14.0, -15 - float(json.loads(log[log.rindex("{"):log.rindex("}") + 1])["input_i"])))
         self._ffmpeg("-f", "concat", "-safe", "0", "-i", d / "list.txt", "-i", d / "mix.wav", "-map", "0:v", "-map", "1:a",
-                     "-c:v", "copy", "-af", f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.72:level=false,aresample=44100",
+                     "-c:v", "copy", "-af", (f"afade=t=out:st={fade_at - 1:.3f}:d=1," if fade_at > 2 else "") + f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.72:level=false,aresample=44100",
                      "-c:a", "aac", "-b:a", "320k", "-shortest", "-movflags", "+faststart", d / "tap.mp4")
 
     def _stamp(self, job: Job, d: Path, project: FilmProject):

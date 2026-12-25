@@ -12,7 +12,7 @@ from typing import Callable, Optional
 from app.core.config import OUTPUTS_DIR, logger
 from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmProject, FilmScene, SceneMusic
 
-from . import timing
+from . import joins, timing
 from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, rested, settle
 
 FILMS_DIR = OUTPUTS_DIR / "films"
@@ -107,7 +107,7 @@ def scene_of(episode: FilmEpisode, scene_id: str) -> FilmScene:
 
 # ── Trạng thái suy ra từ nội dung ───────────────────────────────────────────
 def scene_content(scene: FilmScene) -> dict:
-    data = scene.model_dump(exclude={"approved_hash", "music_file", "music_volume", "music_follow"})
+    data = scene.model_dump(exclude={"approved_hash", "music_file", "music_volume", "music_follow", "into"})
     data.pop("air_own")
     if not data["air"]:
         data.pop("air")
@@ -302,7 +302,7 @@ def music_of(scene: SceneMusic) -> dict:
 def episode_hash(project: FilmProject, episode: FilmEpisode) -> str:
     weapons = start_weapons(project, episode.id)
     number = project.episodes.index(episode) + 1
-    return digest(MUSIC_VERSION, [[video_dir(project, episode, s, weapons[s.id]).name, music_of(s)] for s in episode.scenes],
+    return digest(MUSIC_VERSION, joins.VERSION, [joins.how(a, b) for a, b in zip(episode.scenes, episode.scenes[1:])], [[video_dir(project, episode, s, weapons[s.id]).name, music_of(s)] for s in episode.scenes],
                   [project.name, episode.title, number] if episode.title_card else None,
                   *([project.logo.model_dump()] if project.logo else []))
 

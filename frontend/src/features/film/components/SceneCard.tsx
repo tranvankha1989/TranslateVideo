@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { AIR, AIR_KEYS, airOf, BEATS, formatSeconds, formNameOf, newBeat, withAir } from "../options";
-import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneMusic, SceneState } from "../types";
+import { AIR, AIR_KEYS, airOf, BEATS, formatSeconds, formNameOf, INTO, newBeat, withAir } from "../options";
+import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneInto, SceneMusic, SceneState } from "../types";
 import { ComicPanel } from "./ComicPanel";
 import { MusicBox } from "./MusicBox";
 import { PlacePicker } from "./PlacePicker";
@@ -190,6 +190,13 @@ export function SceneCard(props: SceneCardProps) {
                 <Field label="Chữ hiện đầu cảnh">
                   <input className={inputClass} readOnly={locked} value={scene.caption} maxLength={60} placeholder="Ví dụ: Mười năm sau" onChange={(e) => onChange({ caption: e.target.value })} />
                 </Field>
+                {number > 1 && (
+                  <Field label="Chuyển từ cảnh trước sang" hint={`${INTO[scene.into].hint} Đổi mục này chỉ cần ghép lại tập, không phải dựng lại cảnh.`}>
+                    <select className={cn(inputClass, "cursor-pointer")} disabled={locked} value={scene.into} onChange={(e) => onChange({ into: e.target.value as SceneInto })}>
+                      {(Object.keys(INTO) as SceneInto[]).map((k) => <option key={k} value={k}>{INTO[k].label}</option>)}
+                    </select>
+                  </Field>
+                )}
                 <div className="flex flex-col gap-2">
                   <span className="text-xs font-medium text-on-surface-variant">Không khí trong cảnh</span>
                   <div className="flex flex-wrap gap-2">

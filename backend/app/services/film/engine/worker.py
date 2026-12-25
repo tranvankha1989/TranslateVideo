@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import Path
 
 import cv2
@@ -19,6 +20,14 @@ def _load_scene(job, stills=False):
 
     if job.get("card"):
         return card(job["card"]["title"], job["card"].get("subtitle", "")), {}, {}
+    if job.get("bridge"):
+        from .bridge import build
+
+        def side(s):
+            image = Path(job["files_dir"]) / s["image"] if s["image"] else None
+            return {**s, "art": load_background(s["key"], Path(job["cache_dir"]), image if image and image.is_file() else None, s["frame"])}
+
+        return build(side(job["bridge"]["from"]), side(job["bridge"]["to"]), job.get("genre")), {}, {}
     scene, files = job["scene"], Path(job["files_dir"])
     image = files / scene["background_image"] if scene.get("background_image") else None
     art = load_background(scene.get("background") or "sunset", Path(job["cache_dir"]), image if image and image.is_file() else None, scene.get("background_frame"))
@@ -74,18 +83,98 @@ def render_part(job, k):
     n = job["parts"]
     a, b = S.N * k // n, S.N * (k + 1) // n
     out = Path(job["out_dir"]) / f"part{k}.mp4"
-    cmd = [job["ffmpeg"], "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{Ht}", "-r", "30", "-i", "-",
+
+    def frames():
+        for i in range(a, b):
+            yield frame(S, i)
+            print("FRAME", flush=True)
+
+    _encode(job["ffmpeg"], out, frames(), W, Ht)
+
+
+def _encode(ffmpeg, out, frames, w, h):
+    """Mọi đoạn nén cùng một kiểu thì mới nối được mà không phải nén lại."""
+    cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", "30", "-i", "-",
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-threads", "2", str(out)]
     pipe = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     try:
-        for i in range(a, b):
-            pipe.stdin.write(frame(S, i).tobytes())
-            print("FRAME", flush=True)
+        for f in frames:
+            pipe.stdin.write(f.tobytes())
     finally:
         pipe.stdin.close()
         code = pipe.wait()
     if code:
         raise RuntimeError("ffmpeg không ghi được phần video")
+
+
+FADED = 8  # mỗi cảnh dựng ra đều sáng dần từ đen trong 8 khung đầu
+
+
+def _entry(how, last, frames):
+    """Các khung của một cảnh, phần đầu sửa lại cho nối êm với khung cuối của cảnh trước."""
+    first = []
+    for f in frames:
+        first.append(f)
+        if len(first) > FADED:
+            break
+    clear = first[-1]
+    for i, f in enumerate(chain([clear] * len(first), frames)):
+        if how == "black":
+            f = cv2.convertScaleAbs(last, alpha=1 - (i + 1) / 12) if i < 12 else cv2.convertScaleAbs(f, alpha=min(1, (i - 11) / 14))
+        elif how == "dissolve" and i < 12:
+            g = (i + 1) / 13
+            f = cv2.addWeighted(last, 1 - g, f, g, 0)
+        yield f
+
+
+def _frames(*paths):
+    for path in paths:
+        cap = cv2.VideoCapture(str(path))
+        while (got := cap.read())[0]:
+            yield got[1]
+        cap.release()
+
+
+def _ending(frames, n):
+    fade = min(30, n // 3)
+    for i, f in enumerate(frames):
+        yield f if n - i > fade else cv2.convertScaleAbs(f, alpha=max(0, n - i - 1) / fade)
+
+
+def splice(job):
+    """Sửa đoạn đầu mỗi cảnh cho chuyển cảnh êm và làm tối dần cuối tập; phần còn lại của video giữ nguyên, không nén lại."""
+    d, lines, last = Path(job["out_dir"]), [], None
+    for k, item in enumerate(job["clips"]):
+        src, n, how, new = Path(item["mp4"]), item["frames"], item["how"], d / f"dau{k}.mp4"
+        cap = cv2.VideoCapture(str(src))
+        size = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, n - 1)
+        end = cap.read()[1]
+        cap.release()
+        enter = lambda frames: frames if how == "none" else _entry(how, last, frames)
+        if k == len(job["clips"]) - 1:  # cảnh cuối tối dần rồi hết nên phải vẽ lại cả cảnh
+            _encode(job["ffmpeg"], new, _ending(enter(_frames(src)), n), *size)
+            lines.append((new, n))
+        elif how == "none":
+            lines.append((src, n))
+        else:  # cắt ở khung hình khoá đầu tiên sau 1 giây: đoạn đầu vẽ lại, đoạn sau chép nguyên
+            subprocess.run([job["ffmpeg"], "-y", "-loglevel", "error", "-i", str(src), "-map", "0:v", "-c", "copy", "-f", "segment", "-segment_times", "1",
+                            "-reset_timestamps", "1", str(d / f"c{k}_%d.mp4")], check=True)
+            head, tail, count = d / f"c{k}_0.mp4", d / f"c{k}_1.mp4", [0]
+
+            def counted(frames):
+                for f in frames:
+                    count[0] += 1
+                    yield f
+
+            _encode(job["ffmpeg"], new, counted(enter(_frames(head))), *size)
+            lines.append((new, count[0]))
+            if n > count[0]:
+                lines.append((tail, n - count[0]))
+        if end is None:
+            raise RuntimeError(f"Không đọc được khung cuối của {src.name}")
+        last = end
+    (d / "list.txt").write_text("".join(f"file '{p.as_posix()}'\nduration {n / 30:.6f}\n" for p, n in lines), encoding="utf-8")
 
 
 def render_audio(job):
@@ -170,7 +259,7 @@ def main():
     if kind == "part":
         render_part(job, int(sys.argv[2]))
     else:
-        {"stills": render_stills, "audio": render_audio, "character": render_character, "skill": render_skill, "cues": find_cues, "join": join_audio}[kind](job)
+        {"stills": render_stills, "audio": render_audio, "character": render_character, "skill": render_skill, "cues": find_cues, "join": join_audio, "splice": splice}[kind](job)
 
 
 if __name__ == "__main__":

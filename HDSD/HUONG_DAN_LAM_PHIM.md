@@ -150,6 +150,9 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 2. Xem từng cảnh. Cảnh nào sửa thì chỉ cảnh đó phải dựng lại.
 3. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
 
+**Chuyển cảnh:** app tự chọn cách nối hai cảnh. Đổi bối cảnh thì thêm 2–4 giây cho thấy trời đất chuyển dần (tới trời đỏ, ma vực, giông bão thì mây đen kéo tới trước); có chữ như "Mười năm sau" thì tối dần qua đen; cùng một chỗ thì hoà nhẹ.
+Muốn tự chọn, mở **Bối cảnh** ở cảnh đó, mục **Chuyển từ cảnh trước sang**. Đổi xong chỉ cần ghép lại tập, không phải dựng lại cảnh.
+
 Dựng video dùng CPU của máy, không tốn tiền GPU. Riêng giọng đọc dùng máy GPU đã chọn trong Cài đặt: GPU riêng, hoặc dùng chung với máy Nhạc AI.
 
 ### Nhạc nền
