@@ -4,6 +4,9 @@ import { Toaster, toast } from "sonner";
 import "./index.css";
 import App from "./App.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { watchRequests } from "./store/useActivityStore";
+
+watchRequests();
 
 // Force dark mode
 document.documentElement.classList.add("dark");

@@ -572,8 +572,8 @@ def _windy(which, face, path, joints, cape, facing, i):
     return blow(img, c, r, -facing, i), np.array([[1, 0, -m], [0, 1, -m], [0, 0, 1.]])
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None):
-    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân."""
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None, yaw=1.):
+    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân. yaw < 1 = đang xoay người, thấy hẹp lại."""
     joints = tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items()))
     pieces, size = _pieces(path, joints, cape)
     S = _strips(path, joints, cape)[0]
@@ -616,7 +616,7 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
     arm("b", LE, LH, 7, FAR)
     leg("b", LK, LF, LT, apart, FAR)
     leg("a", RK, RF, RT, -apart, 1.)
-    _bend(im, S["body"], q[NECK], (q[NECK] + q[HIP]) / 2, q[HIP], g, facing, flat, halves=False)
+    _bend(im, S["body"], q[NECK], (q[NECK] + q[HIP]) / 2, q[HIP], g, facing / yaw, flat, halves=False)
     if wear:
         wear("body")
     if "head" in pieces:
@@ -624,7 +624,7 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
         ue = (b - a) / (np.linalg.norm(b - a) + 1e-6)
         uf = q[HEAD] - q[NECK]
         uf = uf / (np.linalg.norm(uf) + 1e-6)
-        ne, nf = np.array([-ue[1], ue[0]]), np.array([-uf[1], uf[0]]) * facing
+        ne, nf = np.array([-ue[1], ue[0]]), np.array([-uf[1], uf[0]]) * facing * yaw
         L = (np.outer(uf, ue) + np.outer(nf, ne)) * g
         M = np.column_stack([L, q[NECK] - L @ a])
         if flat is not None:

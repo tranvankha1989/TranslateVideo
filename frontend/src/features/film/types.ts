@@ -255,6 +255,8 @@ export interface FilmEpisode {
   subtitles: boolean;
   /** Giọng đọc luôn là tiếng Việt, phụ đề chọn riêng. */
   sub_lang: "vi" | "en";
+  /** Cỡ phụ đề, phần trăm. */
+  sub_size: number;
   /** Câu tiếng Việt (đã gộp khoảng trắng) và phụ đề tiếng Anh của nó. */
   english: Record<string, string>;
   scenes: FilmScene[];
@@ -313,6 +315,14 @@ export interface FilmLogo {
   opacity: number;
 }
 
+/** Lời mời bấm thích, đăng ký ở cuối mỗi tập. */
+export interface FilmOutro {
+  title: string;
+  text: string;
+  /** Người kể đọc lời mời thành tiếng. */
+  voiced: boolean;
+}
+
 export interface FilmBase {
   id: string;
   name: string;
@@ -325,6 +335,7 @@ export interface FilmBase {
   genre: Genre;
   songs: FilmSong[];
   logo: FilmLogo | null;
+  outro: FilmOutro | null;
   characters: FilmCharacter[];
 }
 

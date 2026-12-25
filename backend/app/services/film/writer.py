@@ -344,9 +344,10 @@ class Writer:
         self.keys = key
         self.report = report
 
-    async def _ask(self, prompt: str, temperature: float, check) -> dict:
+    async def _ask(self, prompt: str, temperature: float, check, patience: float = 180.0) -> dict:
+        """patience: chờ mỗi model bao nhiêu giây trước khi đổi sang model khác."""
         try:
-            async with httpx.AsyncClient(timeout=180.0) as client:
+            async with httpx.AsyncClient(timeout=patience) as client:
                 data, _ = await _ask_gemini(client, self.keys, prompt, temperature, check=check)
                 return data
         except LyricsError as exc:
@@ -531,7 +532,7 @@ class Writer:
             "- promise: ai đó hứa hoặc hẹn mà tới hết tập không làm, cũng không nhắc lại; sửa vào MỘT câu về sau, chỗ hợp nhất để giữ lời, và chỉ dùng điều kịch bản đã cho biết;\n"
             f"- sound: nhân vật nói về một tiếng động mà khoảng lặng ngay trước đó không có tiếng; trả về số của khoảng lặng đó và \"sound\" là một trong {', '.join(SOUNDS)}, để text rỗng.\n"
             "Lời hay dở, sở thích hành văn thì KHÔNG báo. Câu thay phải giữ ý, giữ giọng người nói, chỉ sửa chỗ sai, viết trọn cả câu, dưới 45 tiếng. Mỗi số chỉ ghi một lần; một câu có nhiều lỗi thì sửa gộp. Không có lỗi thì items rỗng.\n"
-            'Trả về JSON: {"items": [{"n": số, "kind": "spelling|unclear|name|promise|sound", "problem": "sai chỗ nào, một câu tiếng Việt dễ hiểu", "text": "câu thay trọn vẹn", "sound": ""}]}', .1, check)
+            'Trả về JSON: {"items": [{"n": số, "kind": "spelling|unclear|name|promise|sound", "problem": "sai chỗ nào, một câu tiếng Việt dễ hiểu", "text": "câu thay trọn vẹn", "sound": ""}]}', .1, check, 45.0)
         items: dict[str, ProofItem] = {}
         for x in data["items"]:
             n, text = int(x["n"]), " ".join(str(x.get("text") or "").split())

@@ -35,7 +35,7 @@ export const filmApi = {
   list: () => request<FilmCard[]>("/projects"),
   create: (body: { name?: string; story?: string; sample?: boolean; aspect?: Aspect; genre?: Genre; voice_mode?: VoiceMode; narrator?: FilmVoice; folder?: string }) => request<FilmOverview>("/projects", "POST", body),
   get: (pid: string) => request<FilmOverview>(`/projects/${pid}`),
-  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "voice_mode" | "aspect" | "genre" | "logo">>) =>
+  update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "voice_mode" | "aspect" | "genre" | "logo" | "outro">>) =>
     request<FilmOverview>(`/projects/${pid}`, "PUT", body),
   /** keep: chỉ bỏ khỏi danh sách, giữ nguyên file trong thư mục người dùng chọn. */
   remove: (pid: string, keep = false) => request<{ ok: boolean }>(`/projects/${pid}${keep ? "?keep=true" : ""}`, "DELETE"),

@@ -32,4 +32,4 @@ def scene_seconds(project: FilmProject, scene: FilmScene) -> float:
 
 
 def episode_seconds(project: FilmProject, episode: FilmEpisode) -> float:
-    return sum(scene_seconds(project, s) for s in episode.scenes) + joins.added_seconds(episode.scenes) + (3 if episode.title_card else 0)
+    return sum(scene_seconds(project, s) for s in episode.scenes) + joins.added_seconds(episode.scenes) + (3 if episode.title_card else 0) + (max(5.5, 2 + len(project.outro.text.split()) / 3.4) if project.outro else 0)

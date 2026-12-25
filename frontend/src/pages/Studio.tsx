@@ -68,16 +68,14 @@ export default function Studio() {
     fetchVoices();
     blocks.initAudio();
 
-    // Tự động dọn dẹp ghost draft nếu Thư viện đã bị xóa trống và không có audio nào đang mở
+    // Thư viện đã trống và không có audio nào đang mở thì bỏ các phân đoạn cũ.
+    // Văn bản đang soạn luôn giữ lại; đang tạo giọng dở thì không đụng vào gì.
     const hist = useTTSStore.getState().history;
     const currentAudioUrl = useTTSStore.getState().audioUrl;
-    if (hist.length === 0 && !currentAudioUrl) {
-      setText("");
+    if (hist.length === 0 && !currentAudioUrl && !useTTSStore.getState().isLoading) {
       blocks.saveStudioBlocks([], false);
-      localStorage.removeItem("tts_input_text");
       localStorage.removeItem("tts_master_audio_url");
       localStorage.removeItem("tts_studio_blocks");
-      localStorage.removeItem("tts_draft_last_saved");
     }
 
     return blocks.cleanup;

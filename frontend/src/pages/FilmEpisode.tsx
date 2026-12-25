@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { filmApi } from "@/features/film/api";
 import { ArrangeScenes } from "@/features/film/components/ArrangeScenes";
 import { ProofDialog } from "@/features/film/components/ProofDialog";
+import { SubtitleSize } from "@/features/film/components/SubtitleSize";
 import { SceneCard } from "@/features/film/components/SceneCard";
 import { ScriptBox } from "@/features/film/components/ScriptBox";
 import { Btn, Check, Confirm, Icon, Progress, Select } from "@/features/film/components/ui";
@@ -27,6 +28,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const [wrapUp, setWrapUp] = useState<WrapUp | null>(null);
   const [arranging, setArranging] = useState(false);
   const [newSubs, setNewSubs] = useState<Subs | null>(null);
+  const [sizing, setSizing] = useState(false);
   const [proofing, setProofing] = useState<{ job: string; render: string[] | null } | null>(null);
   const shown = useRef(new Set<string>());
   const waitingWrap = useRef("");
@@ -266,6 +268,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
               options={SUBTITLES}
               onChange={(v) => (states.some((s) => s.video_url) ? setNewSubs(v) : void changeSubs(v))}
             />
+            {subs !== "off" && <Btn icon="format_size" disabled={!!aiJob || !!filmJob} onClick={() => setSizing(true)}>Cỡ phụ đề</Btn>}
             {approved < scenes.length && (
               <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
             )}
@@ -293,6 +296,17 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           action="Đổi phụ đề"
           onYes={() => void changeSubs(newSubs)}
           onClose={() => setNewSubs(null)}
+        />
+      )}
+      {sizing && (
+        <SubtitleSize
+          size={episode.sub_size}
+          aspect={project.aspect}
+          sample={(subs === "en" ? Object.values(episode.english).find(Boolean) : undefined) ?? scenes.flatMap((s) => s.beats).find((b) => b.type === "say" && b.text)?.text ?? "Câu phụ đề sẽ hiện như thế này."}
+          image={states.flatMap((s) => Object.values(s.panels)).at(0)?.url}
+          rendered={rendered}
+          onSave={(sub_size) => api.setMeta({ sub_size })}
+          onClose={() => setSizing(false)}
         />
       )}
       {proofing && (

@@ -263,6 +263,7 @@ class FilmEpisode(_Model):
     title_card: bool = True
     subtitles: bool = True
     sub_lang: Literal["vi", "en"] = "vi"
+    sub_size: int = Field(default=100, ge=40, le=130)  # phần trăm; tập cũ giữ 100 để cảnh đã dựng vẫn dùng được
     english: dict[str, str] = Field(default_factory=dict)  # câu tiếng Việt -> phụ đề tiếng Anh; đổi lời thì câu cũ tự hết hiệu lực
     scenes: list[FilmScene] = Field(default_factory=list, max_length=30)
     review: Optional[FilmReview] = None
@@ -290,6 +291,13 @@ VoiceMode = Literal["dub", "narration"]  # lồng tiếng: mỗi người một 
 Genre = Literal["wuxia", "action", "horror", "comedy", "drama", "detective", "scifi", "fairy"]
 
 
+class FilmOutro(_Model):
+    """Lời mời bấm thích, đăng ký; chỉ hiện sau cảnh cuối của mỗi tập."""
+    title: str = Field(default="Cảm ơn bạn đã xem!", min_length=1, max_length=40)
+    text: str = Field(default="", max_length=160)
+    voiced: bool = True  # người kể đọc lời mời
+
+
 class FilmProject(_Model):
     id: str = Field(default_factory=lambda: new_id("phim"))
     name: str = Field(min_length=1, max_length=120)
@@ -300,6 +308,7 @@ class FilmProject(_Model):
     aspect: Aspect = "landscape"
     genre: Genre = "wuxia"  # quyết định màu phim, nhịp máy quay, có máu hay không và cách AI viết
     logo: Optional[FilmLogo] = None
+    outro: Optional[FilmOutro] = None
     songs: list[FilmSong] = Field(default_factory=list, max_length=60)
     characters: list[FilmCharacter] = Field(default_factory=list, max_length=20)
     episodes: list[FilmEpisode] = Field(default_factory=list, max_length=100)
@@ -332,6 +341,7 @@ class UpdateFilmRequest(_Model):
     aspect: Optional[Aspect] = None
     genre: Optional[Genre] = None
     logo: Optional[FilmLogo] = None  # gửi null là bỏ logo
+    outro: Optional[FilmOutro] = None  # gửi null là bỏ lời mời
 
 
 class UpdateEpisodeRequest(_Model):
@@ -342,6 +352,7 @@ class UpdateEpisodeRequest(_Model):
     title_card: Optional[bool] = None
     subtitles: Optional[bool] = None
     sub_lang: Optional[Literal["vi", "en"]] = None
+    sub_size: Optional[int] = Field(default=None, ge=40, le=130)
     english: Optional[dict[str, str]] = None  # chỉ gửi các câu vừa sửa
     minutes: Optional[float] = Field(default=None, ge=.5, le=8)
     memory: Optional[EpisodeMemory] = None

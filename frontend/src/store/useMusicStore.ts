@@ -99,6 +99,8 @@ interface MusicState extends PersistedMusic {
   writeLyrics: (useDraftLyrics: boolean) => Promise<WriteLyricsResult>;
   analyzeIdea: () => Promise<WriteLyricsResult>;
   generate: () => Promise<MusicTrack[]>;
+  /** Xoá phần đang soạn để làm bài khác. Trả về hàm lấy lại phần vừa xoá. */
+  newSong: () => () => void;
   reuseTrack: (track: MusicTrack) => void;
   upsertTrack: (track: MusicTrack) => void;
   /** Thêm các bài vừa gửi đi (vd: thử giọng) lên đầu danh sách. */
@@ -251,29 +253,22 @@ export const useMusicStore = create<MusicState>()(
             seed,
             singer_id: singerId,
           });
-          // Gửi xong: làm mới form về mặc định để soạn bài tiếp theo
-          // (lựa chọn cũ không bị dính sang bài mới; muốn sửa bài vừa tạo thì bấm "Dùng lại" trên thẻ bài)
-          set((s) => {
-            // Đang giữ giọng: form mới vẫn mang sẵn giọng đó cho bài tiếp theo
-            const voice = s.savedVoices.find((v) => v.id === s.voiceId);
-            const singer = s.singers.find((v) => v.id === s.singerId);
-            const base = voice ? { ...EMPTY_STYLE, ...voiceStyle(voice) } : EMPTY_STYLE;
-            return {
-              tracks: [...res.tracks, ...s.tracks],
-              aiDrafted: false,
-              tab: "idea",
-              idea: "",
-              title: "",
-              lyrics: "",
-              style: singer ? { ...base, vocal: singer.gender } : base,
-              seed: voice ? voice.seed : null,
-              voiceId: voice ? voice.id : null,
-            };
-          });
+          // Lời và phong cách giữ nguyên để sửa rồi tạo lại; soạn bài khác thì bấm "Bài mới"
+          set((s) => ({ tracks: [...res.tracks, ...s.tracks], aiDrafted: false }));
           return res.tracks;
         } finally {
           set({ isGenerating: false });
         }
+      },
+
+      newSong: () => {
+        const { tab, idea, title, lyrics, style, seed, voiceId, aiDrafted, savedVoices, singers, singerId } = get();
+        // Đang giữ giọng: bài mới vẫn mang sẵn giọng đó
+        const voice = savedVoices.find((v) => v.id === voiceId);
+        const singer = singers.find((v) => v.id === singerId);
+        const base = voice ? { ...EMPTY_STYLE, ...voiceStyle(voice) } : EMPTY_STYLE;
+        set({ aiDrafted: false, tab: "idea", idea: "", title: "", lyrics: "", style: singer ? { ...base, vocal: singer.gender } : base, seed: voice ? voice.seed : null });
+        return () => set({ tab, idea, title, lyrics, style, seed, voiceId, aiDrafted });
       },
 
       reuseTrack: (track) =>

@@ -95,14 +95,34 @@ IRON, IRON2, RED, JADE, JADE2 = bgr(120, 128, 146), bgr(70, 76, 94), bgr(200, 44
 VIOLET, NIGHT, WHITE = bgr(168, 84, 240), bgr(40, 24, 56), bgr(255, 255, 255)
 
 
+# Món có vỏ: nơi đeo (bên hông hay sau lưng), nửa bề ngang vỏ, màu vỏ, màu kim loại bịt vỏ
+SHEATH = {
+    "sword": ("hip", 8.5, bgr(112, 48, 52), GOLD),
+    "short_sword": ("hip", 9, bgr(74, 66, 112), bgr(200, 206, 220)),
+    "great_sword": ("back", 27, bgr(98, 70, 54), IRON),
+    "soft_sword": ("hip", 7.5, bgr(104, 78, 136), bgr(210, 214, 226)),
+    "twin_swords": ("hip", 8, bgr(140, 40, 50), GOLD),
+    "ancient_sword": ("hip", 11, bgr(66, 96, 84), bgr(170, 186, 116)),
+    "demon_sword": ("hip", 13, bgr(62, 34, 88), bgr(190, 60, 110)),
+    "god_sword": ("hip", 11, bgr(236, 232, 240), GOLD),
+    "jade_sword": ("hip", 10, bgr(56, 128, 102), bgr(214, 250, 230)),
+    "tang_blade": ("hip", 10, bgr(48, 60, 92), GOLD),
+    "twin_blades": ("hip", 14, bgr(112, 66, 42), bgr(190, 196, 208)),
+    "heavy_blade": ("back", 26, bgr(110, 60, 44), IRON),
+}
+
+
 class Pen:
     """Vẽ theo toạ độ của vũ khí: u dọc từ tay ra mũi, w ngang (dương là phía lưỡi)."""
+    top = None  # đang nằm trong vỏ: không vẽ gì quá miệng vỏ
 
     def __init__(s, im, fx, a, d, z, flip, q, E):
         s.im, s.fx, s.a, s.d, s.z, s.q, s.E = im, fx, np.array(a, float), np.array(d, float), z, q, E
         s.n = np.array([-s.d[1], s.d[0]]) * flip
 
     def p(s, u, w=0.0):
+        if s.top is not None and u > s.top:
+            u, w = s.top, max(-6.0, min(6.0, w))
         return s.a + (s.d * u + s.n * w) * s.z
 
     def rod(s, u0, u1, w, col, shine=None):
@@ -121,6 +141,8 @@ class Pen:
             line(s.im, s.p(*x), s.p(*y), col, w * s.z)
 
     def glow(s, pts, w, col, k=1.0):
+        if s.top is not None:
+            return
         c = tuple(float(x) / 255 * k for x in col)
         for x, y in zip(pts, pts[1:]):
             line(s.fx, s.p(*x) / 2, s.p(*y) / 2, c, w * s.z / 2)
@@ -715,10 +737,11 @@ DRAW = {
 }
 
 
-def draw(im, fx, kind, a, b, z, side, q, E=0.0, calm=False, edge=None, back=None, nock=None):
+def draw(im, fx, kind, a, b, z, side, q, E=0.0, calm=False, edge=None, back=None, nock=None, top=None):
     """a = bàn tay, b = mũi (điểm trên màn hình); side = 1 khi người cầm quay sang phải."""
     p = Pen(im, fx, a, U(np.array(b, float) - np.array(a, float)), z, side, q, E)
     p.calm, p.edge, p.back = calm, edge, back or 150
+    p.top = top
     p.side, p.nock = side, None if nock is None else np.array(nock, float)
     if kind == "sword":
         _sword(p, edge or EDGE)
@@ -730,6 +753,27 @@ def draw(im, fx, kind, a, b, z, side, q, E=0.0, calm=False, edge=None, back=None
         _whip(p, calm)
     else:
         DRAW[kind](p)
+
+
+def scabbard(im, fx, kind, a, b, z, side, q, inside, mono=None):
+    """Vỏ của một món; inside = lưỡi đang nằm trong vỏ nên thấy chuôi ló ra."""
+    _, w, col, metal = SHEATH[kind]
+    L = ARMS[kind].tip + 8
+    if inside and mono is None:
+        draw(im, fx, kind, a, b, z, side, q, top=14)
+    p = Pen(im, fx, a, U(np.array(b, float) - np.array(a, float)), z, side, q, 0)
+    tone = lambda c: mono or c
+    dark = tuple(x * .62 for x in col)
+    if mono is None:  # viền sẫm để tách khỏi áo và khỏi nền
+        p.shape([(12, -w - 2.5), (L - 6, -w * .86 - 2.5), (L + 3, 0), (L - 6, w * .86 + 2.5), (12, w + 2.5)], tuple(x * .3 for x in col))
+    p.shape([(13, -w), (L - 7, -w * .84), (L, 0), (L - 7, w * .84), (13, w)], tone(col))
+    if mono is not None:
+        return
+    p.shape([(13, w * .25), (L - 7, w * .2), (L - 7, w * .84), (13, w)], dark)
+    for u0, u1 in ((12, 22), (42, 48), (L * .62, L * .62 + 6)):
+        p.shape([(u0, -w - 1), (u1, -w - 1), (u1, w + 1), (u0, w + 1)], metal)
+    p.shape([(L - 24, -w * .9), (L - 7, -w * .84), (L + 1, 0), (L - 7, w * .84), (L - 24, w * .9)], metal)
+    p.tassel(45, w, RED, 2, 24)
 
 
 # ── Thứ bay ra khi bắn, ném ─────────────────────────────────────────────────

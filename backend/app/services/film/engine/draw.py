@@ -312,7 +312,8 @@ def text(f, t, al, y=985, size=46, color=(255, 255, 255)):
     I = Image.new("L", (W, 130), 0)
     O = Image.new("L", (W, 130), 0)
     x = W // 2
-    ImageDraw.Draw(O).text((x, 60), t, 255, font=ft, anchor="mm", stroke_width=5, stroke_fill=255)
+    edge = min(5, max(2, round(size / 9)))  # chữ nhỏ thì viền mảnh theo
+    ImageDraw.Draw(O).text((x, 60), t, 255, font=ft, anchor="mm", stroke_width=edge, stroke_fill=255)
     ImageDraw.Draw(I).text((x, 60), t, 255, font=ft, anchor="mm")
     o = np.array(O)[..., None] / 255.0 * al * 0.85
     k = np.array(I)[..., None] / 255.0 * al

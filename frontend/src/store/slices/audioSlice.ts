@@ -74,8 +74,8 @@ export const createAudioSlice: StateCreator<TTSState, [], [], AudioSlice> = (
       } catch {}
       return "";
     })(),
-    mode: "clone",
-    instruct: "",
+    mode: localStorage.getItem("tts_input_mode") === "design" ? "design" : "clone",
+    instruct: localStorage.getItem("tts_input_instruct") || "",
     num_step: 32,
     cfg_value:
       typeof _savedConfig.cfg_value === "number" ? _savedConfig.cfg_value : 2.0,
@@ -151,8 +151,14 @@ export const createAudioSlice: StateCreator<TTSState, [], [], AudioSlice> = (
       })),
     history: JSON.parse(localStorage.getItem("tts_history") || "[]"),
 
-    setMode: (mode) => set({ mode }),
-    setInstruct: (instruct) => set({ instruct }),
+    setMode: (mode) => {
+      localStorage.setItem("tts_input_mode", mode);
+      set({ mode });
+    },
+    setInstruct: (instruct) => {
+      localStorage.setItem("tts_input_instruct", instruct);
+      set({ instruct });
+    },
     setNumStep: (num_step) => set({ num_step, inference_timesteps: num_step }),
     setText: (text) => {
       try {

@@ -148,6 +148,10 @@ class SceneMixer:
             put("big", self._drum(), t, .8 * g)
         elif name == "clang":
             put("big", vary(pick("clash"), .04), t, .6 * g, pan)
+        elif name == "unsheathe":  # lưỡi kiếm trượt khỏi vỏ rồi ngân
+            put("fx", _lay((_speed(pick("sword"), 1.3), 1), (_speed(pick("metal"), 1.5), .35)), t, .5 * g, pan)
+        elif name == "sheathe":
+            put("fx", _lay((_speed(pick("swish"), .8), .5), (_speed(pick("metal"), .9), .8)), t, .35 * g, pan)
         elif name == "slash":
             put("big", _lay((pick("sword"), 1), (pick("swish"), .5)), t, .55 * g, pan)
         elif name == "break":

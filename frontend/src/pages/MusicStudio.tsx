@@ -23,6 +23,10 @@ export default function MusicStudio() {
   const refreshTracks = useMusicStore((s) => s.refreshTracks);
   const refreshHealth = useMusicStore((s) => s.refreshHealth);
 
+  const newSong = useMusicStore((s) => s.newSong);
+  const writing = useMusicStore((s) => s.isWritingLyrics || s.isGenerating);
+  const drafted = useMusicStore((s) => !!(s.idea.trim() || s.lyrics.trim() || s.title.trim()));
+
   const [showSettings, setShowSettings] = useState(false);
   const [notebookUrl, setNotebookUrl] = useState("");
   const backdropPressed = useRef(false);
@@ -100,6 +104,17 @@ export default function MusicStudio() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {drafted && (
+            <button
+              type="button"
+              disabled={writing}
+              onClick={() => toast.success("Đã dọn chỗ cho bài mới.", { duration: 8000, action: { label: "Lấy lại", onClick: newSong() } })}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-on-surface hover:bg-white/10 cursor-pointer disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[18px]">note_add</span>
+              Bài mới
+            </button>
+          )}
           <SessionClock notebookUrl={notebookUrl} />
           <WorkerBadge />
           {notebookUrl && !health?.ok && onKaggle && (

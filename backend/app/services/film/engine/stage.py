@@ -1,12 +1,14 @@
 """Sân khấu: nhân vật, vũ khí, đạn, va chạm và cách vẽ từng khung của một cảnh."""
 
+from zlib import crc32
+
 import cv2
 import numpy as np
 
 from . import draw as D
 from . import arms, elements, gear, genres, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
-from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, ss
+from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, mix_limb, ss
 from .puppet import build, draw_fist, draw_head, draw_puppet, measure
 
 FPS = 30
@@ -38,6 +40,7 @@ class NV(Actor):
         super().__init__(x, face)
         s.id = id
         s.k = look["scale"]
+        s.beat = crc32(id.encode()) % 997 / 997
         s.c = look["color"]
         s.c2 = look["color2"]
         s.rim = look.get("rim")
@@ -50,6 +53,7 @@ class NV(Actor):
         s.aims = []
         s.hot = []
         s.hold = [(0, "guard")]
+        s.drawn = []  # [lúc tuốt kiếm, lúc tra lại vào vỏ, True nếu có sẵn trên tay nên không diễn động tác rút]
         s.vis = [(0, 1)]
         s.off = None
         s.flame = [(0, 1.0)]
@@ -70,8 +74,46 @@ class NV(Actor):
     def goc(s, t):
         return s.at(t, False)
 
+    def carried(s, t):
+        """Vũ khí của người này, kể cả lúc đang cầm tạm khẩu súng."""
+        return last([x for x in s.wpn if x[1] not in ("gun", "guns")], t)
+
+    def out(s, t):
+        """Vũ khí đang ở trên tay? Món có vỏ thì chỉ khi đã tuốt ra."""
+        return s.carried(t) not in arms.SHEATH or any(a <= t < b for a, b, _ in s.drawn)
+
+    def hilt(s, t, p, n=0):
+        """(chỗ tay nắm chuôi, hướng từ chuôi tới mũi) khi kiếm nằm trong vỏ; n = 1 là chiếc thứ hai của món đi đôi."""
+        kd = s.carried(t)
+        if kd not in arms.SHEATH:  # kiếm đã gãy thì vẫn đeo vỏ cũ
+            kd = next((w for a, w in reversed(s.wpn) if w in arms.SHEATH), "sword")
+        up = U(p[NECK] - p[HIP])
+        fw = np.array([up[1], -up[0]]) * s.turn(t)
+        if arms.SHEATH[kd][0] == "back":
+            mouth, d = p[NECK] + (up * 6 - fw * 26) * s.k, U(fw * .56 - up * .83)
+        else:
+            wide = 24 if s.look.get("body_image") else 13
+            mouth, d = p[HIP] + (fw * (wide - 9 * n) + up * (16 + 5 * n)) * s.k, U(-fw * (.82 - .2 * n) - up * (.57 + .2 * n))
+        a, L = mouth - d * 14 * s.k, (arms.ARMS[kd].tip + 10) * s.k
+        low = (4 - a[1]) / L
+        if d[1] < low:  # quỳ hay nằm thì vỏ tì xuống đất chứ không xuyên qua
+            low = min(low, .95)
+            d = np.array([np.sqrt(1 - low * low) * (1 if d[0] >= 0 else -1), low])
+        return a, d
+
+    def pull(s, t):
+        """(tay theo chuôi tới mức nào, lưỡi đã trượt ra bao nhiêu, lưỡi còn theo hướng vỏ tới mức nào) lúc đang rút hoặc tra kiếm."""
+        for a, b, ready in s.drawn:
+            if not ready and a - 7 < t < a + 10:
+                return ss((t - a + 7) / 6) * (1 - ss((t - a - 3) / 7)), ss((t - a) / 5), 1 - ss((t - a - 3) / 7)
+            if b - 14 < t < b + 9:
+                return ss((t - b + 14) / 8) * (1 - ss((t - b - 1) / 8)), 1 - ss((t - b + 6) / 6), ss((t - b + 14) / 8)
+        return 0., 0., 0.
+
     def calm(s, t):
         """1 = đang đứng yên cầm vũ khí theo thế riêng, 0 = để tay theo động tác."""
+        if not s.out(t):
+            return 0.0
         if last(s.wpn, t) not in arms.ARMS or any(a - 1 <= t < b + 1 for a, b in s.hot):
             return 0.0
         near = min([1.0] + [max(0, a - 1 - t) / 6 for a, _ in s.hot if a > t] + [max(0, t - b - 1) / 9 for _, b in s.hot if b <= t])
@@ -121,8 +163,7 @@ class NV(Actor):
         if w > 0:
             side, sway = np.array([s.f(t), 1]) * k, np.array([0, 2.5 * np.sin(t / 13)])
             elbow, hand, _ = s.grip(t)
-            p[RE] = p[RE] * (1 - w) + (p[NECK] + (elbow + sway * .5) * side) * w
-            p[RH] = p[RH] * (1 - w) + (p[NECK] + (hand + sway) * side) * w
+            p[RE], p[RH] = mix_limb(p[NECK], p[RE], p[RH], p[NECK] + (elbow + sway * .5) * side, p[NECK] + (hand + sway) * side, w)
         if hurt > 0 and tay:  # tay kia ôm vết thương
             f = s.f(t)
             p[LE] = p[LE] * (1 - hurt) + (p[NECK] + (p[HIP] - p[NECK]) * .55 + [f * 44 * k, 0]) * hurt
@@ -142,8 +183,19 @@ class NV(Actor):
             la, lb = 52 * k, 54 * k
             E = sh + d * la * (1 - 0.18 * min(kk, 1)) + [0, -9 * k]
             H = E + U(d + [0, 0.12]) * lb * (1 - 0.14 * min(kk, 1))
-            p[e] = p[e] * (1 - w) + E * w
-            p[j] = p[j] * (1 - w) + H * w
+            p[e], p[j] = mix_limb(p[NECK], p[e], p[j], E, H, w)
+        if tay and s.drawn and s.carried(t) in arms.SHEATH:
+            w, slide, _ = s.pull(t)
+            if w > 0:  # tay đặt lên chuôi, kéo lưỡi ra khỏi vỏ
+                for n, (e, j) in enumerate(((RE, RH), (LE, LH))[:2 if arms.ARMS[s.carried(t)].dual else 1]):
+                    a, d = s.hilt(t, p, n)
+                    H = a - d * 62 * k * slide
+                    sh = p[NECK] + [0, -10 * k]
+                    long = np.linalg.norm(H - sh)
+                    if long > 104 * k:
+                        H = sh + (H - sh) * 104 * k / long
+                    bend = np.array([-s.f(t) * .8, -.6]) * np.sqrt(max(0, 53 ** 2 - (min(long / k, 104) / 2) ** 2)) * k
+                    p[e], p[j] = mix_limb(p[NECK], p[e], p[j], (sh + H) / 2 + bend, H, w)
         return p
 
     def dirh(s, t, h, p=None):
@@ -178,6 +230,15 @@ class NV(Actor):
         up = s.lifted(t)
         if up > 0 and arm.group == "phapsu":
             v = U(U(v) * (1 - up) + np.array([.22 * s.f(t), 1.]) * (up + .2))
+        if s.carried(t) in arms.SHEATH:
+            a, g = s.hilt(t, p)
+            if not s.out(t):
+                return a, a + g * arm.tip * s.k
+            w = s.pull(t)[2]
+            if w > 0:
+                x, y = np.arctan2(v[1], v[0]), np.arctan2(g[1], g[0])
+                x += ((y - x + np.pi) % (2 * np.pi) - np.pi) * w
+                v = np.array([np.cos(x), np.sin(x)])
         L = arm.tip * s.k
         tip = p[RH] + U(v) * L
         tip[1] = max(tip[1], min(6.0, p[RH][1]))
@@ -193,6 +254,7 @@ class Canh:
         s.vd = {}
         s.env = {}
         s.phude = True
+        s.sub_size = 100
         s.subs = {}
         s.nv = []
         s.HIT = []
@@ -497,9 +559,23 @@ def gripping(c, q):
     """Tay nào đang nắm chuôi vũ khí ("a" tay thuận, "b" tay kia); pháp bảo, cung và ám khí thì tay vẫn xoè."""
     kd = last(c.wpn, q)
     arm = arms.ARMS.get(kd)
-    if not arm or arm.use not in ("blade", "pole") or not c.look.get("body_image") or (c.calm(q) > .5 and last(c.hold, q) == "back"):
+    if not arm or arm.use not in ("blade", "pole") or not c.out(q) or not c.look.get("body_image") or (c.calm(q) > .5 and last(c.hold, q) == "back"):
         return ""  # giấu sau lưng thì vũ khí nằm sau người, không thấy nắm tay
     return "ab" if arm.dual else "a"
+
+
+def scabbards(im, v, c, p, q0, mono=None):
+    """Vỏ kiếm đeo trên người; kiếm chưa tuốt thì chuôi ló ra ở miệng vỏ."""
+    kd = c.carried(q0)
+    broken = kd == "broken"
+    if broken:
+        kd = next((w for a, w in reversed(c.wpn) if w in arms.SHEATH), "sword")
+    if kd not in arms.SHEATH:
+        return
+    inside = not broken and (not c.out(q0) or last(c.wpn, q0) != kd)
+    for n in (1, 0) if arms.ARMS[kd].dual else (0,):
+        a, d = c.hilt(q0, p, n)
+        arms.scabbard(im, None, kd, v.p(*a), v.p(*(a + d * 100)), v.z * c.k, c.f(q0), q0, inside, mono)
 
 
 def man(im, v, c, p, i, q0, mono=None, mouth=0):
@@ -510,19 +586,22 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     fx = c.f(q0)
     H = last(c.hats, q0)
     worn = bool(c.look.get("gear")) or c.look.get("cape_style") == "royal"
+    yaw = max(.74, abs(c.turn(q0)))  # đang xoay người thì đầu và thân hẹp lại
     A = None
     if worn:
         A = gear.anchors(v, c, p, i, fx, *(measure(v, p, k, fx, c.look) if c.look.get("body_image") else ()))
+        A.ht = A.ht * yaw
         gear.draw(im, A, "back", mono, c.rim)
     if c.cape is not None:
         draw_cape(im, v, c, i, mono)
+    scabbards(im, v, c, p, q0, mono)
     if worn:
         gear.draw(im, A, "behind", mono, c.rim)
     wear = (lambda layer: gear.draw(im, A, layer, mono, c.rim)) if worn else (lambda layer: None)
     form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
         face = None if form or mono else expression(c, i, q0, mouth)
-        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0), wear)
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0), wear, yaw)
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -640,6 +719,8 @@ def weapon(im, fx, v, c, p, q0, E):
     form = last(c.awake, q0)
     kd = last(c.wpn, q0)
     z = v.z * c.k
+    if kd in arms.SHEATH and not c.out(q0):
+        return
     if kd == "guns":
         for h in ("L", "R"):
             d = c.dirh(q0, h, p)
@@ -651,11 +732,13 @@ def weapon(im, fx, v, c, p, q0, E):
         arm, side, calm = arms.ARMS[kd], c.f(q0), c.calm(q0)
         a, b = (np.array(v.p(*o)) for o in c.sword(q0, p))
         d = U(b - a)
+        _, slide, turn = c.pull(q0) if kd in arms.SHEATH else (0, 0, 0)
+        top = 14 + 62 * slide if turn > .97 else None  # phần lưỡi chưa ra khỏi vỏ thì khuất trong vỏ
         if arm.dual:  # tay kia một món giống hệt, vẽ trước cho nằm phía sau
             hot = any(x <= q0 < y for x, y in c.hot)
-            g = c.dirh(q0, "L", p) if hot else np.array([-.62 * side, .55]) if calm > .5 else np.array([.4 * side, -.95])
+            g = c.hilt(q0, p, 1)[1] if turn > .4 else c.dirh(q0, "L", p) if hot else np.array([-.62 * side, .55]) if calm > .5 else np.array([.4 * side, -.95])
             o = np.array(v.p(*p[LH]))
-            arms.draw(im, fx, kd, o, o + np.array([g[0], -g[1]]) * 100 * z, z, side, q0, E)
+            arms.draw(im, fx, kd, o, o + np.array([g[0], -g[1]]) * 100 * z, z, side, q0, E, top=top)
         if arm.use == "palm" and calm < 1:  # tay không đánh thì pháp bảo tự bay bên vai
             float_ = np.array(v.p(*(p[NECK] + np.array([-74 * side, 34 + 8 * np.sin(q0 / 8)]) * c.k)))
             a = float_ * (1 - calm) + a * calm
@@ -663,14 +746,14 @@ def weapon(im, fx, v, c, p, q0, E):
         floor = v.p(0, 0)[1]
         back = max(16.0, (floor - a[1]) / (-d[1] * z)) if kd in ("staff", "magic_staff", "moon_staff") and d[1] < -.1 and a[1] - d[1] * 165 * z > floor else None
         nock = v.p(*p[LH]) if arm.use == "bow" and kd != "crossbow" and any(h == "L" and x + 4 < q0 < y for x, y, h, *_ in c.aims) else None
-        arms.draw(im, fx, kd, a, b, z, side, q0, E, calm > .5, form["col"] if form else gem(c) if kd in arms.MAGIC else None, back, nock)
+        arms.draw(im, fx, kd, a, b, z, side, q0, E, calm > .5, form["col"] if form else gem(c) if kd in arms.MAGIC else None, back, nock, top)
         if gripping(c, q0):
             draw_fist(im, v, c, p[RH], d, c.look)
             if arm.dual:
                 draw_fist(im, v, c, p[LH], [g[0], -g[1]], c.look, True)
-        if form and arm.use in ("blade", "pole"):
+        if form and arm.use in ("blade", "pole") and top is None:
             elements.blade(im, fx, v, c, a, b, z, q0, form)
-        elif E > 0 and kd == "sword":
+        elif E > 0 and kd == "sword" and top is None:
             line(fx, a / 2 + d * 6 * z, b / 2, (E, E * 0.55, E * 0.12), (8 + 9 * E) * z / 2)
 
 
@@ -871,7 +954,7 @@ def _world(S, i):
         behind = c.calm(q) > .5 and last(c.hold, q) == "back"
         if behind:
             weapon(f, fx, v, c, p, q, 0.22 if kd == "sword" else 0)
-        if kd in BLADES and any(a <= q < b + 5 for a, b in c.hot):  # đổi thế cầm thì không để lại vệt chém
+        if kd in BLADES and c.out(q) and any(a <= q < b + 5 for a, b in c.hot):  # đổi thế cầm thì không để lại vệt chém
             trail(f, fx, v, c, q, 0.7)
         man(f, v, c, p, i, q, mouth=amp if who == c.id else 0)
         level = last(c.wound, q)
@@ -1061,7 +1144,7 @@ def frame(S, i):
         r0 = S.real(t)
         n = S.vd.get(k, 2.0) * 30 + 8
         if 0 <= i - r0 + 2 < n + 2 and sb and S.phude:
-            D.text(f, S.subs.get(k) or sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 1540 if TALL else 962, 56 if TALL else 48)
+            D.text(f, S.subs.get(k) or sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 1540 if TALL else 962, round((56 if TALL else 48) * S.sub_size / 100))
     for t0, t1, tx, y, sz, col in S.txt:
         if t0 <= q < t1:
             D.text(f, tx, min(1, (q - t0) / 14, (t1 - q) / 12), y, sz, col)

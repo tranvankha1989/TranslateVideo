@@ -59,6 +59,8 @@ Nội dung đúng mẫu được đọc ngay, không cần Gemini API Key. Viế
 
 **Kho vũ khí:** bấm vào ô vũ khí để chọn trong 58 món có hình: kiếm, đao, thương, côn, rìu lớn, ám khí, cung nỏ, pháp bảo và pháp khí của pháp sư (pháp trượng, nguyệt trượng, đũa phép, sách phép). Tinh thể trên pháp trượng sáng theo màu kỹ năng đầu tiên của nhân vật. Mỗi người có thế cầm riêng, giữ nguyên qua mọi cảnh.
 
+**Vỏ kiếm:** kiếm và đao một tay đều có vỏ. Lúc bình thường kiếm nằm trong vỏ bên hông (cự kiếm và đại khảm đao đeo sau lưng). Vào trận, luyện tập hay đỡ chiêu thì nhân vật mới rút ra, hạ hết địch rồi thì tra lại vào vỏ. Bạn không phải thêm khung nào cho việc này.
+
 **Chọn vũ khí cho cả phim:** ở trang phim, phần Nhân vật, bấm **Chọn vũ khí**. Bảng hiện ra ghi từng người đang cầm gì. Bấm **AI chọn giúp** để AI chọn món hợp vai trò, tính cách và chiêu thức, có ghi lý do; hoặc bấm vào ô của từng người để tự chọn. Xem lại rồi mới bấm lưu. Khung **Nhận / cất vũ khí** nào đưa lại đúng món cũ cũng đổi theo. Nút AI cần Gemini API Key, tự chọn thì không cần.
 
 **Áo choàng bay:** đánh dấu mục này để app tự vẽ áo choàng bay theo gió. Áo choàng có sẵn trong hình của bạn sẽ được bỏ đi, vì áo vẽ liền vào người thì không cử động được.
@@ -177,8 +179,8 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 
 1. Bấm **Dựng video** ở từng cảnh, hoặc nút dựng ở thanh dưới cùng để làm hết các cảnh đã duyệt.
 2. Xem từng cảnh. Cảnh nào sửa thì chỉ cảnh đó phải dựng lại.
-   Lời vừa sửa thì app hỏi **Soát lời** trước khi dựng: AI tìm chữ sai chính tả, nhân vật chưa giới thiệu, lời hứa bị bỏ quên, tiếng động còn thiếu, kèm câu thay thế. Bỏ dấu chọn chỗ nào muốn giữ nguyên. Muốn soát lúc khác thì bấm **Soát lời** ở thanh dưới cùng.
-3. Phụ đề: chọn tiếng Anh, tiếng Việt hoặc không phụ đề ở thanh dưới cùng. Chọn tiếng Anh thì AI dịch, giọng đọc vẫn là tiếng Việt; sửa từng câu ở ô ngay dưới khung tranh. Đổi phụ đề thì các cảnh đã dựng phải dựng lại.
+   Lời vừa sửa thì app hỏi **Soát lời** trước khi dựng: AI tìm chữ sai chính tả, nhân vật chưa giới thiệu, lời hứa bị bỏ quên, tiếng động còn thiếu, kèm câu thay thế. Bỏ dấu chọn chỗ nào muốn giữ nguyên. Muốn soát lúc khác thì bấm **Soát lời** ở thanh dưới cùng. Máy chủ AI bận thì app chờ tối đa hai phút rưỡi rồi báo; bấm **Dừng soát** để thôi chờ.
+3. Phụ đề: chọn tiếng Anh, tiếng Việt hoặc không phụ đề ở thanh dưới cùng. Chọn tiếng Anh thì AI dịch, giọng đọc vẫn là tiếng Việt; sửa từng câu ở ô ngay dưới khung tranh. Đổi phụ đề thì các cảnh đã dựng phải dựng lại. Bấm **Cỡ phụ đề** để chỉnh chữ to nhỏ và xem thử ngay trên khung tranh. Muốn mời người xem bấm thích và đăng ký thì vào trang phim, bật **Mời thích và đăng ký ở cuối phim**: lời mời chỉ hiện sau cảnh cuối, chỉ cần ghép lại tập.
 4. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
 
 **Chuyển cảnh:** app tự chọn cách nối hai cảnh. Đổi bối cảnh thì thêm 2–4 giây cho thấy trời đất chuyển dần (tới trời đỏ, ma vực, giông bão thì mây đen kéo tới trước); có chữ như "Mười năm sau" thì tối dần qua đen; cùng một chỗ thì hoà nhẹ.

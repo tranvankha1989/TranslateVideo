@@ -182,7 +182,7 @@ def get_film(pid: str):
 def update_film(pid: str, req: UpdateFilmRequest):
     def put(p: FilmProject):
         for k in req.model_fields_set:
-            if getattr(req, k) is not None or k == "logo":
+            if getattr(req, k) is not None or k in ("logo", "outro"):
                 setattr(p, k, getattr(req, k))
 
     with friendly():
@@ -479,9 +479,11 @@ def create_episode(pid: str, req: CreateEpisodeRequest):
         def put(p: FilmProject):
             last = p.episodes[-1] if p.episodes else None
             if last:
-                episode.subtitles, episode.sub_lang = last.subtitles, last.sub_lang
-            elif req.can_translate or gemini_keys.resolve(None):
-                episode.sub_lang = "en"
+                episode.subtitles, episode.sub_lang, episode.sub_size = last.subtitles, last.sub_lang, last.sub_size
+            else:
+                episode.sub_size = store.NEW_SUB_SIZE
+                if req.can_translate or gemini_keys.resolve(None):
+                    episode.sub_lang = "en"
             p.episodes.append(episode)
 
         p = store.change(pid, put)

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useTTSStore } from "@/store/useTTSStore";
 import { LicenseBadge } from "@/components/GlobalLicenseGuard";
 import { ModelStatusBanner } from "@/components/ModelStatusBanner";
+import { ActivityStrip } from "@/components/ActivityStrip";
 import { RestartNotice } from "@/components/RestartNotice";
 import { useTaskWatcher } from "@/hooks/useTaskWatcher";
 
@@ -173,7 +174,8 @@ export function MainLayout() {
         </ul>
 
         {/* Hardware Status & Settings Footer */}
-        <div className="mt-auto space-y-2">
+        <div className="mt-auto pt-2 space-y-2">
+          <ActivityStrip collapsed={isCollapsed} />
           {/* License Status Badge */}
           <LicenseBadge isCollapsed={isCollapsed} />
 

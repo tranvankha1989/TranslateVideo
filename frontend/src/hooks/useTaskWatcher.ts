@@ -74,6 +74,11 @@ export function useTaskWatcher() {
     return () => clearInterval(id);
   }, [watchMusic]);
 
+  // Mở app lên mà máy chủ còn đang làm dở việc gì thì hiện ra ngay
+  useEffect(() => {
+    useFilmStore.getState().refresh().catch(() => {});
+  }, []);
+
   // Việc làm phim: hỏi ở một chỗ này cho mọi trang, có việc đang chạy mới hỏi
   const watchFilm = useFilmStore((s) => s.jobs.some(isJobActive));
   useEffect(() => {

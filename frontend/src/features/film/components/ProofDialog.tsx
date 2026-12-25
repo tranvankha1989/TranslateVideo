@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { isJobActive } from "@/store/useFilmStore";
+import { filmApi } from "../api";
 import { SOUNDS } from "../options";
 import type { FilmJob, FilmScene, ProofItem } from "../types";
 import { Btn, Modal, Progress } from "./ui";
@@ -44,6 +46,7 @@ export function ProofDialog({ scenes, items, job, rendering, onCheck, onApply, o
     await onCheck();
     setBusy(false);
   };
+  const stop = () => job && void filmApi.cancel(job.id).catch((e: Error) => toast.error(e.message));
   const place = (id: string) => scenes.findIndex((s) => s.beats.some((b) => b.id === id)) + 1;
 
   return (
@@ -60,7 +63,10 @@ export function ProofDialog({ scenes, items, job, rendering, onCheck, onApply, o
             </Btn>
           </>
         ) : running || busy ? (
-          <Btn onClick={onClose}>Đóng</Btn>
+          <>
+            {running && <Btn icon="stop_circle" onClick={stop}>Dừng soát</Btn>}
+            <Btn onClick={onClose}>Đóng</Btn>
+          </>
         ) : (
           <>
             {rendering && <Btn onClick={finish}>Dựng luôn, không soát</Btn>}
@@ -103,13 +109,14 @@ export function ProofDialog({ scenes, items, job, rendering, onCheck, onApply, o
         <p className="text-sm text-on-surface leading-relaxed">Không thấy chỗ nào sai. Lời thoại sẵn sàng để dựng.</p>
       ) : running ? (
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-on-surface">AI đang đọc cả tập, thường mất dưới một phút.</p>
+          <p className="text-sm text-on-surface">AI đang đọc cả tập, thường mất dưới một phút. Lúc máy chủ Google bận thì lâu nhất khoảng hai phút rưỡi.</p>
           <Progress value={job.progress} />
+          <p className="text-sm text-on-surface-variant" aria-live="polite">{job.label}</p>
         </div>
       ) : (
         <p className="text-sm text-on-surface-variant leading-relaxed">
           {failed
-            ? job.error || "Chưa soát được."
+            ? job.error || (job.status === "cancelled" ? "Đã dừng soát lời." : "Chưa soát được.")
             : "Lời thoại đã đổi từ lần soát gần nhất. Giọng đọc và phụ đề làm đúng theo từng chữ, nên AI sẽ tìm chữ sai, nhân vật chưa giới thiệu, lời hứa bị bỏ quên và tiếng động còn thiếu."}
         </p>
       )}

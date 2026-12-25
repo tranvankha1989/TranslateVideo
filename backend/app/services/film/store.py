@@ -21,8 +21,10 @@ from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, reste
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
-ENGINE_VERSION = "4"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
-OLD_VERSIONS = ("3", "2", "1")
+NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
+ENGINE_VERSION = "5"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
+OUTRO_VERSION = 1
+OLD_VERSIONS = ("4", "3", "2", "1")
 MUSIC_VERSION = "nhạc 2"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 _places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
@@ -206,6 +208,11 @@ def sub_of(episode: FilmEpisode, scene: FilmScene):
     return episode.subtitles
 
 
+def sub_scale(episode: FilmEpisode) -> list:
+    """Cỡ phụ đề khác mặc định thì cảnh phải dựng lại; tắt phụ đề thì cỡ nào cũng như nhau."""
+    return [f"sub{episode.sub_size}"] * (episode.subtitles and episode.sub_size != 100)
+
+
 def approval_hash(scene: FilmScene) -> str:
     """Đổi chữ hay đổi bước nào là phải duyệt lại; "đọc lại" giọng thì không cần."""
     data = scene_content(scene)
@@ -378,7 +385,7 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
     ids = cast_ids(scene, None if old else weapons)
     one = project.voice_mode == "narration"  # một giọng: đổi giọng nhân vật không ảnh hưởng gì
     narrator = project.narrator.model_dump() if any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
-    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, sub_of(episode, scene), *shape(project))
+    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
 
 
 def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
@@ -435,7 +442,13 @@ def episode_hash(project: FilmProject, episode: FilmEpisode) -> str:
     number = project.episodes.index(episode) + 1
     return digest(MUSIC_VERSION, joins.VERSION, [joins.how(a, b) for a, b in zip(episode.scenes, episode.scenes[1:])], [[video_dir(project, episode, s, weapons[s.id]).name, music_of(s)] for s in episode.scenes],
                   [project.name, episode.title, number] if episode.title_card else None,
-                  *([project.logo.model_dump()] if project.logo else []))
+                  *([project.logo.model_dump()] if project.logo else []), *([outro_key(project)] if project.outro else []))
+
+
+def outro_key(project: FilmProject) -> list:
+    """Những gì làm đoạn mời đăng ký ở cuối tập khác đi."""
+    o = project.outro
+    return [OUTRO_VERSION, o.model_dump(), project.narrator.model_dump() if o.voiced and o.text.strip() else None]
 
 
 def lines_hash(episode: FilmEpisode) -> str:

@@ -20,6 +20,11 @@ def _load_scene(job, stills=False):
 
     if job.get("card"):
         return card(job["card"]["title"], job["card"].get("subtitle", "")), {}, {}
+    if job.get("outro"):
+        from .outro import build as invite
+
+        path = (job.get("voices") or {}).get("loi")
+        return invite(job["outro"]["title"], job["outro"]["text"], len(read_mono(path)) / SR if path else 0), {"loi": path} if path else {}, {}
     if job.get("bridge"):
         from .bridge import build
 
@@ -48,7 +53,7 @@ def _load_scene(job, stills=False):
         hop = SR // 30
         rms = np.sqrt([(x[i:i + hop] ** 2).mean() for i in range(0, max(1, len(x)), hop)])
         voices[b["id"]] = (len(x) / SR, None if b["type"] == "narrate" else np.clip(rms / (np.percentile(rms, 92) + 1e-6), 0, 1))
-    d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True), job["cache_dir"], job.get("genre"))
+    d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True), job["cache_dir"], job.get("genre"), job.get("sub_size", 100))
     return d.build(), files_by_beat, d.marks
 
 

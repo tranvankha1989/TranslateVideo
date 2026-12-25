@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useDraft } from "@/hooks/useDraft";
 import { filmApi } from "../api";
 import { BEATS, CONDITIONS, formatSeconds } from "../options";
 import type { EpisodeView, PastEpisode, ScriptDraft } from "../types";
@@ -21,7 +22,7 @@ export function OutsideWriter({ view, idea, minutes, onUse, onAsSource }: Outsid
   const { project, episode } = view;
   const [past, setPast] = useState<PastEpisode[]>([]);
   const [revise, setRevise] = useState(false);
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(`film_paste_${episode.id}`);
   const [busy, setBusy] = useState<"" | "copy" | "read">("");
   const [draft, setDraft] = useState<ScriptDraft | null>(null);
   const [odd, setOdd] = useState(false);

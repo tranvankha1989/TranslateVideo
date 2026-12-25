@@ -44,6 +44,9 @@ def give_magic(project: FilmProject) -> None:
             armory.swap(project, {c.id: kind})
 
 
+PROOF_LIMIT = 150.0  # giây
+
+
 class Cancelled(Exception):
     pass
 
@@ -122,7 +125,18 @@ class FilmManager:
                     if job.cancel.is_set():
                         raise Cancelled
                     job.status = "running"
-                    await work(job)
+                    if job.kind in ("ai", "import"):  # chờ AI có thể lâu: bấm Dừng là dừng ngay, không đợi AI trả lời
+                        task = asyncio.create_task(work(job))
+                        try:
+                            while not task.done():
+                                if job.cancel.is_set():
+                                    raise Cancelled
+                                await asyncio.wait({task}, timeout=.3)
+                            await task
+                        finally:
+                            task.cancel()
+                    else:
+                        await work(job)
                     if job.cancel.is_set():
                         raise Cancelled
                     job.status, job.progress = "done", 1.0
@@ -190,8 +204,7 @@ class FilmManager:
                 if new.scenes == episode.scenes:
                     raise FilmError("AI chưa viết thêm được gì. Bấm lại lần nữa, hoặc viết thêm ý vào ô ý tưởng.")
             elif req.action == "proof":
-                job.report("Đang soát lời thoại", .3)
-                new = await writer.proof(project, episode)
+                new = await self._proof(job, writer, project, episode)
             elif req.action == "review":
                 job.report("Người kiểm duyệt đang đọc", .3)
                 new = await writer.review(project, episode)
@@ -220,6 +233,21 @@ class FilmManager:
             store.change(project_id, put)
 
         return self._start(job, f"ai-{episode_id}", work)
+
+    @staticmethod
+    async def _proof(job: Job, writer: Writer, project: FilmProject, episode):
+        """Soát lời có báo đã chờ bao lâu, và không chờ Google quá PROOF_LIMIT giây."""
+        task, begun = asyncio.create_task(writer.proof(project, episode)), time.monotonic()
+        try:
+            while not task.done():
+                past = time.monotonic() - begun
+                if past > PROOF_LIMIT:
+                    raise FilmError("Máy chủ Gemini của Google đang quá tải nên chưa soát được. Đợi vài phút rồi bấm Soát lại.")
+                job.report(f"Đang soát lời thoại, đã {past:.0f} giây" + (". Máy chủ Google đang bận, app vẫn đang thử" if past > 30 else ""), .1 + .8 * past / PROOF_LIMIT)
+                await asyncio.wait({task}, timeout=.5)
+            return task.result()
+        finally:
+            task.cancel()
 
     def start_import(self, project_id: str, text: str, minutes: float, mode: str, use_headings: bool, api_key: Optional[str]) -> Job:
         """Đọc kịch bản dài và chia thành từng tập; kết quả chờ người dùng xem lại."""
@@ -277,7 +305,7 @@ class FilmManager:
         cast = set(store.cast_ids(scene, weapons))
         return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
-                "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "tall": project.aspect == "portrait", "genre": project.genre, **more}
+                "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "tall": project.aspect == "portrait", "genre": project.genre, **more}
 
     @staticmethod
     def _fresh(folder: Path) -> Path:
@@ -534,6 +562,16 @@ class FilmManager:
                 if not (folder / "scene.mp4").is_file():
                     await self._film(job, {"card": title, "ffmpeg": FFMPEG, "tall": project.aspect == "portrait"}, folder, "Thẻ tên tập", lambda a: .5 * a)
                 folders.insert(0, (folder, episode.scenes[0]))
+            last = None
+            if project.outro:
+                last = scene_dir(project_id, "loi_moi") / f"phim-{digest(store.ENGINE_VERSION, *store.outro_key(project), *store.shape(project))}"
+                if not (last / "scene.mp4").is_file():
+                    o, voices = project.outro, {}
+                    if o.voiced and o.text.strip():
+                        job.report("Đọc lời mời cuối phim", 0)
+                        voices["loi"] = str(await asyncio.to_thread(read_line, project_id, o.text.strip(), project.narrator, "normal", 0))
+                    await self._film(job, {"outro": {"title": o.title, "text": o.text.strip()}, "voices": voices, "ffmpeg": FFMPEG, "tall": project.aspect == "portrait"},
+                                     last, "Lời mời cuối phim", lambda a: .5 * a)
             hows = ["none"] * (len(folders) - len(scenes) + 1)  # thẻ tên tập và cảnh đầu tự sáng dần từ đen
             for k, (a, b) in enumerate(zip(episode.scenes, episode.scenes[1:])):
                 how = joins.how(a, b)
@@ -547,6 +585,9 @@ class FilmManager:
                                            "files_dir": str(store.files_dir(project_id))}, folder, "Đoạn chuyển cảnh", lambda a, k=k: .5 * (k + a) / len(scenes))
                 folders.insert(len(hows) - 1, (folder, b))
                 hows.append("dissolve")
+            if last:  # chuyện đã hết, hình tối hẳn rồi mới tới lời mời
+                folders.append((last, episode.scenes[-1]))
+                hows.append("black")
             for k, (s, folder) in enumerate(scenes):
                 job.report("Tìm cao trào để đặt nhạc", .5 + .05 * k / len(scenes))
                 await asyncio.to_thread(self._find_cues, job, project, episode, s, weapons[s.id], folder)

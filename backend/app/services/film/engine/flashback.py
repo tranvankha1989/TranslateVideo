@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from .director import FOE, POSE, WOUND, Director
+from .motion import WALK_CYCLE
 from .draw import TALL, bgr, circ, line, poly
 
 
@@ -50,6 +51,7 @@ class Flashback(Director):
             return
         for x in (a, v):
             x.eye = [(0, "angry")]
+            x.drawn = [[-9, 1e9, True]]
             self._hold(x.id, 1, "point")
         self._cam(self.t, "cat", lambda q: ((a.x(q) + v.x(q)) / 2, 175, (1.3 if TALL else 1.35) + .0016 * min(q, 200)))
         self.S.sfx.append((self.t + 4, "drum", .8, 0))
@@ -68,7 +70,7 @@ class Flashback(Director):
         for k, a in enumerate(self.on.values()):
             a.xk, a.face = [(0, -1100 - 190 * k)], [(0, 1)]
             a.hold = [(0, "back")]
-            a.play(0, "02_01", 2, 34, 1.3, "loop", 1)
+            a.play(0, *WALK_CYCLE, 1.3, "loop", 1)
             a.move(0, 330, a.xk[0][1] + 2300 * a.k ** .5, "l")
             self._steps(0, 330, 13)
         lead = next(iter(self.on.values()))

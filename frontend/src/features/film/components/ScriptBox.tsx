@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDraft } from "@/hooks/useDraft";
 import { cn } from "@/lib/utils";
 import { EPISODE_LENGTHS, formatSeconds } from "../options";
 import type { EpisodeView, FilmJob, ScriptDraft } from "../types";
@@ -31,7 +32,7 @@ const empty = (view: EpisodeView) => !view.episode.scenes.length;
 /** Bước 1: viết kịch bản và nghe người kiểm duyệt AI góp ý. */
 export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene, onUseDraft, onWrapUp }: ScriptBoxProps) {
   const { episode, project } = view;
-  const [idea, setIdea] = useState(episode.idea);
+  const [idea, setIdea] = useDraft(`film_idea_${episode.id}`, episode.idea);
   const [minutes, setMinutes] = useState(String(episode.minutes));
   const [rewriting, setRewriting] = useState(false);
   const [outside, setOutside] = useState(false);

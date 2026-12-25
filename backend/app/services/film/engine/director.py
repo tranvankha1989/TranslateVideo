@@ -13,7 +13,7 @@ import numpy as np
 from . import draw as D
 from . import arms, elements, gear, genres, moves, weather, wounds
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
-from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, fit, pose, ss
+from .motion import CHEST, HEAD, HIP, LH, NECK, RF, RH, RUN_CYCLE, WALK_CYCLE, fit, pose, ss
 from .stage import BLADES, NV, Canh, cape, scarf
 
 SLASH = [("02_09", 50, 66, 82), ("02_09", 122, 132, 142), ("02_09", 184, 195, 206)]
@@ -25,7 +25,7 @@ WOUND, POSE, FOE = "!", "^", "~"  # mức bị thương (1..3), đang "kneel" ha
 PLACE = "@"  # nơi diễn ra cảnh trước: sang nơi khác thì không còn nằm hay quỳ nữa
 MARKS = (AWAKE, WOUND, POSE, FOE)
 RISE = ("enter", "leave", "fight", "shoot", "special", "finish", "get_up", "get_weapon", "awaken", "calm_down", "break_weapon", "train")
-WALK, RUN = 10.0, 13.5  # quãng đường mỗi khung
+WALK, RUN = 9.4, 13.5  # quãng đường mỗi khung
 
 
 def _rgb(value, fallback=(24, 28, 50)):
@@ -164,13 +164,13 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
 
 
 class Director:
-    def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None):
+    def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None, sub_size=100):
         self.files, self.cache, self.genre_id = files_dir, cache_dir, genre
         self.scene, self.weapons = scene, dict(weapons)
         key = "image" if "image" in art else scene.get("background") or "sunset"
         self.S = S = Canh(scene.get("id", "canh"), key, art)
         S.vd, S.env = {k: v[0] for k, v in voices.items()}, {k: v[1] for k, v in voices.items()}
-        S.phude = bool(subtitles)
+        S.phude, S.sub_size = bool(subtitles), sub_size
         S.subs = subtitles if isinstance(subtitles, dict) else {}  # phụ đề tiếng khác, theo mã của bước
         S.genre = self.genre = genres.style(genre)
         self.foes = {k[:-1] for k in weapons if k.endswith(FOE)}
@@ -230,6 +230,8 @@ class Director:
                 for who, ready in list(self.late.items()):  # tới lượt chuyện khác thì người trúng đòn tự gượng dậy
                     if who not in (b.get("who"), b.get("target")):
                         self._struggle(who, max(self.t, ready))
+                if b.get("type") not in RISE or b.get("type") in ("enter", "leave", "get_up", "calm_down"):
+                    self._sheathe(self.t)
                 handler(b)
                 if b.get("type") in ("fight", "special", "shoot", "finish"):  # vừa đánh nhau thì ai cũng thủ thế
                     for who in (b.get("who"), b.get("target")):
@@ -292,10 +294,37 @@ class Director:
         a = self.on[who]
         if self.state[who] != "stand":
             return
-        if self.weapons.get(who) in BLADES:
+        if self.weapons.get(who) in BLADES and self._armed(who):
             a.play(t, "02_09", 238, 250, .25, "pp", bl)
         else:
             a.play(t, "111_19", 120, 150, .3, "pp", bl)
+
+    def _armed(self, who):
+        """Vũ khí đang sẵn trên tay? Kiếm còn trong vỏ thì chưa."""
+        a = self.on[who]
+        return self.weapons.get(who) not in arms.SHEATH or bool(a.drawn) and a.drawn[-1][1] >= 1e9
+
+    def _ready(self, a, t, end):
+        """Vào trận từ t tới end: kiếm còn trong vỏ thì tuốt ra."""
+        a.hot.append((t, end))
+        if self._armed(a.id):
+            return
+        if a.drawn and a.drawn[-1][1] > t - 6:  # vừa định tra vào vỏ thì thôi
+            a.drawn[-1][1] = 1e9
+            return
+        a.drawn.append([t + 8, 1e9, False])
+        self.S.sfx.append((t + 7, "unsheathe", .9, 0))
+
+    def _sheathe(self, t):
+        """Hết đánh nhau: không còn địch nào đứng đó thì tra kiếm vào vỏ."""
+        for who, a in self.on.items():
+            if self.weapons.get(who) not in arms.SHEATH or not self._armed(who) or self.state[who] != "stand":
+                continue
+            if any(self.state[o] == "stand" and self._rivals(who, o) for o in self.on):
+                continue
+            a.drawn[-1][1] = t + 16
+            self.S.sfx.append((t + 14, "sheathe", .8, 0))
+            self._idle(who, t, 10)
 
     def _own_hold(self, who):
         """Thế cầm riêng của từng người, giữ nguyên qua mọi cảnh."""
@@ -432,7 +461,7 @@ class Director:
                 continue
             want = max(self.limit[0], min(self.limit[1], want))
             if self.state[o.id] == "stand":
-                o.play(t, "49_04", 2, 36, 1.35, "loop", 5)
+                o.play(t, *RUN_CYCLE, 1.35, "loop", 5)
                 self._idle(o.id, t + 22, 8)
             o.move(t, t + 22, want, "s")
             o.face = [k for k in o.face if k[0] < t] + [(t, 1 if want > o.x(t) else -1), (t + 22, -way)]
@@ -474,9 +503,9 @@ class Director:
         gap = abs(x - a.x(t))
         n = max(8, gap / ((RUN if run else WALK) * a.k ** .5))
         a.face.append((t, 1 if x >= a.x(t) else -1))
-        a.play(t, *(("49_04", 2, 36, 1.35, "loop", 6) if run else ("02_01", 2, 34, 1.3, "loop", 6)))
-        a.move(t, t + n, x, "l")
-        self._steps(t, t + n, 9 if run else 13, float(np.clip(x / 1500, -.4, .4)))
+        a.play(t, *((*RUN_CYCLE, 1.35, "loop", 6) if run else (*WALK_CYCLE, 1.3, "loop", 6)))
+        a.move(t, t + n, x, "w")
+        self._steps(t, t + n, 110 * a.k ** .5 / (RUN if run else WALK), float(np.clip(x / 1500, -.4, .4)))
         return t + n
 
     # Các cách xuất hiện và rời đi của truyện kiếm hiệp, tiên hiệp
@@ -613,10 +642,11 @@ class Director:
             self._cam_close(t, a)
         self.last_speaker, self.shot_no = who, self.shot_no + 1
         end = S.noi(t + 8, b["id"], who, text)
+        a.talk.append((t + 6, end + 4))
         if self.state[who] == "stand":
             if emo == "angry" and o:
                 other = self.on[o]
-                if self.weapons.get(who) in BLADES:  # có vũ khí thì chĩa thẳng vào đối thủ
+                if self.weapons.get(who) in BLADES and self._armed(who):  # vũ khí sẵn trên tay thì chĩa thẳng vào đối thủ
                     self._hold(who, t + 8, "point")
                     self._hold(who, max(t + 30, end - 4), "guard")
                 else:
@@ -624,9 +654,6 @@ class Director:
                 a.hits.append((t + 8, -9, 40))
             elif emo in ("scared", "surprised"):
                 a.move(t + 4, t + 16, a.x(t) - a.f(t) * 34, "out")
-            elif self.rng.random() < .5:  # khoa tay nhẹ cho đỡ đứng im
-                f = a.f(t)
-                a.aim(t + 14, min(end, t + 52), "L", lambda q, a=a, f=f: a.goc(q)[CHEST] + [f * 90, 6 + 10 * np.sin(q / 5)])
         a.eye.append((end + 6, "normal"))
         a.mood.append((end + 6, "normal"))
         self.t = end + 11 + self.genre.rest
@@ -782,14 +809,14 @@ class Director:
         for c, o in ((a, v), (v, a)):
             c.eye.append((t0, "angry"))
             self._face(c, o, t0)
-            c.play(t0 + 4, "49_04", 2, 36, 1.35, "loop", 6)
+            c.play(t0 + 4, *RUN_CYCLE, 1.35, "loop", 6)
         self.loser = v
         self._clear(t0, a, v)
         gap = v.x(t0) - a.x(t0)
         mid, half = (a.x(t0) + v.x(t0)) / 2, 125 * np.sign(gap or 1)
         n = float(np.clip((abs(gap) - 250) / 2 / 13, 8, 34))
-        a.move(t0 + 4, t0 + 4 + n, mid - half, "in")
-        v.move(t0 + 4, t0 + 4 + n, mid + half, "in")
+        a.move(t0 + 4, t0 + 4 + n, mid - half, "g")
+        v.move(t0 + 4, t0 + 4 + n, mid + half, "g")
         self._steps(t0 + 4, t0 + 4 + n, 7)
         self._cam_fight(t0 + 4 + n * .6, a, v, False)
         t, rounds = t0 + 22 + n, 10 if b.get("length") == "long" else 5
@@ -807,7 +834,7 @@ class Director:
             t += 17 if result == "hit" else 15
         end = t + 26
         for c in (a, v):
-            c.hot.append((t0 + 2, end))
+            self._ready(c, t0 + 2, end)
             c.eye.append((end, "normal"))
             self._idle(c.id, end - 6 if c is v else t + 4, 12)
             self._face(c, v if c is a else a, end - 4)
@@ -882,7 +909,7 @@ class Director:
                 elif k % 3 == 2:
                     v.play(ta - 8, "77_09", 55, 64, 1.3, bl=4)
                 fire.append((ta, [v.x(ta) + toward * (60 + 40 * (k % 3)), 8], "dat"))
-        v.hot.append((t, t0 + shots * 14 + 8))
+        self._ready(v, t, t0 + shots * 14 + 8)
         for k, (ta, tgt, out) in enumerate(fire):
             if tgt is None:
                 tgt = [v.x(ta) + toward * 98, 178 * v.k + (12 if k % 2 else -10)]
@@ -1005,7 +1032,7 @@ class Director:
         if blocked and blade:
             v.play(c1 - 5, "02_09", 184, 197, 1.4, bl=4)
             v.play(c1 + 8, "02_09", 195, 196, .02, bl=4)
-            v.hot.append((c0, c2 + 10))
+            self._ready(v, c0, c2 + 10)
         elif blocked and move == "beam" and v.id in self.on:
             v.play(c1 - 4, "87_03", 31, 56, .62, bl=5)
             v.yk.append((c1 - 2, c2 - 8, 250))
@@ -1048,7 +1075,8 @@ class Director:
             at, hits = c2, []
         else:
             self._cam(t, "cat", lambda q: self._frame_of(two, q))
-            hits = [t + 24, t + 46, t + 68]
+            wait = 0 if self._armed(a.id) else 12
+            hits = [t + wait + 24, t + wait + 46, t + wait + 68]
             blade = self.weapons.get(a.id) in BLADES
             for k, h in enumerate(hits):
                 if blade:
@@ -1062,7 +1090,7 @@ class Director:
                 S.sfx.append((h, "clang" if blade else "hit", .8, 0))
                 S.post.append(_spark(h, rock.x(h) - d * 60, 120, (255, 220, 130), 16))
                 a.hits.append((h, 16, 12))
-            a.hot.append((t, hits[-1] + 16))
+            self._ready(a, t, hits[-1] + 16)
             at = hits[-1]
         if broke:
             S.sfx.append((at, "rock", 1., 0))
@@ -1105,7 +1133,7 @@ class Director:
             x0, x1 = a.x(t), far
             S.post.append(_cut_line(hitline, min(x0, x1), max(x0, x1)))
             F = hitline + 38
-            a.hot.append((t, F + 24))
+            self._ready(a, t, F + 24)
             S.HIT.append((F, "final", a, v, RH))
             S.drops.append((hitline, F, 1.))
             S.stop.append((F, 10))
@@ -1232,6 +1260,9 @@ class Director:
             return
         S, t = self.S, self.t
         self._cam_close(t, a, 1.9, -10)
+        if not self._armed(a.id):
+            self._ready(a, t, t + 18)
+            t += 18
         a.play(t, "02_09", 50, 82, .9, bl=5)
         a.hot.append((t, t + 40))
         k = t + 17
@@ -1308,6 +1339,8 @@ class Director:
         a.hot.append((t + 6, t + 36))
         a.wpn.append((t + 14, self._weapon_key(w)))
         self.weapons[a.id] = w
+        if w in arms.SHEATH and not self._armed(a.id):  # nhận kiếm thì cầm trên tay ngắm trước đã
+            a.drawn.append([t + 14, 1e9, True])
         self._hold(a.id, t + 14, self._own_hold(a.id))
         if w != "none":
             self.S.flash.append((t + 14, 4, (220, 240, 255)))

@@ -29,7 +29,7 @@ async function submitSong() {
             ? ` (${parallelGpus(health)} GPU chạy song song)`
             : ", tạo lần lượt từng bản"
           : "") +
-        ". Theo dõi ở danh sách bên phải; bạn có thể soạn bài tiếp theo hoặc chuyển trang.",
+        ". Lời vẫn giữ nguyên ở đây; muốn soạn bài khác thì bấm Bài mới.",
       { duration: 7000 },
     );
   } catch (e) {

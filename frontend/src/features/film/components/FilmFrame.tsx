@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
 import { GENRES } from "../options";
+import { Outro } from "./Outro";
 import type { Aspect, Corner, FilmBase, FilmLogo, FilmOverview, Genre } from "../types";
 import { Btn, Check, Confirm, Field, Icon, Select } from "./ui";
 
@@ -49,7 +50,7 @@ export function GenrePicker({ value, onChange }: { value: Genre; onChange: (v: G
 }
 
 /** Thể loại, khổ phim và logo bản quyền, dùng chung cho mọi tập. */
-export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch: Partial<Pick<FilmBase, "aspect" | "genre" | "logo">>) => Promise<void> }) {
+export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch: Partial<Pick<FilmBase, "aspect" | "genre" | "logo" | "outro">>) => Promise<void> }) {
   const [logo, setLogo] = useState<FilmLogo | null>(film.logo);
   const [clear, setClear] = useState(true);
   const [busy, setBusy] = useState("");
@@ -130,6 +131,8 @@ export function FilmFrame({ film, onSave }: { film: FilmOverview; onSave: (patch
             Logo hiện suốt mọi tập, gắn vào lúc ghép tập. Đổi logo thì chỉ cần bấm ghép lại, không phải dựng lại cảnh.
           </p>
         </div>
+
+        <Outro saved={film.outro} onSave={(outro) => onSave({ outro })} />
       </div>
 
       <div className="flex items-center justify-center">

@@ -16,7 +16,7 @@ from app.schemas.film import MAX_SOURCE, FilmCharacter, FilmEpisode, FilmLook, F
 
 from .casting import catalog, fill_missing
 from .engine import arms
-from .store import FilmError, change, load, project_dir
+from .store import NEW_SUB_SIZE, FilmError, change, load, project_dir
 
 MAX_TEXT = 600_000        # chừng 120.000 từ
 BLOCK = 28_000            # số ký tự mỗi lần đưa AI đọc
@@ -270,7 +270,8 @@ def apply_plan(project_id: str, req: ImportApplyRequest) -> FilmProject:
             if len(source) > MAX_SOURCE:
                 raise FilmError(f"\"{e.title}\" gộp lại quá dài cho một tập. Hãy tách bớt.")
             p.episodes.append(FilmEpisode(title=e.title.strip(), summary=" ".join(r.summary for r in rows)[:1500],
-                                          source=source, minutes=plan.minutes, sub_lang=p.episodes[-1].sub_lang if p.episodes else "en"))
+                                          source=source, minutes=plan.minutes, sub_lang=p.episodes[-1].sub_lang if p.episodes else "en",
+                                          sub_size=p.episodes[-1].sub_size if p.episodes else NEW_SUB_SIZE))
         p.story = p.story or plan.story
 
     project = change(project_id, put)
