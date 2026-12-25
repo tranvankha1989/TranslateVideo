@@ -180,6 +180,8 @@ class GenerateMusicRequest(BaseModel):
     seed: Optional[int] = Field(default=None, ge=0, lt=2**31)
     # Giọng hát clone (presets/singing): worker đổi giọng ca sĩ sang giọng này sau khi tạo bài
     singer_id: Optional[str] = Field(default=None, pattern=r"^sing_[a-f0-9]{8}$")
+    # Hát xong thì dừng cho người dùng duyệt giọng từng câu, chưa ghép nhạc
+    by_line: bool = False
 
 
 class SaveSingerFromTrackRequest(BaseModel):
@@ -218,6 +220,59 @@ class MusicTrack(BaseModel):
     singer_name: Optional[str] = None
     # Bản giọng AI gốc (trước khi đổi sang giọng clone) để nghe so sánh
     original_audio_url: Optional[str] = None
+    # Duyệt từng câu: "review" = chờ duyệt, chưa ghép nhạc; "done" = đã ghép, vẫn sửa tiếp được
+    lines: Optional[Literal["review", "done"]] = None
+    singing: Optional[float] = None  # phần trăm các câu đang hát lại; None là không có câu nào
+
+
+class SingLineRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=300)
+    count: int = Field(default=2, ge=1, le=3)
+
+
+class UpdateLineRequest(BaseModel):
+    chosen: Optional[str] = Field(default=None, max_length=20)
+    ok: Optional[bool] = None
+    start: Optional[float] = Field(default=None, ge=0)
+    end: Optional[float] = Field(default=None, ge=0)
+
+
+class LineVersion(BaseModel):
+    id: str  # "goc" là bản hát lần đầu
+    text: str
+    voice_url: str
+    song_url: str
+    # Máy nghe lại câu vừa hát: chữ nghe được và phần chữ nghe ra đúng (0–1)
+    heard: str = ""
+    clear: Optional[float] = None
+
+
+class LineJob(BaseModel):
+    done: bool
+    total: int
+    finished: int
+    progress: float
+    stage: str
+    error: Optional[str] = None
+
+
+class SongLine(BaseModel):
+    n: int
+    section: str
+    text: str
+    ok: bool
+    sure: bool  # False: không nghe ra chữ của câu này nên chỗ cắt chỉ là phỏng đoán
+    start: float
+    end: float
+    chosen: str
+    versions: list[LineVersion]
+    job: Optional[LineJob] = None
+
+
+class SongLinesResponse(BaseModel):
+    lines: list[SongLine]
+    can_sing: bool
+    publishing: bool = False
 
 
 class MusicTrackListResponse(BaseModel):

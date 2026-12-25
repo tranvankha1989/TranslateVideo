@@ -11,6 +11,7 @@ import type {
   MusicTrack,
   MusicWorkerHealth,
   SongLength,
+  SongLines,
   WriteLyricsResult,
 } from "./types";
 
@@ -109,6 +110,15 @@ export const musicApi = {
     request<MusicTrack>(`/tracks/${id}/cancel`, { method: "POST" }),
   deleteTrack: (id: string) =>
     request<{ ok: boolean }>(`/tracks/${id}`, { method: "DELETE" }),
+  lines: (id: string) => request<SongLines>(`/tracks/${id}/lines`),
+  updateLine: (id: string, n: number, patch: { chosen?: string; ok?: boolean; start?: number; end?: number }) =>
+    request<SongLines>(`/tracks/${id}/lines/${n}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  approveLines: (id: string) => request<SongLines>(`/tracks/${id}/lines/approve`, { method: "POST" }),
+  singLine: (id: string, n: number, text: string, count: number) =>
+    request<SongLines>(`/tracks/${id}/lines/${n}/sing`, { method: "POST", body: JSON.stringify({ text, count }) }),
+  cancelLine: (id: string, n: number) => request<SongLines>(`/tracks/${id}/lines/${n}/cancel`, { method: "POST" }),
+  /** Ghép giọng đã duyệt với nhạc nền thành bài hoàn chỉnh. */
+  publishTrack: (id: string) => request<MusicTrack>(`/tracks/${id}/publish`, { method: "POST" }),
   singers: () => request<SingerVoice[]>("/singers"),
   /** Lưu giọng ca sĩ của bài đã tạo làm giọng hát clone (tách nhạc nền trên máy, 1–3 phút). */
   saveSingerFromTrack: (

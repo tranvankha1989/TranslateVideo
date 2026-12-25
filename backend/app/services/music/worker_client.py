@@ -163,9 +163,12 @@ class MusicWorkerClient:
             raise
 
     async def submit(self, *, style: str, lyrics: str, cot: str, seed: Optional[int], title: str,
-                     voice_ref_b64: Optional[str] = None) -> dict[str, Any]:
+                     voice_ref_b64: Optional[str] = None, line: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         body: dict[str, Any] = {"style": style, "lyrics": lyrics, "cot": cot, "seed": seed, "title": title}
         timeout = 20.0
+        if line:
+            body["line"] = line  # hát lại một câu: mã âm thanh phía trước câu đó
+            timeout = 60.0
         if voice_ref_b64:
             # Giọng hát mẫu (WAV 44.1 kHz, tối đa 25 giây ≈ 3 MB base64) để worker đổi giọng ca sĩ
             body["voice_ref_b64"] = voice_ref_b64
@@ -174,6 +177,10 @@ class MusicWorkerClient:
 
     async def status(self, job_id: str) -> dict[str, Any]:
         return (await self._request("GET", f"/jobs/{job_id}", timeout=15.0)).json()
+
+    async def score(self, job_id: str) -> dict[str, Any]:
+        """Mã âm thanh của bài, giữ lại để hát lại từng câu (worker 1.4.0 trở lên)."""
+        return (await self._request("GET", f"/jobs/{job_id}/score", timeout=60.0)).json()
 
     async def list_jobs(self) -> list[dict[str, Any]]:
         return (await self._request("GET", "/jobs", timeout=15.0)).json().get("jobs", [])

@@ -42,6 +42,23 @@ def scene_pace(project: FilmProject, scene: FilmScene) -> Beat:
     return Beat(talk, lull, act, best)
 
 
+FIGHTS = {"fight", "special", "shoot", "finish", "awaken", "break_weapon"}
+
+
+def abrupt(scene: FilmScene) -> tuple[str, str] | None:
+    """Cảnh cuối có hết ngang lúc gay cấn không: (vấn đề, cách sửa)."""
+    beats = [b for b in scene.beats if b.type != "wait"]
+    if any(b.type in FIGHTS for b in beats[-3:]):
+        return ("phim hết ngay sau đòn đánh, người xem chưa kịp biết chuyện ngã ngũ ra sao.",
+                "Thêm phần dư âm sau trận: ai thắng, ai bị thương, họ nói gì với nhau, rồi mới tới điều gợi sang tập sau và một nhịp đón nhận.")
+    says = [b for b in scene.beats if b.type == "say" and b.text.strip()]
+    others = {w for b in scene.beats for w in (b.who, b.target) if w}
+    if says and beats[-1] is says[-1] and scene.beats[-1].type != "wait" and len(others) > 1 and len(says[-1].text.split()) > 8:
+        return ("phim hết ngay khi câu nói cuối vừa dứt, không ai kịp phản ứng.",
+                "Sau câu đó thêm đúng một nhịp đón nhận: người nghe nhìn quanh, vỗ vai, khựng lại, hoặc đáp một câu rất ngắn.")
+    return None
+
+
 def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str, str]]:
     """Chỗ phim đứng lại: (vị trí cảnh, -1 là cả tập; vấn đề; cách sửa)."""
     out, rows = [], [scene_pace(project, s) for s in scenes]
@@ -52,6 +69,8 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
             if b.type == "wait" and b.seconds > (2.5 if b.sound else 1.5) and project.genre not in LULL:
                 out.append((k, f"khoảng lặng {b.seconds:g} giây không có gì xảy ra.", "Rút còn 1 giây, hoặc thay bằng một việc nhân vật làm."))
                 break
+    if (k := len(scenes) - 1) >= 0 and (end := abrupt(scenes[k])):
+        out.append((k, *end))
     total = sum(r.talk + r.lull + r.act for r in rows)
     if total > 45:
         still, lull = sum(r.talk for r in rows) / total, sum(r.lull for r in rows) / total

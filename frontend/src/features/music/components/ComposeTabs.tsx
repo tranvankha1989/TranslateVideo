@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import type { CotMode } from "../types";
-import { estimateSongSeconds, genSeconds, hostLabel, parallelGpus } from "../utils";
+import { estimateSongSeconds, formatDuration, genSeconds, hostLabel, parallelGpus } from "../utils";
+import { ActionBar, ComposeSteps, type ComposeStep } from "./ComposeSteps";
 import { CarefulToggle, LyricsCheckPanel, LyricsProgressBar } from "./LyricsCheck";
 import { LyricsEditor } from "./LyricsEditor";
 import { StylePanel } from "./StylePanel";
@@ -95,7 +97,7 @@ const IDEA_EXAMPLES = [
   "Tình yêu tuổi học trò, mùa hoa phượng cuối cấp",
 ];
 
-export function IdeaTab() {
+export function IdeaTab({ bar }: { bar: HTMLElement | null }) {
   const idea = useMusicStore((s) => s.idea);
   const length = useMusicStore((s) => s.length);
   const options = useMusicStore((s) => s.options);
@@ -210,28 +212,35 @@ export function IdeaTab() {
 
       <CarefulToggle disabled={isWriting} />
 
-      <GenerationGate>
-        <PrimaryButton icon="auto_awesome" onClick={analyze} loading={isWriting}>
-          {isWriting ? "AI đang phân tích và soạn lời..." : "Phân tích ý tưởng"}
-        </PrimaryButton>
-      </GenerationGate>
-      <LyricsProgressBar />
-      <p className="text-[11px] text-on-surface-variant text-center -mt-2">
-        AI soạn lời, đặt tên bài và chọn giọng hát, cảm xúc, nhịp độ phù hợp, rồi chuyển sang tab Soạn nhạc để bạn
-        duyệt trước khi tạo.
-      </p>
+      <ActionBar
+        slot={bar}
+        summary={
+          isWriting ? (
+            <LyricsProgressBar />
+          ) : (
+            "AI đọc ý tưởng rồi viết lời, chọn thể loại, giọng hát và cảm xúc. Bạn xem lại và duyệt trước khi tạo."
+          )
+        }
+      >
+        <GenerationGate>
+          <PrimaryButton icon="auto_awesome" onClick={analyze} loading={isWriting}>
+            {isWriting ? "AI đang soạn lời..." : "Phân tích ý tưởng"}
+          </PrimaryButton>
+        </GenerationGate>
+      </ActionBar>
     </div>
   );
 }
 
 // ─────────────────────────────── Tab Soạn nhạc ─────────────────────────────
-export function CustomTab() {
+export function CustomTab({ bar }: { bar: HTMLElement | null }) {
   const title = useMusicStore((s) => s.title);
   const lyrics = useMusicStore((s) => s.lyrics);
   const idea = useMusicStore((s) => s.idea);
   const variants = useMusicStore((s) => s.variants);
   const cot = useMusicStore((s) => s.cot);
   const seed = useMusicStore((s) => s.seed);
+  const byLine = useMusicStore((s) => s.byLine);
   const setDraft = useMusicStore((s) => s.setDraft);
   const health = useMusicStore((s) => s.health);
   const gpus = parallelGpus(health);
@@ -239,6 +248,13 @@ export function CustomTab() {
   const isWriting = useMusicStore((s) => s.isWritingLyrics);
   const isGenerating = useMusicStore((s) => s.isGenerating);
   const aiDrafted = useMusicStore((s) => s.aiDrafted);
+  const style = useMusicStore((s) => s.style);
+  const setStyle = useMusicStore((s) => s.setStyle);
+  const options = useMusicStore((s) => s.options);
+  const singerId = useMusicStore((s) => s.singerId);
+  const singer = useMusicStore((s) => s.singers.find((v) => v.id === s.singerId)?.name);
+  const voice = useMusicStore((s) => s.savedVoices.find((v) => v.id === s.voiceId)?.name);
+  const [step, setStep] = useState(0);
 
   const polish = async () => {
     if (!lyrics.trim() && idea.trim().length < 2) {
@@ -256,7 +272,21 @@ export function CustomTab() {
 
   const generate = () => {
     if (lyricsReady(lyrics)) submitSong();
+    else setStep(0);
   };
+
+  const ownPrompt = Boolean(style.prompt?.trim());
+  const label = (key: "vocal" | "genre", id: string | null) =>
+    options?.groups.find((g) => g.key === key)?.options.find((o) => o.id === id)?.label;
+  const songSeconds = lyrics.trim() ? estimateSongSeconds(lyrics) : 0;
+  const singerName = singer ?? voice ?? label("vocal", style.vocal) ?? "AI tự chọn";
+  const genreName = ownPrompt ? "Prompt riêng" : (label("genre", style.genre) ?? "AI tự chọn");
+  const steps: ComposeStep[] = [
+    { title: "Lời bài hát", now: songSeconds ? `Dài ${formatDuration(songSeconds)}` : "Chưa có lời", icon: "lyrics", done: songSeconds > 0 },
+    { title: "Giọng hát", now: singerName, icon: "record_voice_over", done: singerName !== "AI tự chọn" },
+    { title: "Phong cách", now: genreName, icon: "piano", done: genreName !== "AI tự chọn" },
+    { title: "Tùy chọn", now: `${variants} bản · ${COT_MODES.find((m) => m.id === cot)?.label}`, icon: "tune" },
+  ];
 
   return (
     <div className="flex flex-col gap-5">
@@ -265,7 +295,7 @@ export function CustomTab() {
           <span className="material-symbols-outlined text-primary text-[20px] mt-0.5">auto_awesome</span>
           <div className="flex-1 text-xs text-on-surface leading-relaxed">
             <b>AI đã soạn lời và chọn phong cách</b> từ ý tưởng của bạn. Đọc lại lời, chỉnh giọng hát nếu muốn,
-            rồi bấm <b>Tạo nhạc</b> ở cuối trang.
+            rồi bấm <b>Tạo nhạc</b> ở thanh bên dưới.
           </div>
           <button
             type="button"
@@ -276,58 +306,99 @@ export function CustomTab() {
           </button>
         </div>
       )}
-      <label className="flex flex-col gap-2">
-        <SectionTitle>Tên bài</SectionTitle>
-        <input
-          type="text"
-          value={title}
-          maxLength={200}
-          onChange={(e) => setDraft({ title: e.target.value })}
-          placeholder="Để trống = Bài hát mới"
-          className="bg-surface-dim border border-white/10 rounded-xl px-4 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
-        />
-      </label>
+      <ComposeSteps steps={steps} current={step} onChange={setStep} />
 
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <SectionTitle>Lời bài hát</SectionTitle>
-          <button
-            type="button"
-            onClick={polish}
-            disabled={isWriting || isGenerating}
-            className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <span className={cn("material-symbols-outlined text-[16px]", isWriting && "animate-spin")}>
-              {isWriting ? "progress_activity" : "auto_fix_high"}
-            </span>
-            {isWriting
-              ? "AI đang viết và biên tập lời..."
-              : lyrics.trim()
-                ? "AI chỉnh lời cho dễ hát"
-                : "AI viết lời từ ý tưởng"}
-          </button>
-        </div>
-        <LyricsEditor value={lyrics} onChange={(v) => setDraft({ lyrics: v })} disabled={isWriting} />
-        <LyricsProgressBar />
-        <LyricsCheckPanel />
-        <CarefulToggle disabled={isWriting} />
-      </div>
+      {step === 0 && (
+        <>
+          <label className="flex flex-col gap-2">
+            <SectionTitle>Tên bài</SectionTitle>
+            <input
+              type="text"
+              value={title}
+              maxLength={200}
+              onChange={(e) => setDraft({ title: e.target.value })}
+              placeholder="Để trống = Bài hát mới"
+              className="bg-surface-dim border border-white/10 rounded-xl px-4 py-2.5 text-sm text-on-surface focus:outline-none focus:border-primary"
+            />
+          </label>
 
-      <div className="flex flex-col gap-3">
-        <SavedVoicePicker />
-        <SectionTitle>Giọng hát & cảm xúc</SectionTitle>
-        <StylePanel showAdvanced />
-        <StylePromptBox />
-      </div>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <SectionTitle>Lời bài hát</SectionTitle>
+              <button
+                type="button"
+                onClick={polish}
+                disabled={isWriting || isGenerating}
+                className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <span className={cn("material-symbols-outlined text-[16px]", isWriting && "animate-spin")}>
+                  {isWriting ? "progress_activity" : "auto_fix_high"}
+                </span>
+                {isWriting
+                  ? "AI đang viết và biên tập lời..."
+                  : lyrics.trim()
+                    ? "AI chỉnh lời cho dễ hát"
+                    : "AI viết lời từ ý tưởng"}
+              </button>
+            </div>
+            <LyricsEditor value={lyrics} onChange={(v) => setDraft({ lyrics: v })} disabled={isWriting} />
+            <LyricsCheckPanel />
+            <CarefulToggle disabled={isWriting} />
+          </div>
 
-      <details className="group rounded-xl border border-white/10 bg-white/[0.02]">
-        <summary className="px-4 py-3 text-sm font-semibold text-on-surface cursor-pointer select-none flex items-center justify-between">
-          Nâng cao
-          <span className="material-symbols-outlined text-[18px] transition-transform group-open:rotate-180">
-            expand_more
-          </span>
-        </summary>
-        <div className="px-4 pb-4 flex flex-col gap-4">
+        </>
+      )}
+
+      {step === 1 && (
+        <>
+          <SavedVoicePicker />
+          {ownPrompt && (
+            <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-200">
+              Bạn đang dùng prompt riêng ở bước Phong cách, nên các nút dưới đây tạm không có tác dụng.{" "}
+              <button type="button" onClick={() => setStyle({ prompt: "" })} className="text-primary hover:underline cursor-pointer">
+                Dùng lại theo lựa chọn
+              </button>
+            </p>
+          )}
+          <StylePanel only={["vocal", "timbres", "techniques", "emotions", "arc"]} />
+        </>
+      )}
+
+      {step === 2 && (
+        <>
+          <StylePanel only={["genre", "tempo"]} showAdvanced />
+          <StylePromptBox />
+        </>
+      )}
+
+      {step === 3 && (
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-semibold text-on-surface-variant">Khi hát xong</span>
+            <div role="radiogroup" aria-label="Khi hát xong" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {[
+                { on: true, label: "Duyệt từng câu trước", hint: "Nghe riêng giọng hát từng câu, sửa chữ, hát lại câu chưa ưng, rồi mới ghép nhạc." },
+                { on: false, label: "Ghép nhạc luôn", hint: "Ra bài hoàn chỉnh ngay." },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={(byLine && !singerId) === o.on}
+                  disabled={o.on && Boolean(singerId)}
+                  onClick={() => setDraft({ byLine: o.on })}
+                  className={cn(
+                    "rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+                    (byLine && !singerId) === o.on ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5 hover:border-white/25",
+                  )}
+                >
+                  <span className={cn("block text-sm font-semibold", (byLine && !singerId) === o.on ? "text-primary" : "text-on-surface")}>{o.label}</span>
+                  <span className="block mt-1 text-xs leading-relaxed text-on-surface-variant">{o.hint}</span>
+                </button>
+              ))}
+            </div>
+            {singerId && <p className="text-xs text-on-surface-variant">Bài đổi sang giọng ca sĩ đã lưu thì chưa duyệt từng câu được.</p>}
+          </div>
           <div className="flex flex-col gap-2">
             <span className="text-xs font-semibold text-on-surface-variant">
               Số bản tạo cùng lúc (mỗi bản hát khác nhau, chọn bản hay nhất)
@@ -400,13 +471,31 @@ export function CustomTab() {
             />
           </label>
         </div>
-      </details>
+      )}
 
-      <GenerationGate>
-        <PrimaryButton icon="music_note" onClick={generate} loading={isGenerating} disabled={isWriting}>
-          Tạo nhạc{variants > 1 ? ` (${variants} bản)` : ""}
-        </PrimaryButton>
-      </GenerationGate>
+      <ActionBar
+        slot={bar}
+        summary={
+          isWriting ? (
+            <LyricsProgressBar />
+          ) : songSeconds ? (
+            <>
+              <span className="block truncate text-sm font-semibold text-on-surface">{title.trim() || "Bài hát mới"}</span>
+              Dài khoảng {formatDuration(songSeconds)}, tạo mất khoảng{" "}
+              {Math.ceil((genSeconds(songSeconds, Boolean(singerId)) * Math.ceil(variants / gpus)) / 60)} phút
+              {health?.host && ` trên ${hostLabel(health)}`}
+            </>
+          ) : (
+            "Chưa có lời bài hát. Viết ở bước 1, hoặc kể ý tưởng để AI viết giúp."
+          )
+        }
+      >
+        <GenerationGate>
+          <PrimaryButton icon="music_note" onClick={generate} loading={isGenerating} disabled={isWriting}>
+            Tạo nhạc{variants > 1 ? ` (${variants} bản)` : ""}
+          </PrimaryButton>
+        </GenerationGate>
+      </ActionBar>
     </div>
   );
 }

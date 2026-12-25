@@ -678,8 +678,7 @@ def _crystal(p, u, r):
 
 def _magic_staff(p):
     dark = bgr(66, 40, 34)
-    p.stroke([(-p.back, 2), (-70, -3), (-10, 3), (60, -2), (84, 0)], 9.5, dark)
-    p.stroke([(-p.back, 0), (-70, -5), (-10, 1), (60, -4), (84, -2)], 3.4, bgr(150, 100, 66))
+    p.rod(-p.back, 84, 9.5, dark, bgr(150, 100, 66))  # cán gỗ thẳng
     for s in (-1, 1):  # hai nhánh rễ ôm lấy viên tinh thể
         p.stroke([(80, 0), (90, 15 * s), (108, 21 * s), (126, 14 * s), (133, 6 * s)], 6, dark)
     p.stroke([(76, -7), (76, 7)], 6, GOLD)

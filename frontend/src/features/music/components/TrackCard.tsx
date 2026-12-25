@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { downloadAudioFile } from "@/utils/download";
 import { useMusicStore } from "@/store/useMusicStore";
+import { LineReview } from "./LineReview";
 import { audioSrc, musicApi } from "../api";
 import { isActive, type MusicTrack } from "../types";
 import {
@@ -35,6 +36,7 @@ export function TrackCard({ track, now }: TrackCardProps) {
   const [titleDraft, setTitleDraft] = useState(track.title);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   // Bài đổi sang giọng clone: cho nghe/tải cả bản giọng AI gốc
   const [showOriginal, setShowOriginal] = useState(false);
@@ -273,6 +275,21 @@ export function TrackCard({ track, now }: TrackCardProps) {
         <audio key={playUrl} controls preload="none" src={audioSrc(playUrl)} className="w-full h-10" />
       )}
 
+      {track.status === "completed" && track.lines === "review" && (
+        <button
+          type="button"
+          onClick={() => setReviewing(true)}
+          className="min-h-11 px-4 rounded-xl bg-primary text-black text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer hover:brightness-110"
+        >
+          <span className="material-symbols-outlined text-[20px]">mic</span>
+          Nghe và duyệt từng câu
+        </button>
+      )}
+      {track.singing != null && !active && (
+        <p className="text-xs text-primary">Đang hát lại câu bạn sửa, {Math.round(track.singing)}%</p>
+      )}
+      {reviewing && <LineReview track={track} onClose={() => setReviewing(false)} />}
+
       {track.error && (
         <p className={cn("text-xs", track.status === "failed" ? "text-error" : "text-amber-400")}>
           {track.error}
@@ -400,6 +417,7 @@ export function TrackCard({ track, now }: TrackCardProps) {
             onClick={() => (singerForm ? setSingerForm(false) : openSingerForm())}
           />
         )}
+        {track.lines === "done" && <IconButton icon="mic" label="Sửa giọng hát từng câu" onClick={() => setReviewing(true)} />}
         {track.status === "completed" && track.audio_url && (
           <IconButton icon="download" label="Tải về" onClick={download} />
         )}

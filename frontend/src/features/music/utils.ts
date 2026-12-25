@@ -99,6 +99,7 @@ export const STAGE_LABELS: Record<string, string> = {
   synthesizing: "Thu âm giọng hát",
   decoding: "Hoàn thiện âm thanh",
   downloading: "Tải bài về máy",
+  splitting: "Tách giọng hát theo từng câu",
   waiting_worker: "Mất kết nối worker, đang thử lại",
   waiting_voice_tools: "Chờ worker cài xong bộ đổi giọng",
   separating: "Tách giọng hát khỏi nhạc nền",

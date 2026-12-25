@@ -15,6 +15,7 @@ API (gửi header X-Worker-Key nếu có đặt MUSIC_WORKER_KEY):
   GET    /api/music/jobs/{id}              Trạng thái + % tiến trình của một việc
   POST   /api/music/jobs/{id}/cancel       Hủy việc (đang chờ hoặc đang chạy)
   GET    /api/music/jobs/{id}/audio        Tải file FLAC 48 kHz stereo (?variant=original: bản giọng AI gốc)
+  GET    /api/music/jobs/{id}/score        Bản nhạc và mã âm thanh của bài, app giữ lại để hát lại từng câu
   DELETE /api/music/jobs/{id}              Xóa việc + file (app gọi sau khi đã tải về)
   *      /api/remote/...                   Đọc giọng, tách lời (dùng chung GPU): chuyển cho colab_worker.py chạy cạnh bên
 
@@ -33,10 +34,14 @@ Giọng hát clone: việc có voice_ref_b64 (WAV giọng đang hát) sẽ đư�
   tách giọng (BS-RoFormer) -> khử vang (UVR-DeEcho-DeReverb) -> Seed-VC (giọng hát, giữ giai điệu) -> ghép nhạc nền.
   Lỗi ở bước nào thì vẫn trả bản giọng AI gốc kèm voice_error, không làm hỏng bài.
 
+Hát lại một câu: việc có "line" nối tiếp từ mã âm thanh ngay trước câu đó, với lời mới, nên cùng giọng và cùng nền;
+  trả về đoạn nghe lại phía trước (back khung) + câu hát mới (frames khung). Tách giọng, ghép nối do app làm.
+
 Viết cho yue2-infer 0.1.6 (dùng plan / generate_semantic / nar.synthesize / decode để báo % từng bước).
 """
 # Không dùng "from __future__ import annotations": FastAPI cần đọc kiểu của model request khai báo trong create_app().
 import base64
+import json
 import logging
 import multiprocessing as mp
 import os
@@ -54,7 +59,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-WORKER_VERSION = "1.3.0"
+WORKER_VERSION = "1.4.0"
 PORT = int(os.getenv("WORKER_PORT", "8000"))
 JOBS_DIR = Path(os.getenv("MUSIC_JOBS_DIR", "/tmp/music_jobs"))
 IDLE_MINUTES = float(os.getenv("IDLE_MINUTES", "30") or 0)
@@ -504,11 +509,35 @@ def convert_voice(job: dict, song_path: Path, audio_seconds: float, report, canc
 
 # ═══════════════════════════════ TIẾN TRÌNH GPU ═══════════════════════════════
 
+def _sing_line(pipe, request, line: dict, cancelled, on_token) -> tuple[list, list, list]:
+    """Hát tiếp từ chỗ ngay trước câu cần sửa, đúng số khung của câu cũ. Trả về (lời nhắc, mã để tổng hợp, mã mới)."""
+    from dataclasses import replace
+
+    # pyrefly: ignore [missing-import]
+    from yue2.protocol import CODEC_OFFSET, negative_prefix, token_prefixes
+    # pyrefly: ignore [missing-import]
+    from yue2.sampling import generate_tokens
+
+    abc_ids = line["abc_ids"] if request.cot != "off" else None
+    prefix = token_prefixes(request, pipe.tokenizer, abc_ids)
+    sung = [t + CODEC_OFFSET for t in line["tokens"]]
+    negative = negative_prefix(request, pipe.tokenizer, abc_ids) + sung if request.guidance != 1 else None
+    sampling = replace(pipe.generation_config.semantic, min_tokens=line["frames"], max_tokens=line["frames"])
+    ids, _, _ = generate_tokens(
+        pipe._load_model(), prefix + sung, sampling, request.seed, "semantic", negative=negative,
+        cfg_scale=request.guidance, legacy_off=request.cot == "off", cancelled=cancelled, on_token=on_token,
+        use_cuda_graph=False,
+    )
+    new = [int(t) - CODEC_OFFSET for t in ids]
+    before = line["tokens"][len(line["tokens"]) - line["back"]:]
+    return prefix, before + new, new
+
+
 def _run_job(pipe, nar_synthesize, sf, job: dict, cancel_ev, emit, free_gpu) -> None:
     """Tạo một bài: lập bản nhạc -> sinh token -> tổng hợp âm thanh -> giải mã, báo % từng bước."""
     job_id = job["id"]
     cancelled = cancel_ev.is_set
-    est_tokens = max(200, int(job["est_seconds"] * TOKENS_PER_SECOND))
+    est_tokens = max(25, int(job["est_seconds"] * TOKENS_PER_SECOND))
     state = {"count": 0, "last": 0.0}
     with_voice = bool(job.get("voice_ref"))
     share = YUE_SHARE_WITH_VOICE if with_voice else 1.0
@@ -540,18 +569,26 @@ def _run_job(pipe, nar_synthesize, sf, job: dict, cancel_ev, emit, free_gpu) -> 
         job["style"], job["lyrics"], cot=job["cot"], seed=job["seed"],
         cfg_scale=job.get("cfg_scale"), id="song",
     )
-    report("planning", 0.0, force=True)
-    plan = pipe.plan(request=request, cancelled=cancelled, on_token=on_token)
-
-    state["count"] = 0
-    report("composing", 0.0, force=True)
-    semantic = pipe.generate_semantic(plan, cancelled=cancelled, on_token=on_token)
+    line = job.get("line")
+    if line:
+        report("composing", 0.0, force=True)
+        prefix, tokens, new_tokens = _sing_line(pipe, request, line, cancelled, on_token)
+        score, truncated = {"tokens": new_tokens}, {}
+    else:
+        report("planning", 0.0, force=True)
+        plan = pipe.plan(request=request, cancelled=cancelled, on_token=on_token)
+        state["count"] = 0
+        report("composing", 0.0, force=True)
+        semantic = pipe.generate_semantic(plan, cancelled=cancelled, on_token=on_token)
+        prefix, tokens = semantic.plan.prefix, semantic.tokens
+        score = {"tokens": [int(t) for t in tokens], "abc_ids": [int(t) for t in plan.abc_ids]}
+        truncated = {"abc": bool(plan.truncated), "semantic": bool(semantic.truncated)}
 
     report("synthesizing", 0.0, force=True)
     model = pipe._load_model(for_nar=True)
     config = pipe.generation_config
     latents = nar_synthesize(
-        model, semantic.plan.prefix, semantic.tokens, request.seed,
+        model, prefix, tokens, request.seed,
         steps=config.ode_steps, context=config.context, offload_ar=pipe.offload_ar,
         query_chunk_size=getattr(pipe, "_nar_query_chunk", None),
         cancelled=cancelled, on_progress=lambda done, total: report("synthesizing", done / max(total, 1)),
@@ -568,6 +605,7 @@ def _run_job(pipe, nar_synthesize, sf, job: dict, cancel_ev, emit, free_gpu) -> 
     sf.write(str(out_path), audio, 48000, subtype="PCM_24")
     audio_seconds = round(len(audio) / 48000, 2)
     del audio, latents
+    (out_dir / "score.json").write_text(json.dumps(score))
 
     voice: dict = {}
     if with_voice:
@@ -581,9 +619,9 @@ def _run_job(pipe, nar_synthesize, sf, job: dict, cancel_ev, emit, free_gpu) -> 
         "voice_error": voice.get("error"),
         "audio_seconds": audio_seconds,
         "gen_seconds": round(time.time() - started, 1),
-        "semantic_tokens": len(semantic.tokens),
-        "truncated": {"abc": bool(plan.truncated), "semantic": bool(semantic.truncated)},
-        "abc": plan.abc,
+        "semantic_tokens": len(tokens),
+        "truncated": truncated,
+        "has_score": True,
     }))
 
 
@@ -776,7 +814,9 @@ class Gateway:
                 "cot": payload["cot"],
                 "seed": payload["seed"],
                 "cfg_scale": payload.get("cfg_scale"),
-                "est_seconds": estimate_song_seconds(payload["lyrics"]),
+                "est_seconds": payload["line"]["frames"] / TOKENS_PER_SECOND if payload.get("line")
+                else estimate_song_seconds(payload["lyrics"]),
+                "line": payload.get("line"),
                 "voice_ref": str(voice_ref) if voice_ref else None,
             },
         }
@@ -1015,6 +1055,13 @@ def create_app():
         if API_KEY and (x_worker_key or "").strip() != API_KEY:
             raise HTTPException(status_code=401, detail="Sai hoặc thiếu mã bảo vệ worker (X-Worker-Key)")
 
+    class LineRequest(BaseModel):
+        """Hát lại một câu của bài đã tạo ở máy này hoặc máy khác (app gửi kèm mã âm thanh)."""
+        tokens: list[int] = Field(..., max_length=9000)    # mã âm thanh từ đầu bài tới ngay trước câu
+        abc_ids: list[int] = Field(default_factory=list, max_length=4096)
+        frames: int = Field(..., ge=10, le=1500)           # số khung của câu, 25 khung mỗi giây
+        back: int = Field(..., ge=0, le=1500)              # số khung nghe lại phía trước, để app so giờ và độ to
+
     class JobRequest(BaseModel):
         style: str = Field(..., min_length=1, max_length=1000)
         lyrics: str = Field(..., min_length=1, max_length=6000)
@@ -1022,6 +1069,7 @@ def create_app():
         seed: int | None = Field(default=None, ge=0, lt=2**63)
         cfg_scale: float | None = Field(default=None, ge=0, le=20)
         title: str | None = Field(default=None, max_length=200)
+        line: LineRequest | None = None
         # WAV giọng đang hát (base64, tối đa ~25 giây) để đổi giọng ca sĩ sau khi tạo bài
         voice_ref_b64: str | None = Field(default=None, max_length=12_000_000)
 
@@ -1044,6 +1092,9 @@ def create_app():
         payload = req.model_dump()
         if payload["seed"] is None:
             payload["seed"] = random.randrange(0, 2**31)
+        if req.line and (req.line.back > len(req.line.tokens)
+                         or any(not 0 <= t < 32768 for t in req.line.tokens)):
+            raise HTTPException(status_code=400, detail="Dữ liệu câu hát không hợp lệ")
         voice_b64 = payload.pop("voice_ref_b64", None)
         if voice_b64:
             if not ENABLE_VOICE_CLONE:
@@ -1087,6 +1138,14 @@ def create_app():
         if not path.is_file():
             raise HTTPException(status_code=410, detail="File đã bị xóa trên worker")
         return FileResponse(str(path), media_type="audio/flac", filename=f"{job_id}.flac")
+
+    @app.get("/api/music/jobs/{job_id}/score", dependencies=[Depends(require_key)])
+    def job_score(job_id: str):
+        get_job(job_id)
+        path = JOBS_DIR / job_id / "score.json"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Bài này không có dữ liệu để hát lại từng câu")
+        return FileResponse(str(path), media_type="application/json")
 
     @app.delete("/api/music/jobs/{job_id}", dependencies=[Depends(require_key)])
     def delete_job(job_id: str):

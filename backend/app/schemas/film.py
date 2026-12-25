@@ -170,6 +170,7 @@ class FilmBeat(_Model):
     take: int = Field(default=0, ge=0, le=999)  # số lần "đọc lại"
     item: Optional[Item] = None  # món đồ đưa tận tay khi "give"
     doing: Optional[Doing] = None  # làm việc gì khi "act"
+    way: Optional[Literal["left", "right"]] = None  # "walk": đi về phía nào; trống là theo hướng của cả chuyến đi
     shield: Optional[str] = Field(default=None, max_length=40)  # chiêu "special": ai lao ra đỡ thay cho target
     area: bool = False  # chiêu "special": đánh trúng cả nhóm đứng quanh target
     pics: list[Picture] = Field(default_factory=list, max_length=MAX_PICS)  # hình chiếu lần lượt trong lời kể; trống thì giữ nguyên cảnh đang có
@@ -277,9 +278,12 @@ class FilmEpisode(_Model):
     start: Optional[EpisodeMemory] = None   # tình trạng ngay trước khi ghi nhớ tập này lần đầu, để viết lại tập không bị lẫn chuyện về sau
     minutes: float = Field(default=2, ge=.5, le=8)
     title_card: bool = True
+    soft_end: bool = True  # hết câu cuối còn ở lại với nhân vật một nhịp rồi mới tối dần
+    end_text: str = Field(default="Còn tiếp", max_length=40)  # chữ hiện lúc khép tập, trống là không hiện
     subtitles: bool = True
     sub_lang: Literal["vi", "en"] = "vi"
     sub_size: int = Field(default=100, ge=40, le=130)  # phần trăm; tập cũ giữ 100 để cảnh đã dựng vẫn dùng được
+    sub_pos: int = Field(default=0, ge=0, le=100)  # chỗ đặt phụ đề, phần trăm từ mép trên tới giữa dòng chữ; 0 là chỗ mặc định
     english: dict[str, str] = Field(default_factory=dict)  # câu tiếng Việt -> phụ đề tiếng Anh; đổi lời thì câu cũ tự hết hiệu lực
     scenes: list[FilmScene] = Field(default_factory=list, max_length=30)
     review: Optional[FilmReview] = None
@@ -366,9 +370,12 @@ class UpdateEpisodeRequest(_Model):
     summary: Optional[str] = Field(default=None, max_length=1500)
     source: Optional[str] = Field(default=None, max_length=MAX_SOURCE)
     title_card: Optional[bool] = None
+    soft_end: Optional[bool] = None
+    end_text: Optional[str] = Field(default=None, max_length=40)
     subtitles: Optional[bool] = None
     sub_lang: Optional[Literal["vi", "en"]] = None
     sub_size: Optional[int] = Field(default=None, ge=40, le=130)
+    sub_pos: Optional[int] = Field(default=None, ge=0, le=100)
     english: Optional[dict[str, str]] = None  # chỉ gửi các câu vừa sửa
     minutes: Optional[float] = Field(default=None, ge=.5, le=8)
     memory: Optional[EpisodeMemory] = None

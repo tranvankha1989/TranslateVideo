@@ -89,6 +89,8 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
         more = [props.ITEMS[b.item or "pouch"][0].lower()]
     elif b.type == "awaken":
         more = [form(b)] * bool(form(b))
+    elif b.type == "act" and b.way:
+        more = ["sang trái" if b.way == "left" else "sang phải"]
     elif b.type == "wait":
         return [f"[Im lặng] {b.seconds:g} giây" + (f", {NOISES[b.sound]}" if b.sound else "")]
     pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish", "give") or b.type == "act" and target else who
@@ -184,10 +186,11 @@ LỜI KỂ:
 
 GIỚI HẠN CỦA APP:
 - Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh; ai vào sau thì có dòng [Vào] trước khi nói. Đã [Rời đi] thì không nói nữa. Đã [Ngã] thì có [Đứng dậy] mới làm tiếp.
-- Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối có một câu móc nối sang tập sau, đặt ở dòng cuối cùng.
+- HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại, lúc đó viết [Đi tiếp] Tên, sang trái và có câu nói rõ là đang quay về.
+- Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối theo đúng phần KẾT TẬP.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
-TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 12 giây chỉ đứng nói, có khoảng lặng nào thừa không. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, dòng cuối cùng có phải là câu gây tò mò không.
+TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 12 giây chỉ đứng nói, có khoảng lặng nào thừa không. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, cao trào đã ngã ngũ trong tập chưa, có cảnh dư âm chưa, sau điều gợi sang tập sau đã có một nhịp đón nhận chưa.
 Nếu bạn có skill duyet-kich-ban thì dùng nó để viết và tự duyệt trước khi trả lời.
 
 TRẢ LỜI ĐÚNG MẪU SAU, chỉ có kịch bản, không giải thích thêm, không dùng bảng:
@@ -355,6 +358,8 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
         b["item"] = props.item_in(re.sub(r"^[^,:]*[,:]", "", rest, count=1)) or props.item_in(rest) or "pouch"
     elif kind == "act":
         b["doing"] = DOING_WORDS[_fold(label)]
+        if b["doing"] == "walk" and (m := re.search(r"\b(?:sang|ben|ve ben|huong) (trai|phai)\b", _fold(rest))):
+            b["way"] = "left" if m[1] == "trai" else "right"
         if b["doing"] in (*doings.PAIRED, "bow"):
             b["target"] = next((p for p in people[1:] if p != b["who"]), None)
     elif kind == "awaken":

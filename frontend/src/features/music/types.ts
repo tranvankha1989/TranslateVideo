@@ -166,6 +166,8 @@ export interface GenerateMusicPayload {
   variants: number;
   seed: number | null;
   singer_id: string | null;
+  /** Hát xong thì dừng cho người dùng duyệt giọng từng câu. */
+  by_line: boolean;
 }
 
 export interface MusicTrack {
@@ -196,6 +198,40 @@ export interface MusicTrack {
   singer_name: string | null;
   /** Bản giọng AI gốc trước khi đổi sang giọng clone. */
   original_audio_url: string | null;
+  /** "review" = chờ duyệt từng câu, chưa ghép nhạc; "done" = đã ghép, vẫn sửa tiếp được. */
+  lines?: "review" | "done" | null;
+  /** Phần trăm các câu đang hát lại; null là không có câu nào. */
+  singing?: number | null;
+}
+
+export interface LineVersion {
+  /** "goc" là bản hát lần đầu. */
+  id: string;
+  text: string;
+  voice_url: string;
+  song_url: string;
+  heard: string;
+  clear: number | null;
+}
+
+export interface SongLine {
+  n: number;
+  section: string;
+  text: string;
+  ok: boolean;
+  /** false: app không nghe ra chữ của câu này nên chỗ cắt chỉ là phỏng đoán. */
+  sure: boolean;
+  start: number;
+  end: number;
+  chosen: string;
+  versions: LineVersion[];
+  job: { done: boolean; total: number; finished: number; progress: number; stage: string; error: string | null } | null;
+}
+
+export interface SongLines {
+  lines: SongLine[];
+  can_sing: boolean;
+  publishing: boolean;
 }
 
 export const EMPTY_STYLE: MusicStyleSelection = {

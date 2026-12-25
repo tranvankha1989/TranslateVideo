@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, elements, gear, genres, weather, wounds
+from . import arms, closing, elements, gear, genres, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, _reach, mix_limb, ss, swing
 from .puppet import build, draw_fist, draw_head, draw_puppet, measure
@@ -306,6 +306,7 @@ class Canh:
         s.env = {}
         s.phude = True
         s.sub_size = 100
+        s.sub_pos = 0
         s.subs = {}
         s.nv = []
         s.HIT = []
@@ -340,6 +341,7 @@ class Canh:
         s.nhac = []
         s.hatk = []
         s.end = 0
+        s.closing = None  # (khung bắt đầu khép tập, chữ), xem closing.py
 
     def add(s, *a):
         s.nv += a
@@ -595,12 +597,13 @@ def expression(c, i, q0, mouth):
     if not faces:
         return None
     ey, mood = last(c.eye, q0), last(c.mood, q0)
+    since = max((t for t, _ in c.eye if t <= q0), default=0)
     if ey == "closed":
         want = "closed"
-    elif mood in ("scared", "surprised") or ey == "wide":
+    elif mood in ("scared", "surprised") or ey == "wide" and q0 - since < 26:
         want = "scared" if mood == "scared" else "surprised"
-    elif mood == "sad" or ey == "angry":
-        want = ("sad" if mood == "sad" else "angry") + ("_talk" if mouth > .15 else "")
+    elif mood in ("sad", "uneasy") or ey == "angry":
+        want = ("sad" if mood in ("sad", "uneasy") else "angry") + ("_talk" if mouth > .15 else "")
     elif mouth > .15:
         want = "talk"
     else:
@@ -1224,10 +1227,13 @@ def frame(S, i):
         r0 = S.real(t)
         n = S.vd.get(k, 2.0) * 30 + 8
         if 0 <= i - r0 + 2 < n + 2 and sb and S.phude:
-            D.text(f, S.subs.get(k) or sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 1540 if TALL else 962, round((56 if TALL else 48) * S.sub_size / 100))
+            y = Ht * S.sub_pos // 100 if S.sub_pos else 1540 if TALL else 962
+            D.text(f, S.subs.get(k) or sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), y, round((56 if TALL else 48) * S.sub_size / 100), centred=TALL or S.sub_pos > 0)
     for t0, t1, tx, y, sz, col in S.txt:
         if t0 <= q < t1:
             D.text(f, tx, min(1, (q - t0) / 14, (t1 - q) / 12), y, sz, col)
+    if S.closing and i >= S.closing[0]:
+        f = closing.draw(S, f, i)
     if i < S.fin:
         f = blend(f, (S.fcol,) * 3, 1 - i / S.fin)
     if S.fout and S.N - i <= S.fout:

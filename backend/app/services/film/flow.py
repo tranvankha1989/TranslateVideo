@@ -166,3 +166,14 @@ def unexplained(s: FilmScene) -> str:
         if b.type == "hurt" and not told and not any(x.target == b.who and x.type in ("fight", "special", "shoot", "finish") for x in s.beats[:k]):
             return "Có người bị thương mà người xem không biết vì sao. Thêm một đòn trúng người đó, hoặc một câu nói tới vết thương cũ trước lúc ấy."
     return ""
+
+
+BACK = re.compile(r"đường về|(?:quay|trở) (?:về|lại) (?:làng|núi|nhà|môn phái|sơn môn|trại|thành)", re.I)
+ONWARD = re.compile(r"lên đường|tiếp tục đi|đi tiếp|khởi hành", re.I)
+
+
+def heading(s: FilmScene, now: int) -> int:
+    """Chuyến đi đang về phía nào khi vào cảnh này: đi tới thì sang phải, đường về thì sang trái, không nói gì thì giữ nguyên."""
+    if any(p.sign in ("journey", "fly") for b in s.beats for p in b.pics) or ONWARD.search(f"{s.title}. {s.caption}"):
+        return 1
+    return -1 if BACK.search(f"{s.title}. {s.caption}. {s.context}") else now

@@ -48,6 +48,8 @@ interface MusicDraft {
   length: SongLength;
   /** Viết kỹ: 2 bản nháp + giám khảo AI chấm chéo (chậm hơn, tốn nhiều lượt Gemini hơn). */
   careful: boolean;
+  /** Hát xong thì dừng cho người dùng duyệt giọng từng câu, chưa ghép nhạc. */
+  byLine: boolean;
   title: string;
   lyrics: string;
   style: MusicStyleSelection;
@@ -91,7 +93,6 @@ interface MusicState extends PersistedMusic {
   /** Lưu prompt phong cách; trùng tên thì ghi đè (sửa rồi lưu lại). */
   saveStyle: (name: string, prompt: string) => SavedStyle;
   removeStyle: (id: string) => void;
-  resetStyle: () => void;
   loadOptions: () => Promise<void>;
   refreshTracks: () => Promise<void>;
   /** force = gọi thật tới máy chủ, kể cả khi việc đó bật máy Modal (tính tiền). */
@@ -123,6 +124,7 @@ export const useMusicStore = create<MusicState>()(
       idea: "",
       length: "full",
       careful: true,
+      byLine: true,
       title: "",
       lyrics: "",
       style: EMPTY_STYLE,
@@ -147,7 +149,6 @@ export const useMusicStore = create<MusicState>()(
 
       setDraft: (patch) => set(patch),
       setStyle: (patch) => set((s) => ({ style: { ...s.style, ...patch } })),
-      resetStyle: () => set({ style: EMPTY_STYLE }),
 
       saveStyle: (name, prompt) => {
         const cleanName = name.trim().slice(0, 48) || "Phong cách của tôi";
@@ -240,7 +241,7 @@ export const useMusicStore = create<MusicState>()(
       },
 
       generate: async () => {
-        const { title, lyrics, style, idea, cot, variants, seed, singerId } = get();
+        const { title, lyrics, style, idea, cot, variants, seed, singerId, byLine } = get();
         set({ isGenerating: true });
         try {
           const res = await musicApi.generate({
@@ -252,6 +253,7 @@ export const useMusicStore = create<MusicState>()(
             variants,
             seed,
             singer_id: singerId,
+            by_line: byLine,
           });
           // Lời và phong cách giữ nguyên để sửa rồi tạo lại; soạn bài khác thì bấm "Bài mới"
           set((s) => ({ tracks: [...res.tracks, ...s.tracks], aiDrafted: false }));
@@ -366,6 +368,7 @@ export const useMusicStore = create<MusicState>()(
         idea: s.idea,
         length: s.length,
         careful: s.careful,
+        byLine: s.byLine,
         title: s.title,
         lyrics: s.lyrics,
         style: s.style,

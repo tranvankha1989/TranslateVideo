@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
@@ -33,7 +33,22 @@ export default function MusicStudio() {
   const [filter, setFilter] = useState<"all" | "favorite">("all");
   const [now, setNow] = useState(() => Date.now() / 1000);
 
-  const hasActive = tracks.some((t) => isActive(t.status));
+  // Thanh nút dưới đáy: bám màn hình, rộng đúng bằng khung soạn bài (thanh bên có thể thu gọn)
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [barBox, setBarBox] = useState<{ left: number; width: number }>();
+  const composeRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setBarBox({ left: r.left, width: r.width });
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    watch.observe(document.body);
+    return () => watch.disconnect();
+  }, []);
+
+  const hasActive = tracks.some((t) => isActive(t.status) || t.singing != null);
 
   useEffect(() => {
     loadOptions().catch(() => toast.error("Không tải được danh sách phong cách nhạc. Backend có đang chạy không?"));
@@ -89,7 +104,7 @@ export default function MusicStudio() {
   );
 
   return (
-    <div className="w-full max-w-[1600px] 2k:max-w-[2000px] mx-auto flex flex-col gap-6 animate-in fade-in duration-500">
+    <div className="w-full max-w-[1600px] 2k:max-w-[2000px] mx-auto pb-32 flex flex-col gap-6 animate-in fade-in duration-500">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -180,7 +195,7 @@ export default function MusicStudio() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] gap-6 items-start">
         {/* Soạn bài */}
-        <div className="glass-card rounded-2xl border border-white/5 p-5 md:p-6 flex flex-col gap-5">
+        <div ref={composeRef} className="glass-card rounded-2xl border border-white/5 p-4 md:p-6 flex flex-col gap-4">
           <div role="tablist" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/5 border border-white/5">
             {(
               [
@@ -206,7 +221,7 @@ export default function MusicStudio() {
               </button>
             ))}
           </div>
-          {tab === "idea" ? <IdeaTab /> : <CustomTab />}
+          {tab === "idea" ? <IdeaTab bar={barSlot} /> : <CustomTab bar={barSlot} />}
         </div>
 
         {/* Danh sách bài */}
@@ -254,6 +269,13 @@ export default function MusicStudio() {
           </div>
         </div>
       </div>
+
+      {/* Nút chính (Phân tích ý tưởng / Tạo nhạc) luôn thấy được, không phải kéo xuống cuối trang */}
+      <div
+        ref={setBarSlot}
+        style={barBox}
+        className="fixed bottom-16 md:bottom-0 z-30 rounded-t-2xl border border-b-0 border-white/10 bg-[#0d1322]/95 backdrop-blur shadow-2xl p-4 md:px-6"
+      />
 
       {showSettings && (
         <div

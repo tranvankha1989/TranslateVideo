@@ -9,7 +9,7 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Optional
 from uuid import uuid4
@@ -17,7 +17,7 @@ from uuid import uuid4
 from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
-from . import armory, joins, load, store
+from . import armory, joins, load, store, timing
 from .engine import arms
 from .engine.director import VIEW
 from .importer import MAX_TEXT, Importer, save_plan
@@ -306,7 +306,7 @@ class FilmManager:
         cast = set(store.cast_ids(scene, weapons))
         return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
-                "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "tall": project.aspect == "portrait", "genre": project.genre, **more}
+                "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "sub_pos": episode.sub_pos, "tall": project.aspect == "portrait", "genre": project.genre, **more}
 
     @staticmethod
     def _fresh(folder: Path) -> Path:
@@ -587,6 +587,17 @@ class FilmManager:
                                            "files_dir": str(store.files_dir(project_id))}, folder, "Đoạn chuyển cảnh", lambda a, k=k: .5 * (k + a) / len(scenes))
                 folders.insert(len(hows) - 1, (folder, b))
                 hows.append("dissolve")
+            if episode.soft_end:
+                end, before = episode.scenes[-1], scenes[-1][1]
+                spec = {"seconds": timing.closing_seconds(episode.end_text), "text": episode.end_text.strip()}
+                folder = scene_dir(project_id, f"ket_{episode_id}") / f"phim-{digest(store.ENGINE_VERSION, store.CLOSING_VERSION, before.name, spec, *store.shape(project))}"
+                if not (folder / "scene.mp4").is_file():
+                    voices = {b.id: str(await asyncio.to_thread(read_line, project_id, b.text, store.speaker(project, b), b.emotion, b.take))
+                              for b in end.beats if b.type in ("say", "narrate") and b.text.strip()}
+                    await self._film(job, self._spec(project, episode, end, weapons[end.id], voices=voices, closing=spec), folder, "Đoạn khép tập", lambda a: .5 * a)
+                folders.append((folder, end))
+                now = store.video_hash(project, episode, end, weapons[end.id])
+                hows.append("none" if before.name == f"phim-{now}" else "dissolve")  # cảnh dựng bằng cách vẽ cũ thì hoà hình cho khỏi giật
             if last:  # chuyện đã hết, hình tối hẳn rồi mới tới lời mời
                 folders.append((last, episode.scenes[-1]))
                 hows.append("black")
@@ -596,11 +607,11 @@ class FilmManager:
             job.report("Ghép nhạc nền", .55)
             work_dir = self._fresh(project_dir(project_id) / f"ghep-{episode_id}")
             try:
-                items = [self._audio_part(project_id, f, s) for f, s in folders]
+                items = [{**self._audio_part(project_id, f, s), "closing": f.parent.name.startswith("ket_")} for f, s in folders]
                 await asyncio.to_thread(self._worker, job, {"kind": "join", "scenes": items, "out": str(work_dir / "mix.wav")}, work_dir)
                 job.report("Nối các cảnh", .85)
                 name = f"tap{number}_{final[:8]}.mp4"
-                clips = [{"mp4": str(f / "scene.mp4"), "frames": i["frames"], "how": how} for (f, _), i, how in zip(folders, items, hows)]
+                clips = [{"mp4": str(f / "scene.mp4"), "frames": i["frames"], "how": how, "closing": i["closing"]} for (f, _), i, how in zip(folders, items, hows)]
                 await asyncio.to_thread(self._worker, job, {"kind": "splice", "clips": clips, "out_dir": str(work_dir), "ffmpeg": FFMPEG}, work_dir)
                 await asyncio.to_thread(self._mux_episode, work_dir, sum(i["frames"] for i in items) / 30)
                 if project.logo:
@@ -616,7 +627,8 @@ class FilmManager:
                 e.output = FilmOutput(file=name, content_hash=final, seconds=round(sum(i["frames"] for i in items) / 30, 1),
                                       created_at=time.strftime("%Y-%m-%dT%H:%M:%S"))
                 if old and old != name:
-                    (project_dir(project_id) / Path(old).name).unlink(missing_ok=True)
+                    with suppress(OSError):  # bản cũ đang mở xem thì để đó, bản mới vẫn dùng được
+                        (project_dir(project_id) / Path(old).name).unlink(missing_ok=True)
 
             store.change(project_id, put)
             label = re.sub(r'[\\/:*?"<>|]+', " ", f"{project.name} - Tap {number}").strip()

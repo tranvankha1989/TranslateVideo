@@ -88,7 +88,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   );
 
   const setMeta = useCallback(
-    async (patch: Partial<Pick<FilmEpisode, "title" | "summary" | "source" | "title_card" | "subtitles" | "sub_lang" | "sub_size" | "english">>) => {
+    async (patch: Partial<Pick<FilmEpisode, "title" | "summary" | "source" | "title_card" | "soft_end" | "end_text" | "subtitles" | "sub_lang" | "sub_size" | "sub_pos" | "english">>) => {
       try {
         accept(await filmApi.updateEpisode(projectId, episodeId, patch));
       } catch (e) {

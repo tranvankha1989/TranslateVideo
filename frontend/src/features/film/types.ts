@@ -205,6 +205,8 @@ export interface FilmBeat {
   item: Item | null;
   /** Bước "Làm việc": việc gì. */
   doing: Doing | null;
+  /** "Đi tiếp": đi về phía nào; null là theo hướng của cả chuyến đi. */
+  way: "left" | "right" | null;
   /** Tung chưởng: ai lao ra đỡ thay cho đối thủ. */
   shield: string | null;
   /** Tung chưởng: trúng cả nhóm đứng quanh đối thủ. */
@@ -265,11 +267,16 @@ export interface FilmEpisode {
   source: string;
   minutes: number;
   title_card: boolean;
+  soft_end: boolean;
+  /** Chữ hiện lúc khép tập, trống là không hiện. */
+  end_text: string;
   subtitles: boolean;
   /** Giọng đọc luôn là tiếng Việt, phụ đề chọn riêng. */
   sub_lang: "vi" | "en";
   /** Cỡ phụ đề, phần trăm. */
   sub_size: number;
+  /** Chỗ đặt phụ đề: phần trăm từ mép trên tới giữa dòng chữ; 0 là chỗ mặc định. */
+  sub_pos: number;
   /** Câu tiếng Việt (đã gộp khoảng trắng) và phụ đề tiếng Anh của nó. */
   english: Record<string, string>;
   scenes: FilmScene[];

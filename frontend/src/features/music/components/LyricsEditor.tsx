@@ -1,7 +1,6 @@
 import { useRef } from "react";
 import { SECTION_TAGS } from "../types";
-import { useMusicStore } from "@/store/useMusicStore";
-import { estimateSongSeconds, formatDuration, genSeconds, hostLabel } from "../utils";
+import { estimateSongSeconds, formatDuration } from "../utils";
 
 interface LyricsEditorProps {
   value: string;
@@ -11,8 +10,6 @@ interface LyricsEditorProps {
 
 export function LyricsEditor({ value, onChange, disabled }: LyricsEditorProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const health = useMusicStore((s) => s.health);
-  const withSinger = useMusicStore((s) => Boolean(s.singerId));
 
   const insertTag = (tag: string) => {
     const el = ref.current;
@@ -61,17 +58,12 @@ export function LyricsEditor({ value, onChange, disabled }: LyricsEditorProps) {
         onChange={(e) => onChange(e.target.value)}
         spellCheck={false}
         placeholder={"[Verse]\nCâu hát thứ nhất\nCâu hát thứ hai\n\n[Chorus]\nĐiệp khúc..."}
-        className="min-h-[300px] bg-surface-dim border border-white/10 rounded-xl px-4 py-3 text-sm leading-relaxed text-on-surface font-mono-data focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 resize-y disabled:opacity-60"
+        className="min-h-[240px] h-[36vh] bg-surface-dim border border-white/10 rounded-xl px-4 py-3 text-sm leading-relaxed text-on-surface font-mono-data focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 resize-y disabled:opacity-60"
       />
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant">
         {songSeconds > 0 ? (
           <span>
             Bài dài khoảng <b className="text-on-surface">{formatDuration(songSeconds)}</b>
-            {" · "}tạo mất khoảng{" "}
-            <b className="text-on-surface">
-              {Math.ceil(genSeconds(songSeconds, withSinger) / 60)} phút
-            </b>{" "}
-            trên {hostLabel(health)}, tính theo card T4
           </span>
         ) : (
           <span>Độ dài bài phụ thuộc vào lời: càng nhiều câu hát, bài càng dài.</span>

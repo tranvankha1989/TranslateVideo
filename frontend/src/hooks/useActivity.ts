@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { isActive } from "@/features/music/types";
+import { STAGE_LABELS } from "@/features/music/utils";
 import { STEP_LABELS } from "@/features/video-translate/types";
 import { useActivityStore } from "@/store/useActivityStore";
 import { isJobActive, useFilmStore } from "@/store/useFilmStore";
@@ -36,7 +37,9 @@ export function useActivity(): Activity[] {
     .filter(isJobActive)
     .map((j) => ({ id: j.id, label: j.label, percent: Math.round(j.progress * 100), to: `/film/${j.project_id}${j.episode_id ? `/${j.episode_id}` : ""}` }));
   for (const t of tracks)
-    if (isActive(t.status)) found.push({ id: t.id, label: `Bài hát "${t.title}"${t.stage ? `: ${t.stage}` : ""}`, percent: Math.round(t.progress), to: "/music" });
+    if (isActive(t.status)) found.push({ id: t.id, label: `Bài hát "${t.title}"${t.stage ? `: ${STAGE_LABELS[t.stage] ?? t.stage}` : ""}`, percent: Math.round(t.progress), to: "/music" });
+  for (const t of tracks)
+    if (t.singing != null) found.push({ id: `line-${t.id}`, label: `Hát lại câu trong bài "${t.title}"`, percent: Math.round(t.singing), to: "/music" });
   if (writing) found.push({ id: "lyrics", label: lyrics?.label || "AI đang viết lời", percent: lyrics?.total ? Math.round((lyrics.step / lyrics.total) * 100) : null, to: "/music" });
   if (speaking)
     found.push({ id: "speech", label: spoken.total ? `Đang tạo giọng đọc, câu ${spoken.current}/${spoken.total}` : "Đang tạo giọng đọc", percent: spoken.total ? Math.round((spoken.current / spoken.total) * 100) : null, to: "/" });

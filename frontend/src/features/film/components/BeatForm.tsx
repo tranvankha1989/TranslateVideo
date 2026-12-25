@@ -146,7 +146,16 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
       )}
       {t === "act" && (
         <Field label="Làm gì">
-          <Select value={beat.doing ?? "look"} options={DOING_LABELS} onChange={(doing) => onChange({ doing, target: doing === "bow" || PAIRED.includes(doing) ? beat.target ?? characters.find((c) => c.id !== beat.who)?.id ?? null : null })} />
+          <Select value={beat.doing ?? "look"} options={DOING_LABELS} onChange={(doing) => onChange({ doing, way: null, target: doing === "bow" || PAIRED.includes(doing) ? beat.target ?? characters.find((c) => c.id !== beat.who)?.id ?? null : null })} />
+        </Field>
+      )}
+      {t === "act" && beat.doing === "walk" && (
+        <Field label="Đi về hướng">
+          <Select
+            value={beat.way ?? "auto"}
+            options={{ auto: "Theo chuyến đi (tự nhớ)", right: "Sang phải", left: "Sang trái (quay về)" }}
+            onChange={(way) => onChange({ way: way === "auto" ? null : way })}
+          />
         </Field>
       )}
       {t === "get_weapon" && (

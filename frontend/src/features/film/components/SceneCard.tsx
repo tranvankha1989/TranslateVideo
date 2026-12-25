@@ -277,7 +277,7 @@ export function SceneCard(props: SceneCardProps) {
       {showVideo && video ? (
         <video src={video} controls className={cn("rounded-xl bg-black", project.aspect === "portrait" ? "aspect-[9/16] h-[70vh] max-w-full" : "w-full max-w-5xl aspect-video")} />
       ) : (
-        <div className={cn("grid grid-cols-1 gap-4 items-start", project.aspect === "portrait" ? "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "md:grid-cols-2 2xl:grid-cols-3", rewriting && "opacity-50")}>
+        <div className={cn("grid grid-cols-1 gap-4", project.aspect === "portrait" ? "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "md:grid-cols-2 2xl:grid-cols-3", rewriting && "opacity-50")}>
           {scene.beats.map((b, i) => (
             <ComicPanel
               key={b.id}

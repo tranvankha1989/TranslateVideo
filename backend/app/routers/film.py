@@ -495,7 +495,8 @@ def create_episode(pid: str, req: CreateEpisodeRequest):
         def put(p: FilmProject):
             last = p.episodes[-1] if p.episodes else None
             if last:
-                episode.subtitles, episode.sub_lang, episode.sub_size = last.subtitles, last.sub_lang, last.sub_size
+                episode.subtitles, episode.sub_lang, episode.sub_size, episode.sub_pos = last.subtitles, last.sub_lang, last.sub_size, last.sub_pos
+                episode.soft_end = last.soft_end
             else:
                 episode.sub_size = store.NEW_SUB_SIZE
                 if req.can_translate or gemini_keys.resolve(None):

@@ -477,7 +477,7 @@ const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g,
 export function newBeat(type: BeatType, who: string | null, target: string | null): FilmBeat {
   return {
     id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, sound: null, form: null, take: 0,
-    how: null, item: type === "give" ? "pouch" : null, doing: type === "act" ? "look" : null, shield: null, area: false, pics: [],
+    how: null, item: type === "give" ? "pouch" : null, doing: type === "act" ? "look" : null, way: null, shield: null, area: false, pics: [],
     who: NO_ACTOR.includes(type) ? null : who,
     target: NEEDS_TARGET.includes(type) && type !== "act" ? target : null,
     weapon: type === "get_weapon" ? "sword" : "none",

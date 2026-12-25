@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
-import type { MusicOptionGroup, StyleGroupKey } from "../types";
+import { EMPTY_STYLE, type MusicOptionGroup, type MusicStyleSelection, type StyleGroupKey } from "../types";
 import { moodsClash } from "../utils";
 
 const MULTI_LIMIT = 3;
@@ -42,7 +42,6 @@ export function StylePanel({ only, showAdvanced = false }: StylePanelProps) {
   const options = useMusicStore((s) => s.options);
   const style = useMusicStore((s) => s.style);
   const setStyle = useMusicStore((s) => s.setStyle);
-  const resetStyle = useMusicStore((s) => s.resetStyle);
 
   if (!options) {
     return (
@@ -80,15 +79,16 @@ export function StylePanel({ only, showAdvanced = false }: StylePanelProps) {
     }
   };
 
-  const hasAny =
-    !!style.genre ||
-    !!style.vocal ||
-    !!style.arc ||
-    !!style.tempo ||
-    !!style.bpm ||
-    style.timbres.length + style.techniques.length + style.emotions.length > 0 ||
-    !!style.instruments.trim() ||
-    !!style.extra.trim();
+  // Chỉ bỏ những gì đang hiện ở đây: lựa chọn ở bước khác thì giữ nguyên
+  const shown: (keyof MusicStyleSelection)[] = [
+    ...groups.map((g) => g.key),
+    ...(showAdvanced ? (["bpm", "instruments", "extra"] as const) : []),
+  ];
+  const hasAny = shown.some((k) => {
+    const v = style[k];
+    return Array.isArray(v) || typeof v === "string" ? v.length > 0 : !!v;
+  });
+  const clearShown = () => setStyle(Object.fromEntries(shown.map((k) => [k, EMPTY_STYLE[k]])));
 
   return (
     <div className="flex flex-col gap-4">
@@ -228,7 +228,7 @@ export function StylePanel({ only, showAdvanced = false }: StylePanelProps) {
       {hasAny && (
         <button
           type="button"
-          onClick={resetStyle}
+          onClick={clearShown}
           className="self-start text-xs text-on-surface-variant hover:text-error transition-colors cursor-pointer flex items-center gap-1"
         >
           <span className="material-symbols-outlined text-[16px]">restart_alt</span>

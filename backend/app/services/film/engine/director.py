@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, camera, elements, gear, genres, moves, noises, props, tactics, vfx, weather, wounds
+from . import arms, camera, closing, elements, gear, genres, moves, noises, props, tactics, vfx, weather, wounds
 from .backgrounds import base, is_dark, place_key
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
 from .motion import CHEST, HEAD, HIP, LH, NECK, RE, RF, RH, RUN_CYCLE, WALK_CYCLE, fit, pose, ss
@@ -24,13 +24,23 @@ KICK = [("135_07", 17, 30.5, 44, HEAD), ("135_11", 72, 84.5, 100, CHEST)]
 # Các kiểu binh khí chạm nhau: độ cao điểm chạm so với cổ; góc lưỡi lúc chạm và lúc vung của người đánh, của người đỡ
 CLASH = [(6, (50, 128), (52, 8)), (26, (-10, 96), (80, 28)), (-70, (-40, 44), (-36, -100)), (14, (22, 150), (64, -30))]
 EYES = {"angry": "angry", "scared": "wide", "surprised": "wide", "sad": "normal", "calm": "normal", "normal": "normal"}
+MILD = {"scared": "uneasy", "surprised": "normal"}  # nói bình thường thì chỉ lo lắng, để ý; chưa tới mức trợn mắt há miệng
+SHOCK = 24  # khung: giật mình thật thì cũng chỉ thoáng qua
+
+
+def startled(text: str) -> bool:
+    """Câu này có phải lúc giật mình, hoảng hốt thật không."""
+    return "!" in text
+
+
 AWAKE = "*"  # hậu tố trong sổ vũ khí: người này đang mang hình thái nào
 WOUND, POSE, FOE = "!", "^", "~"  # mức bị thương (1..3), đang "kneel" hay "down", thuộc phe phản diện
 PLACE = "@"  # nơi diễn ra cảnh trước: sang nơi khác thì không còn nằm hay quỳ nữa
 MARKS = (AWAKE, WOUND, POSE, FOE, "=", "+")
 ICE, EXTRA, SIDE = "=", "&", "%"  # đang bị đóng băng; người đứng đó mà không có việc; lời tả đặt ai bên trái (-1), giữa (0), phải (1)
 VIEW = "$"  # góc nhìn thứ mấy của nơi này, để hai cảnh cùng một chỗ không trông y hệt
-STAGE = (EXTRA, SIDE, VIEW)
+HEADING = ">"  # chuyến đi đang về phía nào: 1 sang phải, -1 sang trái (đường về)
+STAGE = (EXTRA, SIDE, VIEW, HEADING)
 SORE = "+"  # vết thương nằm ở cánh tay
 ORDER = "#"  # trong sổ vũ khí: thứ tự đứng từ trái sang phải lúc hết cảnh trước, để sang cảnh sau không ai nhảy bên
 RISE = ("enter", "leave", "fight", "shoot", "special", "finish", "get_up", "get_weapon", "awaken", "calm_down", "break_weapon", "train")
@@ -326,14 +336,14 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
 
 
 class Director:
-    def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None, sub_size=100):
+    def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None, sub_size=100, sub_pos=0):
         self.files, self.cache, self.genre_id = files_dir, cache_dir, genre
         self.scene, self.weapons = scene, dict(weapons)
         place = place_key(scene.get("background") or "sunset", scene.get("hour"))
         key = "image" if "image" in art else place
         self.S = S = Canh(scene.get("id", "canh"), key, art)
         S.vd, S.env = {k: v[0] for k, v in voices.items()}, {k: v[1] for k, v in voices.items()}
-        S.phude, S.sub_size = bool(subtitles), sub_size
+        S.phude, S.sub_size, S.sub_pos = bool(subtitles), sub_size, sub_pos
         S.subs = subtitles if isinstance(subtitles, dict) else {}  # phụ đề tiếng khác, theo mã của bước
         S.genre = self.genre = genres.style(genre)
         self.foes = {k[:-1] for k in weapons if k.endswith(FOE)}
@@ -349,6 +359,7 @@ class Director:
         self.last_look = None
         self.beats, self.shots, self.now = [], {}, 0  # cách quay từng câu thoại, đang ở bước thứ mấy
         self.trace = None  # dấu vết trên đất của cảnh này: (loại, chính giữa ở đâu)
+        self.closing = None  # {seconds, text}: vẽ thêm đoạn khép tập
         self.offer = None  # (người đưa, người nhận, món đồ) khi câu nói kế tiếp chính là lúc đưa
         S.rain = 1 if scene.get("rain") or key == "harbor" else 0
         self.marks: dict[str, float] = {}  # bước -> mốc đẹp nhất để làm khung truyện tranh
@@ -410,10 +421,15 @@ class Director:
         if S.end > 420:
             for k, name in enumerate(far):
                 S.sfx.append((S.end * (.3 + .45 * k), name, .3, -.6 if k % 2 else .6))
+        story = S.end
+        if self.closing:  # đoạn khép tập diễn tiếp ngay sau cảnh cuối, xem closing.py
+            S.end += self.closing["seconds"] * 30
         S.bar = S.bar or [(0, 1)]
         weather.setup(S, self.scene)
         S.cams.sort(key=lambda c: c[0])
         S.xong()
+        if self.closing:
+            closing.setup(S, S.real(story), self.closing["text"])
         for a in S.nv:
             a.windy = S.wind > 0
             if a.look.get("scarf"):
@@ -553,7 +569,7 @@ class Director:
 
     def _face(self, a, b, t):
         f = 1 if b.x(t) >= a.x(t) else -1
-        if a.f(t) != f and self.state[a.id] == "stand":
+        if a.f(t) != f and self.state[a.id] != "down":  # đang quỳ vẫn xoay lại nhìn người nói chuyện với mình
             a.face.append((t, f))
             a.face.sort(key=lambda k: k[0])
 
@@ -849,8 +865,12 @@ class Director:
             self._attend(a, o, t)
         self._idle(who, t, 10)
         emo = b.get("emotion") or "normal"
-        a.eye.append((t, EYES.get(emo, "normal")))
-        a.mood.append((t, emo))
+        shock = emo in ("scared", "surprised") and startled(text)
+        a.eye.append((t, EYES.get(emo, "normal") if shock or emo not in ("scared", "surprised") else "normal"))
+        a.mood.append((t, emo if shock else MILD.get(emo, emo)))
+        if shock:  # giật mình chỉ trong chốc lát, rồi mặt dịu lại chứ không trợn mắt suốt cả câu
+            a.eye.append((t + SHOCK, "normal"))
+            a.mood.append((t + SHOCK, MILD[emo]))
         self.last_speaker, self.shot_no = who, self.shot_no + 1
         stroll = self._stroll(a, self.on.get(o), t) if o and not b.get("give") else None
         give, self.offer = self.offer if b.get("give") else None, None
@@ -869,7 +889,7 @@ class Director:
             self._idle(who, stop, 10)
             self._face(a, self.on[o], stop)
         elif self.state[who] == "stand":
-            if emo == "angry" and o and not give:
+            if emo == "angry" and o and not give and self._rivals(who, o):  # giận đồng đội thì không chĩa vũ khí vào nhau
                 other = self.on[o]
                 if self.weapons.get(who) in BLADES and self._armed(who):  # vũ khí sẵn trên tay thì chĩa thẳng vào đối thủ
                     self._hold(who, t + 8, "point")
@@ -877,7 +897,7 @@ class Director:
                 else:
                     a.aim(t + 12, min(end, t + 60), "L", lambda q, other=other: other.at(q)[NECK])
                 a.hits.append((t + 8, -9, 40))
-            elif emo in ("scared", "surprised") and not give:
+            elif shock and not give:
                 a.move(t + 4, t + 16, a.x(t) - a.f(t) * 34, "out")
         a.eye.append((end + 6, "normal"))
         a.mood.append((end + 6, "normal"))
@@ -891,7 +911,9 @@ class Director:
             return None
         x, there = a.x(t), o.x(t)
         way = 1 if there > x else -1
-        goal = there - way * 250 if abs(there - x) > 420 else x - way * 170
+        if abs(there - x) <= 420:  # đang đứng gần thì ở yên, bước ra là quay lưng lại với người ta
+            return None
+        goal = there - way * 250
         lo, hi = sorted((x, goal))
         if abs(goal - x) < 90 or not self.limit[0] < goal < self.limit[1] or any(lo - 170 < p.x(t) < hi + 170 for p in self.on.values() if p not in (a, o)):
             return None
@@ -923,7 +945,10 @@ class Director:
     def _attend(self, a, o, t):
         """Người đứng cạnh quay sang nhìn ai đang nói, mỗi người chậm một nhịp; nhưng không quay lưng lại với địch."""
         for k, x in enumerate(x for x in self.on.values() if x is not a and x.id != o):
-            if self.state[x.id] == "stand" and not any(self._rivals(x.id, r.id) and (r.x(t) - x.x(t)) * x.f(t) > 0 for r in self.on.values()):
+            ahead = lambda r: (r.x(t) - x.x(t)) * x.f(t) > 0
+            if o in self.on and ahead(self.on[o]) and not self._rivals(x.id, o):  # đang nhìn một trong hai người nói chuyện rồi thì không xoay qua xoay lại
+                continue
+            if self.state[x.id] == "stand" and not any(self._rivals(x.id, r.id) and ahead(r) and self.state[r.id] == "stand" and not r.ice for r in self.on.values()):
                 self._face(x, a, t + 10 + 7 * k)
 
     def _point(self, a, o, text, t, end):
@@ -1047,9 +1072,9 @@ class Director:
 
     def _act_look(self, a, v, t):
         f = a.f(t)
-        a.eye += [(t, "wide"), (t + 58, "normal")]
-        a.face += [(t + 14, -f), (t + 42, f)]
-        a.face.sort(key=lambda k: k[0])
+        if len(self.on) == 1:  # đứng với người khác thì chỉ đưa mắt nhìn, không quay lưng lại với họ
+            a.face += [(t + 14, -f), (t + 42, f)]
+            a.face.sort(key=lambda k: k[0])
         a.looks += [(t + 2, t + 12, .10), (t + 20, t + 36, .12), (t + 48, t + 58, .06)]
         self._cam(t, "cat", camera.face(a, t, camera.MEDIUM, .0016))
         self.S.sfx += [(t + 14, "cloth", .45, 0), (t + 42, "cloth", .4, 0)]
@@ -1160,11 +1185,11 @@ class Director:
         """Cả nhóm cùng đi một đoạn: khoảng cách giữa họ giữ nguyên, máy quay trôi theo, nền phía sau chạy."""
         group = [o for o in self.on.values() if self.state[o.id] == "stand" and (o is a or not self._rivals(o.id, a.id))]
         mid = sum(o.x(t) for o in group) / len(group)
-        others = [o.x(t) for o in self.on.values() if o not in group]
-        way = a.f(t) if not others else (1 if sum(others) / len(others) < mid else -1)
+        others = [o.x(t) for o in self.on.values() if o not in group and self._rivals(o.id, a.id)]
+        # Hướng đi theo cả chuyến, không theo hướng mặt đang quay: cảnh trước đi sang phải thì cảnh này vẫn sang phải
+        told = {"left": -1, "right": 1}.get(self.beats[self.now].get("way"))
+        way = told or self.weapons.get(HEADING, 1) if told or not others else (1 if sum(others) / len(others) < mid else -1)
         room = min((self.limit[1] - o.x(t)) if way > 0 else (o.x(t) - self.limit[0]) for o in group)
-        if room < 260 and not others:
-            way, room = -way, min((self.limit[1] - o.x(t)) if way < 0 else (o.x(t) - self.limit[0]) for o in group)
         go = min(430, max(0, room - 20))
         if go < 60:
             return self._act_look(a, v, t)
@@ -1329,7 +1354,9 @@ class Director:
         o = self._other(who)
         if o:
             self._face(a, self.on[o], end + 1)
-            self._face(self.on[o], a, self.t + 10)
+            x = self.on[o]
+            if self._rivals(x.id, who) or not any((y.x(self.t) - x.x(self.t)) * x.f(self.t) > 0 for y in self.on.values() if y not in (a, x)):
+                self._face(x, a, self.t + 10)  # đang đứng nhìn người khác thì đồng đội tới sau không làm mình quay lưng đi
         self.t = end + 8
 
     def do_leave(self, b):

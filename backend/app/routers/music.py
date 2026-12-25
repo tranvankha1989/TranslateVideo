@@ -24,7 +24,10 @@ from app.schemas.music import (
     MusicWorkerGpu,
     MusicWorkerHealth,
     SingerVoice,
+    SingLineRequest,
+    SongLinesResponse,
     TestMusicWorkerRequest,
+    UpdateLineRequest,
     UpdateMusicSettingsRequest,
     UpdateMusicTrackRequest,
     WriteLyricsRequest,
@@ -39,6 +42,8 @@ from app.services.music.singer_service import (
     get_singer,
     list_singers,
 )
+from app.services.music.song_audio import SongAudioError
+from app.services.music.song_lines import LineError
 from app.services.music.style_builder import get_options
 from app.services.music.worker_client import (
     MusicWorkerClient,
@@ -276,6 +281,65 @@ async def music_tracks():
 async def music_update_track(track_id: str, body: UpdateMusicTrackRequest):
     _track_or_404(track_id)
     return music_manager.update(track_id, body.title, body.favorite)
+
+
+# ── Duyệt từng câu ──────────────────────────────────────────────────────────
+@router.get("/tracks/{track_id}/lines", response_model=SongLinesResponse)
+async def music_lines(track_id: str):
+    _track_or_404(track_id)
+    try:
+        return music_manager.lines.view(track_id)
+    except LineError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/tracks/{track_id}/lines/{n}", response_model=SongLinesResponse)
+def music_update_line(track_id: str, n: int, body: UpdateLineRequest):
+    _track_or_404(track_id)
+    try:
+        music_manager.lines.update(track_id, n, body.chosen, body.ok, body.start, body.end)
+        return music_manager.lines.view(track_id)
+    except LineError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/tracks/{track_id}/lines/approve", response_model=SongLinesResponse)
+def music_approve_lines(track_id: str):
+    _track_or_404(track_id)
+    try:
+        music_manager.lines.approve_all(track_id)
+        return music_manager.lines.view(track_id)
+    except LineError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/tracks/{track_id}/lines/{n}/sing", response_model=SongLinesResponse)
+async def music_sing_line(track_id: str, n: int, body: SingLineRequest):
+    _track_or_404(track_id)
+    try:
+        await music_manager.lines.sing(music_manager.get(track_id), n, body.text, body.count)
+        return music_manager.lines.view(track_id)
+    except LineError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except WorkerError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/tracks/{track_id}/lines/{n}/cancel", response_model=SongLinesResponse)
+async def music_cancel_line(track_id: str, n: int):
+    _track_or_404(track_id)
+    await music_manager.lines.cancel(track_id, n)
+    return music_manager.lines.view(track_id)
+
+
+@router.post("/tracks/{track_id}/publish", response_model=MusicTrack)
+async def music_publish(track_id: str):
+    """Ghép giọng đã duyệt với nhạc nền thành bài hoàn chỉnh."""
+    _track_or_404(track_id)
+    try:
+        return await music_manager.publish(track_id)
+    except (LineError, SongAudioError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/tracks/{track_id}/cancel", response_model=MusicTrack)

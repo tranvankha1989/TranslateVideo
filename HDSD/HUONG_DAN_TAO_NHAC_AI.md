@@ -194,17 +194,28 @@ Trang có hai tab, dùng theo trường hợp:
 4. Bấm **Phân tích ý tưởng**. AI soạn lời, đặt tên bài, chọn giọng hát, chất giọng, kỹ thuật, cảm xúc, nhịp độ phù hợp, rồi tự chuyển sang tab **Soạn nhạc**.
 
 ### Tab "Soạn nhạc": duyệt lại và tạo nhạc
+Tab này chia thành 4 bước: **Lời bài hát**, **Giọng hát**, **Phong cách**, **Tùy chọn**. Bấm bước nào cũng được, không cần theo thứ tự; dưới tên bước có ghi đang chọn gì.
 - **Lời bài hát**: mỗi đoạn phải có nhãn như `[Verse]`, `[Chorus]`, `[Bridge]`. Bấm các nút phía trên ô lời để chèn nhãn. Nút **AI chỉnh lời cho dễ hát** sửa lời nháp của bạn cho đều nhịp và dễ ngân. Lời ở tab này được hát **đúng nguyên văn**.
 - **Dòng nhạc**: Nhạc trẻ (V-pop), Bolero, Tình ca xưa, Trữ tình quê hương, Remix / Vinahouse, Nhạc Tết, Thiếu nhi... Mỗi dòng nhạc đã **kèm sẵn nhạc cụ phù hợp** (app hiện tên nhạc cụ bằng tiếng Việt), không cần rành nhạc cụ. Muốn thêm thì bấm các nút nhạc cụ tiếng Việt (Piano, Sáo trúc, Đàn tranh, Saxophone...).
 - **Giọng hát & cảm xúc**: chọn chất giọng (thì thầm, khàn, nội lực...), kỹ thuật (ngân rung, luyến láy, giọng gió...), cảm xúc và diễn biến bài (nhẹ → bùng nổ...). Đây là phần giúp giọng hát **có hồn, không đều đều**.
 - **Phong cách nhạc (prompt gửi cho AI)**: hiện đúng chuỗi tiếng Anh sẽ gửi cho YuE2, tự ghép từ các nút bạn chọn. Có thể sửa trực tiếp, hoặc dán prompt "Style of Music" từ Gemini/ChatGPT để dùng nguyên văn. Bấm **Dùng lại theo lựa chọn** để quay về các nút chọn.
   - Bấm **Lưu phong cách này** và đặt tên để dùng lại lần sau. Các phong cách đã lưu hiện thành nút phía trên ô: bấm để dùng, sửa rồi lưu **cùng tên** là ghi đè, bấm ✕ hai lần để xóa. Phong cách được lưu trên máy này.
 - Khi dán lời từ Gemini/ChatGPT, **xóa các dòng mô tả trong ngoặc** như `(Tiếng guitar rải chậm...)`, vì YuE2 có thể hát luôn mấy chữ đó.
-- **Nâng cao**:
+- **Tùy chọn**:
   - **Số bản**: mặc định 2 bản, chạy song song trên 2 GPU. Bạn nghe rồi giữ bản hay nhất.
   - **Soạn nhạc trước khi hát**: chọn *Kỹ* cho bài chặt chẽ nhất, *Nhanh* để tiết kiệm thời gian.
   - **Seed**: cùng seed và cùng lời sẽ cho ra bài giống nhau.
-- Bấm **Tạo nhạc** ở cuối tab.
+- Nút **Tạo nhạc** luôn nằm ở thanh dưới màn hình, đang ở bước nào cũng bấm được.
+
+### Nghe và duyệt từng câu trước khi ghép nhạc
+Ở bước **Tùy chọn**, mục **Khi hát xong** để sẵn **Duyệt từng câu trước**. Hát xong, app tách riêng giọng hát, chia theo từng câu rồi dừng lại chờ bạn:
+1. Trên bài hát, bấm **Nghe và duyệt từng câu**.
+2. Nghe từng câu chỉ có giọng hát, hoặc bấm **Nghe lần lượt**.
+3. Câu nào chưa ưng thì bấm **Sửa**, đổi lời nếu muốn, rồi cho hát lại 1–3 bản. Chỉ câu đó được hát lại, các câu khác giữ nguyên.
+4. Chọn bản hay nhất. Số **rõ chữ** là máy nghe thử và đoán, chỉ để tham khảo.
+5. Ưng hết thì bấm **Ghép nhạc và xuất bản**. Lúc này mới có bài hoàn chỉnh.
+
+Muốn app làm một mạch như trước thì chọn **Ghép nhạc luôn**. Hát lại từng câu cần máy chủ nhạc bản 1.4 trở lên; máy cũ vẫn nghe và duyệt được nhưng chưa hát lại được. Bài dùng Ca sĩ riêng chưa duyệt từng câu được.
 
 ### Ca sĩ (giọng hát riêng)
 - Ô **Ca sĩ** mở ra danh sách. **Rê chuột vào một giọng để nghe thử** trước khi chọn. *Mặc định* để AI tự chọn giọng theo dòng nhạc.

@@ -13,6 +13,11 @@ DOING = {"look": 2.2, "search": 3.0, "tend": 3.4, "lift": 2.8, "ready": 1.6, "bo
 SCENE = 1.0
 
 
+def closing_seconds(text: str) -> float:
+    """Đoạn khép tập: ở lại với nhân vật một nhịp rồi tối dần; có chữ thì thêm lúc để đọc."""
+    return 5.2 if text.strip() else 3.2
+
+
 def beat_seconds(b, speeds: dict[str, float], narrator: float) -> float:
     if b.type in ("say", "narrate"):
         n = len(b.text.split())
@@ -35,4 +40,4 @@ def scene_seconds(project: FilmProject, scene: FilmScene) -> float:
 
 
 def episode_seconds(project: FilmProject, episode: FilmEpisode) -> float:
-    return sum(scene_seconds(project, s) for s in episode.scenes) + joins.added_seconds(episode.scenes) + (3 if episode.title_card else 0) + (max(5.5, 2 + len(project.outro.text.split()) / 3.4) if project.outro else 0)
+    return sum(scene_seconds(project, s) for s in episode.scenes) + joins.added_seconds(episode.scenes) + (3 if episode.title_card else 0) + (closing_seconds(episode.end_text) if episode.soft_end and episode.scenes else 0) + (max(5.5, 2 + len(project.outro.text.split()) / 3.4) if project.outro else 0)

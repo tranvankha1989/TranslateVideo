@@ -33,7 +33,7 @@ export function useTaskWatcher() {
   const taskId = useVideoTranslateStore((s) => s.taskId);
   const isProcessing = useVideoTranslateStore((s) => s.isProcessing);
   const tracks = useMusicStore((s) => s.tracks);
-  const hasActiveTrack = tracks.some((t) => isActive(t.status));
+  const hasActiveTrack = tracks.some((t) => isActive(t.status) || t.singing != null);
 
   // Trang Dịch Video tự hỏi trạng thái khi đang mở; ở trang khác thì hỏi tại đây
   const watchVideo = isProcessing && !!taskId && pathname !== "/video-translate";
@@ -97,8 +97,9 @@ export function useTaskWatcher() {
         seenActive.current.add(t.id);
       } else if (seenActive.current.delete(t.id)) {
         if (t.status === "completed") {
-          toast.success(`Bài "${t.title}" đã tạo xong!`);
-          notifyTask("Bài hát đã tạo xong", `"${t.title}" đã sẵn sàng để nghe.`);
+          const review = t.lines === "review";
+          toast.success(review ? `Bài "${t.title}" đã hát xong. Vào nghe và duyệt từng câu nhé.` : `Bài "${t.title}" đã tạo xong!`);
+          notifyTask(review ? "Bài hát chờ bạn duyệt" : "Bài hát đã tạo xong", review ? `"${t.title}" đã hát xong, chờ duyệt từng câu.` : `"${t.title}" đã sẵn sàng để nghe.`);
         } else if (t.status === "failed") {
           toast.error(`Bài "${t.title}" tạo không thành công.`);
           notifyTask("Tạo nhạc gặp lỗi", `"${t.title}" tạo không thành công.`, "attention");

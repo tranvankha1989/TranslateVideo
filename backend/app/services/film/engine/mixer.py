@@ -131,6 +131,7 @@ class SceneMixer:
     def effect(self, name, t, g, pan):
         vary = lambda x, a=.05: _speed(x, 1 + self.rng.uniform(-a, a))
         put, pick, D = self.put, self.pick, self.S.N / 30
+        story = getattr(self.S, "closing", None)
         if name == "gun":
             put("big", vary(pick("gun"), .04), t, .85 * g, pan)
             put("fx", vary(pick("metal")), t + .55, .10, pan)
@@ -139,7 +140,7 @@ class SceneMixer:
                 x = _lp(_speed(_sound("ghost_04"), .5), 1500) * .5
             else:
                 x = _sound("fire") * .5 if name == "bed_fire" else _sound(name)
-            i = (int(self.S.N) * 7919) % len(x)  # mỗi cảnh vào từ một chỗ khác
+            i = ((story[0] if story else int(self.S.N)) * 7919) % len(x)  # mỗi cảnh vào từ một chỗ khác
             put("bed", _loop(np.roll(x, -i) if len(x) > 4 * SR else x, D, 1.), 0, .8 * g, pan)
         elif name in noises.POINTS and noises.POINTS[name][2]:
             _, _, files, loud, speed, _ = noises.POINTS[name]
@@ -288,6 +289,8 @@ def sample(name, out: Path):
 
 def scene_audio(scene, voices, wav_path: Path, duck_path: Path):
     mix, duck = SceneMixer(scene, voices).render()
+    a = scene.closing[0] * SR // 30 if scene.closing else 0  # đoạn khép tập: chỉ lấy phần sau khi cảnh cuối đã hết
+    mix, duck = mix[a:], duck[a:]
     sf.write(str(wav_path), mix.astype(np.float32), SR, subtype="FLOAT")
     np.save(str(duck_path), duck[::441].astype(np.float32))
 
@@ -374,6 +377,9 @@ def _score(parts, total):
             gain[a:b], bright[a:b] = .6 + .6 * level, np.clip(.25 + 1.1 * level, 0, 1)
             drops += [(at + int(x * SR), at + int(y * SR), w) for x, y, w in cues["drops"]]
         gain[a:b] *= p.get("music_volume", 1)
+        if p.get("closing"):  # hết lời thì nhạc dâng lên một nhịp rồi tắt dần cùng hình
+            u = np.linspace(0, 1, b - a)
+            gain[a:b] *= np.interp(u, [0, .25, .55, 1], [1, 1.45, 1.3, 0])
         source = _source(p)
         if spans and spans[-1][0] == source:
             spans[-1][2] = at + n
@@ -417,14 +423,18 @@ def _score(parts, total):
 def episode_audio(parts: list[dict], out: Path):
     """parts theo thứ tự: {wav, duck, frames, cues, music, music_file, music_volume, music_follow}."""
     mixes, ducks = [], []
-    for p in parts:
+    for p, after in zip(parts, [*parts[1:], {}]):
         n = int(round(p["frames"] / 30 * SR))
         x, _ = sf.read(p["wav"], dtype="float32", always_2d=True)
         d = np.load(p["duck"])
         x = np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n]
         a, b = min(SR // 20, n // 4), min(int(.35 * SR), n // 4)  # tiếng gió, tiếng sóng không bị cắt ngang ở chỗ nối
-        x[:a] *= np.linspace(0, 1, a, dtype=np.float32)[:, None]
-        x[n - b:] *= np.linspace(1, 0, b, dtype=np.float32)[:, None]
+        if not p.get("closing"):  # đoạn khép tập nối liền tiếng với cảnh cuối
+            x[:a] *= np.linspace(0, 1, a, dtype=np.float32)[:, None]
+        if p.get("closing"):
+            b = min(int(1.4 * SR), n // 2)
+        if not after.get("closing"):
+            x[n - b:] *= np.linspace(1, 0, b, dtype=np.float32)[:, None]
         mixes.append(x)
         ducks.append(np.interp(np.arange(n), np.arange(len(d)) * 441, d).astype(np.float32))
     mix = np.concatenate(mixes)

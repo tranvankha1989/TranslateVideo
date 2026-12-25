@@ -271,7 +271,8 @@ def apply_plan(project_id: str, req: ImportApplyRequest) -> FilmProject:
                 raise FilmError(f"\"{e.title}\" gộp lại quá dài cho một tập. Hãy tách bớt.")
             p.episodes.append(FilmEpisode(title=e.title.strip(), summary=" ".join(r.summary for r in rows)[:1500],
                                           source=source, minutes=plan.minutes, sub_lang=p.episodes[-1].sub_lang if p.episodes else "en",
-                                          sub_size=p.episodes[-1].sub_size if p.episodes else NEW_SUB_SIZE))
+                                          sub_size=p.episodes[-1].sub_size if p.episodes else NEW_SUB_SIZE,
+                                          sub_pos=p.episodes[-1].sub_pos if p.episodes else 0))
         p.story = p.story or plan.story
 
     project = change(project_id, put)

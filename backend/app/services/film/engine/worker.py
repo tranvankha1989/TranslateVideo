@@ -53,7 +53,8 @@ def _load_scene(job, stills=False):
         hop = SR // 30
         rms = np.sqrt([(x[i:i + hop] ** 2).mean() for i in range(0, max(1, len(x)), hop)])
         voices[b["id"]] = (len(x) / SR, None if b["type"] == "narrate" else np.clip(rms / (np.percentile(rms, 92) + 1e-6), 0, 1))
-    d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True), job["cache_dir"], job.get("genre"), job.get("sub_size", 100))
+    d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True), job["cache_dir"], job.get("genre"), job.get("sub_size", 100), job.get("sub_pos", 0))
+    d.closing = job.get("closing")
     return d.build(), files_by_beat, d.marks
 
 
@@ -88,7 +89,8 @@ def render_part(job, k):
 
     S, _, _ = _load_scene(job)
     n = job["parts"]
-    a, b = S.N * k // n, S.N * (k + 1) // n
+    first = S.closing[0] if S.closing else 0  # đoạn khép tập chỉ vẽ phần sau cảnh cuối
+    a, b = (first + (S.N - first) * j // n for j in (k, k + 1))
     out = Path(job["out_dir"]) / f"part{k}.mp4"
 
     def frames():
@@ -159,7 +161,7 @@ def splice(job):
         end = cap.read()[1]
         cap.release()
         enter = lambda frames: frames if how == "none" else _entry(how, last, frames)
-        if k == len(job["clips"]) - 1:  # cảnh cuối tối dần rồi hết nên phải vẽ lại cả cảnh
+        if k == len(job["clips"]) - 1 and not item.get("closing"):  # cảnh cuối tối dần rồi hết nên phải vẽ lại cả cảnh
             _encode(job["ffmpeg"], new, _ending(enter(_frames(src)), n), *size)
             lines.append((new, n))
         elif how == "none":
@@ -190,10 +192,11 @@ def render_audio(job):
 
     S, voices, _ = _load_scene(job)
     out = Path(job["out_dir"])
-    print("TOTAL", S.N, flush=True)
+    n = S.N - (S.closing[0] if S.closing else 0)
+    print("TOTAL", n, flush=True)
     scene_audio(S, voices, out / "scene.wav", out / "duck.npy")
     preview_mix(out / "scene.wav", out / "preview.wav")
-    (out / "info.json").write_text(json.dumps({"frames": S.N}), encoding="utf-8")
+    (out / "info.json").write_text(json.dumps({"frames": n}), encoding="utf-8")
     (out / "cues.json").write_text(json.dumps(cue_sheet(S)), encoding="utf-8")
 
 

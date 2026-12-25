@@ -100,8 +100,9 @@ QUY TẮC VIẾT:
   + Câu hoặc bước đầu của cảnh sau bắt vào câu cuối của cảnh trước. Ai đứng bên trái, bên phải thì giữ nguyên qua các cảnh liền nhau; rời đi về đúng bên mình đang đứng, quay lại cũng từ bên đó. Nhảy thời gian hay đổi nơi chốn thì có caption hoặc một câu kể ngắn nói rõ bao lâu, ở đâu, vì sao tới đó.
   + Kẻ địch được nhắc tên thế nào thì giữ đúng một tên đó. Ai bị đánh gục thì phải cho biết sau đó họ ra sao.
   + Trời đất đổi giữa hai cảnh liền nhau cùng chỗ (bình minh → trời đỏ máu) phải do biến cố trong truyện gây ra và có người nhận ra. Máy tự làm đoạn mây kéo tới giữa hai cảnh.
+- HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại (walk kèm "way":"left") và phải có câu nói rõ là đang quay về.
 - Đánh nhau phải có lý do và làm thay đổi tình thế. Xen lời thoại giữa các hiệp đánh; không quá 2 bước đánh liền nhau.
-- Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối có một câu móc nối sang tập sau, đặt ở bước cuối cùng.
+- Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối theo đúng phần KẾT TẬP.
 - Tiếp nối đúng tóm tắt các tập trước và tình trạng nhân vật. Không để chuyện dang dở biến mất vô cớ.
 - Người đã chết chỉ được có mặt trong hồi ức hoặc lời kể, không sống lại vô cớ. Người mất tích chỉ xuất hiện khi truyện cho tìm thấy họ hoặc cho họ trở về.
 - Chỉ tả những gì các bước ở trên làm được. Không viết hành động mà máy không dựng được vào text.
@@ -117,7 +118,12 @@ SENSE = """ĐÚNG LÚC, ĐÚNG TÂM TRẠNG (quan trọng hơn mọi mẹo làm 
 - Đồ vật hay chi tiết riêng muốn dùng lại về sau thì lần đầu phải cho người xem hiểu nó là gì và vì sao quý với nhân vật, không ném ra đột ngột.
 - Người lạ gặp nhau phải có dè chừng, hỏi han, rồi mới tin. Tin dữ thì người nghe phải có phản ứng trước khi hỏi sang chuyện khác.
 - Chưa đủ bằng chứng thì chưa kết luận: nghe một dấu hiệu mơ hồ (một cái nón, một dáng người) thì hỏi lại hoặc phải thấy dấu riêng rồi mới tin.
-- Câu gây tò mò sang tập sau là dòng cuối cùng của tập, sau nó không còn lời nói hay hành động nào. Cảnh cuối đừng nhồi: mỗi tin quan trọng phải có một phản ứng.
+- KẾT TẬP cho trọn, không cắt ngang lúc gay cấn:
+  + Cao trào nằm khoảng ba phần tư đến bốn phần năm phim và phải ngã ngũ ngay trong tập: ai thắng, ai thoát, mất gì. Không hết phim giữa trận đánh hay khi đòn vừa tung ra.
+  + Sau cao trào có một cảnh dư âm 20–40 giây: chăm vết thương, nhìn lại điều vừa mất, nói một câu thật lòng, thấy rõ nhân vật đã khác đầu tập.
+  + Rồi mới tới MỘT điều gợi sang tập sau (tin mới, lựa chọn khó, mối nguy vừa ló ra). Ngay sau nó là đúng một nhịp đón nhận: người nghe khựng lại nhìn nhau, nắm chặt tay, buông vũ khí, hoặc một câu ngắn 3–8 tiếng. Nhịp đó là bước cuối cùng của tập, không thêm tin nào nữa.
+  + Truyện hết hẳn ở tập này thì khép bằng một hình ảnh yên, đáp lại điều đã gài ở đầu phim, không cần gợi mở.
+  + Cảnh cuối đừng nhồi: mỗi tin quan trọng phải có một phản ứng.
 - Nhân vật chính và bạn đồng hành phải được gọi bằng tên ngay lần đầu lời kể nhắc tới họ. Không dùng "cậu bé đó", "hắn" khi người xem chưa biết là ai.
 - Ai hứa hay hẹn làm gì ("Ta sẽ chỉ đường") thì trong tập phải có lúc làm, hoặc có câu nói vì sao chưa làm.
 - Nhân vật nhắc tới một tiếng động thì ngay trước đó phải có khoảng lặng kèm đúng tiếng động ấy, để người xem cũng nghe thấy.
@@ -211,7 +217,7 @@ def _script(scenes: list[FilmScene]) -> str:
         d["air"] = weather.of(s)
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
-                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing"), "awaken": ("who", "form"),
+                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing", "way"), "awaken": ("who", "form"),
                 "train": ("who", "result", "form")}
         d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area")}} for b in d["beats"]]
         for b in d["beats"]:
@@ -271,11 +277,13 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         item = b.pop("item", None)
         if kind == "give":
             b["item"] = item if item in props.NAMES else props.item_in(str(item or "")) or "pouch"
-        doing = b.pop("doing", None)
+        doing, way = b.pop("doing", None), b.pop("way", None)
         if kind == "act":
             if doing not in doings.DOINGS or doing in doings.PAIRED and b["target"] in (None, b["who"]):
                 continue
             b["doing"] = doing
+            if doing == "walk" and way in ("left", "right"):
+                b["way"] = way
             if doing not in doings.PAIRED and doing != "bow":
                 b["target"] = None
         elif kind == "wait":  # khoảng lặng dài không có gì để xem

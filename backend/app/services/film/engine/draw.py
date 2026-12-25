@@ -292,7 +292,7 @@ def beam(im, fx, v, p0, p1, R, cols, s, seed):
             line(im, a, b, cols[1], 3 * v.z)
 
 
-def text(f, t, al, y=985, size=46, color=(255, 255, 255)):
+def text(f, t, al, y=985, size=46, color=(255, 255, 255), centred=TALL):
     ft = font(size)
     if ft.getlength(t) > W - 110:  # chữ dài thì xuống dòng, cân đều các dòng
         count = int(ft.getlength(t) // (W - 110)) + 1
@@ -303,13 +303,16 @@ def text(f, t, al, y=985, size=46, color=(255, 255, 255)):
             else:
                 rows[-1] = f"{rows[-1]} {w}".strip()
         if len(rows) > 1:
-            if not TALL:  # khổ ngang: chữ sát đáy hình, thêm dòng thì đẩy lên trên
+            if not centred:  # khổ ngang: chữ sát đáy hình, thêm dòng thì đẩy lên trên
                 y -= (len(rows) - 1) * size * .64
+            half = (len(rows) - 1) / 2 * size * 1.28
+            y = min(max(y, 60 + half), Ht - 70 - half)  # người dùng kéo sát mép: cả khối chữ vẫn nằm trong hình
             for k, row in enumerate(rows):
                 text(f, row, al, int(y + (k - (len(rows) - 1) / 2) * size * 1.28), size, color)
             return
         size = int(size * (W - 110) / ft.getlength(t))
         ft = font(size)
+    y = min(max(y, 60), Ht - 70)
     I = Image.new("L", (W, 130), 0)
     O = Image.new("L", (W, 130), 0)
     x = W // 2

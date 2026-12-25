@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { filmApi } from "@/features/film/api";
 import { ArrangeScenes } from "@/features/film/components/ArrangeScenes";
 import { ProofDialog } from "@/features/film/components/ProofDialog";
+import { EndingStyle } from "@/features/film/components/EndingStyle";
 import { SubtitleSize } from "@/features/film/components/SubtitleSize";
 import { SceneCard } from "@/features/film/components/SceneCard";
 import { ScriptBox } from "@/features/film/components/ScriptBox";
@@ -29,6 +30,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const [arranging, setArranging] = useState(false);
   const [newSubs, setNewSubs] = useState<Subs | null>(null);
   const [sizing, setSizing] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [proofing, setProofing] = useState<{ job: string; render: string[] | null } | null>(null);
   const shown = useRef(new Set<string>());
   const waitingWrap = useRef("");
@@ -260,6 +262,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             <Btn icon="spellcheck" disabled={!!aiJob} title="Tìm chữ sai, nhân vật chưa giới thiệu, lời hứa bị bỏ quên" onClick={() => void proof(null)}>Soát lời</Btn>
             {scenes.length > 1 && <Btn icon="swap_vert" disabled={!!aiJob} onClick={() => setArranging(true)}>Sắp xếp cảnh</Btn>}
             <Check checked={episode.title_card} onChange={(title_card) => api.setMeta({ title_card })}>Thẻ tên tập</Check>
+            <Btn icon="movie_filter" disabled={!!aiJob || !!filmJob} onClick={() => setEnding(true)}>Đoạn kết</Btn>
             <Select
               label="Phụ đề"
               className="w-auto"
@@ -268,7 +271,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
               options={SUBTITLES}
               onChange={(v) => (states.some((s) => s.video_url) ? setNewSubs(v) : void changeSubs(v))}
             />
-            {subs !== "off" && <Btn icon="format_size" disabled={!!aiJob || !!filmJob} onClick={() => setSizing(true)}>Cỡ phụ đề</Btn>}
+            {subs !== "off" && <Btn icon="format_size" disabled={!!aiJob || !!filmJob} onClick={() => setSizing(true)}>Chỉnh phụ đề</Btn>}
             {approved < scenes.length && (
               <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
             )}
@@ -298,14 +301,23 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           onClose={() => setNewSubs(null)}
         />
       )}
+      {ending && (
+        <EndingStyle
+          soft={episode.soft_end}
+          text={episode.end_text}
+          onSave={(soft_end, end_text) => api.setMeta({ soft_end, end_text })}
+          onClose={() => setEnding(false)}
+        />
+      )}
       {sizing && (
         <SubtitleSize
           size={episode.sub_size}
+          pos={episode.sub_pos ?? 0}
           aspect={project.aspect}
           sample={(subs === "en" ? Object.values(episode.english).find(Boolean) : undefined) ?? scenes.flatMap((s) => s.beats).find((b) => b.type === "say" && b.text)?.text ?? "Câu phụ đề sẽ hiện như thế này."}
           image={states.flatMap((s) => Object.values(s.panels)).at(0)?.url}
           rendered={rendered}
-          onSave={(sub_size) => api.setMeta({ sub_size })}
+          onSave={(sub_size, sub_pos) => api.setMeta({ sub_size, sub_pos })}
           onClose={() => setSizing(false)}
         />
       )}

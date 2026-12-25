@@ -11,6 +11,7 @@ import asyncio
 import base64
 import json
 import os
+import shutil
 import threading
 import time
 import uuid
@@ -19,6 +20,7 @@ from typing import Any, Optional
 
 from app.core.config import OUTPUTS_DIR, logger
 from app.schemas.music import GenerateMusicRequest, MusicTrack
+from app.services.music.song_lines import SongLines
 from app.services.music.style_builder import build_style
 from app.services.music.worker_client import MusicWorkerClient, WorkerError
 
@@ -36,6 +38,7 @@ class MusicManager:
         self._tracks: dict[str, dict[str, Any]] = self._load()
         self._poller: Optional[asyncio.Task] = None
         self._finalizing: set[str] = set()
+        self.lines = SongLines(MUSIC_DIR)
 
     # ── Lưu trữ ─────────────────────────────────────────────────────────────
     def _load(self) -> dict[str, dict[str, Any]]:
@@ -59,7 +62,7 @@ class MusicManager:
         data = {k: v for k, v in track.items() if k in MusicTrack.model_fields}
         if track.get("status") == "failed":
             data["error"] = friendly_error(track.get("error"))
-        return MusicTrack(**data)
+        return MusicTrack(**data, singing=self.lines.progress(track["id"]))
 
     def list_tracks(self) -> list[MusicTrack]:
         self.ensure_poller()
@@ -67,7 +70,7 @@ class MusicManager:
         return [self._to_model(t) for t in tracks]
 
     def has_active(self) -> bool:
-        return any(t["status"] in ACTIVE for t in self._tracks.values())
+        return any(t["status"] in ACTIVE for t in self._tracks.values()) or self.lines.busy()
 
     def get(self, track_id: str) -> Optional[dict[str, Any]]:
         return self._tracks.get(track_id)
@@ -122,6 +125,9 @@ class MusicManager:
                 "singer_name": singer["name"] if singer else None,
                 "original_audio_url": None,
                 "original_file": None,
+                # Duyệt từng câu trước khi ghép nhạc; bài đổi giọng clone thì chưa làm được
+                "by_line": req.by_line and not singer,
+                "lines": None,
             }
             try:
                 job = await client.submit(style=style_text, lyrics=req.lyrics, cot=req.cot,
@@ -186,6 +192,9 @@ class MusicManager:
             await asyncio.sleep(POLL_SECONDS)
 
     async def _poll_one(self, client: MusicWorkerClient, track: dict[str, Any]) -> bool:
+        if track.get("stage") == "splitting":  # app tắt giữa lúc tách câu: bài đã tải về rồi, làm tiếp trên máy
+            await self._finish(track, MUSIC_DIR / f"{track['id']}.flac", [])
+            return True
         job_id = track.get("worker_job_id")
         if not job_id:
             self._fail(track, "Bài chưa được gửi sang worker.")
@@ -236,16 +245,8 @@ class MusicManager:
         except WorkerError as exc:
             self._fail(track, f"Tạo xong nhưng tải bài về thất bại: {exc}")
             return
-        final_path = await asyncio.to_thread(_flac_to_mp3, flac_path)
         result = job.get("result") or {}
-        track.update(
-            status="completed", stage="completed", progress=100.0, error=None,
-            audio_file=final_path.name,
-            audio_url=f"/outputs/music/{final_path.name}",
-            duration_seconds=result.get("audio_seconds"),
-            gen_seconds=result.get("gen_seconds"),
-            finished_at=time.time(),
-        )
+        track.update(duration_seconds=result.get("audio_seconds"), gen_seconds=result.get("gen_seconds"))
         notes: list[str] = []
         truncated = result.get("truncated") or {}
         if truncated.get("semantic"):
@@ -256,11 +257,66 @@ class MusicManager:
                              "Đây là bản giọng AI gốc.")
             elif result.get("has_original"):
                 await self._download_original(client, track)
-        if notes:
-            track["error"] = " ".join(notes)
+        if track.get("by_line") and result.get("has_score"):
+            try:
+                _score_file(track["id"]).write_text(json.dumps(await client.score(track["worker_job_id"])), encoding="utf-8")
+            except WorkerError as exc:
+                logger.warning(f"🎵 Không lấy được dữ liệu hát lại của '{track['title']}': {exc}")
         logger.info(f"🎵 ✅ Đã tải bài '{track['title']}' ({result.get('audio_seconds')} giây, "
                     f"tạo trong {result.get('gen_seconds')} giây)")
         await self._delete_remote(client, track["worker_job_id"])
+        await self._finish(track, flac_path, notes)
+
+    async def _finish(self, track: dict[str, Any], flac_path: Path, notes: list[str]) -> None:
+        """Bài đã nằm trên máy: tách câu để người dùng duyệt, hoặc xuất luôn nếu không duyệt từng câu."""
+        if track.get("by_line") and flac_path.is_file():
+            track.update(stage="splitting", progress=99.7)
+            self._save()
+            score = _score_file(track["id"])
+            try:
+                data = json.loads(score.read_text(encoding="utf-8")) if score.is_file() else None
+                await asyncio.to_thread(self.lines.split, track["id"], flac_path, track["lyrics"], data)
+            except Exception as exc:
+                logger.warning(f"🎵 Không tách được bài '{track['title']}' theo câu: {exc}")
+                self.lines.delete(track["id"])
+                notes.append("Không tách được bài theo từng câu nên app ghép sẵn cả bài.")
+            else:
+                if data is None:
+                    notes.append("Máy hát đang là bản cũ: nghe được từng câu nhưng chưa hát lại được. "
+                                 "Hãy cập nhật máy hát ở nút Máy chủ, bài sau sẽ hát lại được.")
+                track.update(status="completed", stage="completed", progress=100.0, lines="review",
+                             error=" ".join(notes) or None, finished_at=time.time())
+                return
+            finally:
+                score.unlink(missing_ok=True)
+        if not flac_path.is_file():
+            self._fail(track, "Không còn file bài hát trên máy. Hãy tạo lại.")
+            return
+        final_path = await asyncio.to_thread(_flac_to_mp3, flac_path)
+        track.update(status="completed", stage="completed", progress=100.0, error=" ".join(notes) or None,
+                     audio_file=final_path.name, audio_url=f"/outputs/music/{final_path.name}", finished_at=time.time())
+
+    async def publish(self, track_id: str) -> MusicTrack:
+        """Ghép các câu đã chọn với nhạc nền thành bài hoàn chỉnh. Gọi lại được sau khi sửa thêm."""
+        track = self._tracks[track_id]
+        wav = MUSIC_DIR / f"{track_id}_{int(time.time())}.wav"  # tên mới mỗi lần để trình phát không dùng bản cũ
+        try:
+            lyrics, changed = await self.lines.publish(track_id, wav)
+            untouched = MUSIC_DIR / f"{track_id}.flac"
+            if not changed and untouched.is_file():  # không đổi câu nào: dùng đúng bản gốc 48 kHz
+                shutil.copyfile(untouched, wav.with_suffix(".flac"))
+                wav.unlink(missing_ok=True)
+                wav = wav.with_suffix(".flac")
+            final = await asyncio.to_thread(_flac_to_mp3, wav)
+        except Exception:
+            wav.unlink(missing_ok=True)
+            raise
+        old = track.get("audio_file")
+        track.update(lines="done", lyrics=lyrics, audio_file=final.name, audio_url=f"/outputs/music/{final.name}")
+        self._save()
+        if old and old != final.name:
+            (MUSIC_DIR / old).unlink(missing_ok=True)
+        return self._to_model(track)
 
     async def _download_original(self, client: MusicWorkerClient, track: dict[str, Any]) -> None:
         """Tải thêm bản giọng AI gốc (trước khi đổi giọng) để nghe so sánh; lỗi thì bỏ qua."""
@@ -318,6 +374,8 @@ class MusicManager:
                      f"{track_id}_goc.flac", f"{track_id}_goc.mp3"):
             if name:
                 (MUSIC_DIR / name).unlink(missing_ok=True)
+        _score_file(track_id).unlink(missing_ok=True)
+        self.lines.delete(track_id)
         self._tracks.pop(track_id, None)
         self._save()
 
@@ -329,6 +387,10 @@ class MusicManager:
             track["favorite"] = favorite
         self._save()
         return self._to_model(track)
+
+
+def _score_file(track_id: str) -> Path:
+    return MUSIC_DIR / f"{track_id}.score.json"
 
 
 def friendly_error(message: Optional[str]) -> Optional[str]:
