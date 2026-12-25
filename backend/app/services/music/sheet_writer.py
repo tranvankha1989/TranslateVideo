@@ -54,11 +54,17 @@ YÊU CẦU VỀ NHẠC
 Trước khi trả lời, đếm lại: mỗi dòng đủ số nốt bằng số tiếng; nối các dòng của từng đoạn lại thì ô nào cũng đủ phách; câu móc được nhắc ít nhất 2 lần.
 Trả về JSON: {{"key": "ví dụ Dm hoặc G", "meter": "2/4 | 3/4 | 4/4 | 6/8", "bpm": số nốt đen mỗi phút, "lines": [{{"n": số thứ tự, "melody": "..."}}]}}"""
 
-# Diễn biến "bùng lên": điệp khúc phải cao hẳn, đủ nghe ra; các kiểu khác chỉ cần nhỉnh hơn
-LIFTS = ("build", "slow_burn")
-HIGH_CHORUS = ("ĐIỆP KHÚC BÙNG LÊN: cao độ trung bình của điệp khúc cao hơn phiên khúc từ 5 đến 10 nửa cung. Phiên khúc hát thấp, "
-               "quanh A3 đến A4; điệp khúc quanh E4 đến F5.")
-SOFT_CHORUS = "Điệp khúc nhỉnh hơn phiên khúc từ 2 đến 5 nửa cung."
+# Điệp khúc cao hơn phiên khúc bao nhiêu nửa cung, theo diễn biến của bài
+LIFT = {"build": (5, 10), "slow_burn": (5, 10), "energetic": (3, 7), "intimate": (2, 5)}
+LIFT_ZONES = {5: "ĐIỆP KHÚC BÙNG LÊN. Phiên khúc hát thấp, quanh A3 đến A4; điệp khúc quanh E4 đến F5.",
+              3: "SÔI ĐỘNG SUỐT BÀI. Phiên khúc đã rộn, quanh B3 đến B4; điệp khúc quanh E4 đến E5.",
+              2: "NHẸ NHÀNG SUỐT BÀI. Điệp khúc chỉ nhỉnh hơn phiên khúc."}
+
+
+def _lift(arc: Optional[str]) -> str:
+    low, high = LIFT.get(arc or "", (2, 5))
+    return f"{LIFT_ZONES[low] if arc else ''} Cao độ trung bình của điệp khúc cao hơn phiên khúc từ {low} đến {high} nửa cung.".strip()
+
 
 READ = """Đây là ảnh tờ nhạc của một bài hát ({pages} trang, theo thứ tự). Hãy chép lại chính xác những gì in trên giấy. Không đoán theo trí nhớ về bài hát, chỉ ghi điều nhìn thấy.
 
@@ -168,7 +174,7 @@ async def compose(req: ComposeSheetRequest) -> SheetView:
     sizes = ", ".join(f"{size} (nhịp {m})" for m, size in sh.BAR.items() if not req.meter or m == req.meter)
     prompt = COMPOSE.format(style=describe_selection(req.style) or "tự chọn cho hợp với lời", orders="\n".join(orders),
                             lines="\n".join(listing), notation=NOTATION, sizes=sizes,
-                            lift=HIGH_CHORUS if req.style.arc in LIFTS else SOFT_CHORUS)
+                            lift=_lift(req.style.arc))
 
     def build(data: dict) -> SongSheet:
         got = {int(x["n"]): str(x["melody"]) for x in data["lines"]}
