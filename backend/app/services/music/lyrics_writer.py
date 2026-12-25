@@ -342,11 +342,12 @@ def _check_lyrics(data: dict) -> None:
 
 async def _ask_gemini(client: httpx.AsyncClient, keys: str, prompt: str,
                       temperature: float, models: Optional[list[str]] = None,
-                      check: Callable[[dict], object] = _check_lyrics) -> tuple[dict, str]:
+                      check: Callable[[dict], object] = _check_lyrics,
+                      images: Optional[list[dict]] = None) -> tuple[dict, str]:
     """Gọi Gemini (xoay vòng key và model, chờ khi quá tải). Trả về (JSON đạt `check`, model đã trả lời).
     `check` ném lỗi nếu JSON không đúng định dạng cần dùng: khi đó thử model kế tiếp."""
     payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
+        "contents": [{"parts": [*(images or []), {"text": prompt}]}],
         "generationConfig": {"temperature": temperature, "response_mime_type": "application/json"},
     }
     last_error = "Không gọi được Gemini"

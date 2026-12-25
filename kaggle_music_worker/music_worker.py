@@ -10,7 +10,7 @@ Kiến trúc:
 
 API (gửi header X-Worker-Key nếu có đặt MUSIC_WORKER_KEY):
   GET    /api/music/health                 Trạng thái worker, từng card GPU, hàng đợi
-  POST   /api/music/jobs                   Gửi việc tạo bài {style, lyrics, cot, seed, cfg_scale, title}
+  POST   /api/music/jobs                   Gửi việc tạo bài {style, lyrics, cot, seed, cfg_scale, title, abc}
   GET    /api/music/jobs                   Danh sách việc
   GET    /api/music/jobs/{id}              Trạng thái + % tiến trình của một việc
   POST   /api/music/jobs/{id}/cancel       Hủy việc (đang chờ hoặc đang chạy)
@@ -59,7 +59,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-WORKER_VERSION = "1.4.0"
+WORKER_VERSION = "1.5.0"
 PORT = int(os.getenv("WORKER_PORT", "8000"))
 JOBS_DIR = Path(os.getenv("MUSIC_JOBS_DIR", "/tmp/music_jobs"))
 IDLE_MINUTES = float(os.getenv("IDLE_MINUTES", "30") or 0)
@@ -567,7 +567,7 @@ def _run_job(pipe, nar_synthesize, sf, job: dict, cancel_ev, emit, free_gpu) -> 
     # _request: hàm dựng SongRequest của yue2-infer 0.1.6 (kiểm tra cot/seed/cfg hợp lệ)
     request = pipe._request(
         job["style"], job["lyrics"], cot=job["cot"], seed=job["seed"],
-        cfg_scale=job.get("cfg_scale"), id="song",
+        cfg_scale=job.get("cfg_scale"), id="song", abc=None if job.get("line") else job.get("abc"),
     )
     line = job.get("line")
     if line:
@@ -817,6 +817,7 @@ class Gateway:
                 "est_seconds": payload["line"]["frames"] / TOKENS_PER_SECOND if payload.get("line")
                 else estimate_song_seconds(payload["lyrics"]),
                 "line": payload.get("line"),
+                "abc": payload.get("abc"),
                 "voice_ref": str(voice_ref) if voice_ref else None,
             },
         }
@@ -1058,7 +1059,7 @@ def create_app():
     class LineRequest(BaseModel):
         """Hát lại một câu của bài đã tạo ở máy này hoặc máy khác (app gửi kèm mã âm thanh)."""
         tokens: list[int] = Field(..., max_length=9000)    # mã âm thanh từ đầu bài tới ngay trước câu
-        abc_ids: list[int] = Field(default_factory=list, max_length=4096)
+        abc_ids: list[int] = Field(default_factory=list, max_length=16384)
         frames: int = Field(..., ge=10, le=1500)           # số khung của câu, 25 khung mỗi giây
         back: int = Field(..., ge=0, le=1500)              # số khung nghe lại phía trước, để app so giờ và độ to
 
@@ -1070,6 +1071,8 @@ def create_app():
         cfg_scale: float | None = Field(default=None, ge=0, le=20)
         title: str | None = Field(default=None, max_length=200)
         line: LineRequest | None = None
+        # Bản nhạc soạn sẵn dạng ABC (nốt và hợp âm): có thì hát theo, không tự soạn
+        abc: str | None = Field(default=None, min_length=20, max_length=30000)
         # WAV giọng đang hát (base64, tối đa ~25 giây) để đổi giọng ca sĩ sau khi tạo bài
         voice_ref_b64: str | None = Field(default=None, max_length=12_000_000)
 
@@ -1092,6 +1095,8 @@ def create_app():
         payload = req.model_dump()
         if payload["seed"] is None:
             payload["seed"] = random.randrange(0, 2**31)
+        if req.abc and req.cot == "off":
+            raise HTTPException(status_code=400, detail="Hát theo bản nhạc thì không dùng được chế độ Nhanh")
         if req.line and (req.line.back > len(req.line.tokens)
                          or any(not 0 <= t < 32768 for t in req.line.tokens)):
             raise HTTPException(status_code=400, detail="Dữ liệu câu hát không hợp lệ")

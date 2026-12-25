@@ -54,6 +54,7 @@ export function SingerDesigner({ onClose }: { onClose: () => void }) {
         seed: null,
         singer_id: null,
         by_line: false,
+        sheet: null,
       });
       addTracks(res.tracks);
       toast.success(

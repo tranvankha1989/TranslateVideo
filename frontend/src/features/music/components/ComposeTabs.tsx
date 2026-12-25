@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import type { CotMode } from "../types";
 import { estimateSongSeconds, formatDuration, genSeconds, hostLabel, parallelGpus } from "../utils";
 import { ActionBar, ComposeSteps, type ComposeStep } from "./ComposeSteps";
-import { CarefulToggle, LyricsCheckPanel, LyricsProgressBar } from "./LyricsCheck";
+import { AutoSheetToggle, CarefulToggle, LyricsCheckPanel, LyricsProgressBar } from "./LyricsCheck";
 import { LyricsEditor } from "./LyricsEditor";
+import { ApiError } from "../api";
+import { hasChords, sameLyrics, stripChords } from "../chords";
+import { imagesToBase64 } from "../images";
+import { SheetPanel } from "./SheetPanel";
 import { StylePanel } from "./StylePanel";
 import { StylePromptBox } from "./StylePromptBox";
 import { GenerationGate } from "./GenerationGate";
@@ -19,11 +23,11 @@ const COT_MODES: { id: CotMode; label: string; hint: string }[] = [
 ];
 
 /** Gửi lời hiện tại sang worker; dùng chung cho cả 2 tab. */
-async function submitSong() {
+async function submitSong(withSheet = true) {
   const { generate, lyrics, singerId, health } = useMusicStore.getState();
   try {
-    const tracks = await generate();
-    const minutes = Math.ceil(genSeconds(estimateSongSeconds(lyrics), Boolean(singerId)) / 60);
+    const tracks = await generate(withSheet);
+    const minutes = Math.ceil(genSeconds(estimateSongSeconds(stripChords(lyrics)), Boolean(singerId)) / 60);
     toast.success(
       `Đã gửi ${tracks.length} bản sang ${hostLabel(health)}. Mỗi bản mất khoảng ${minutes} phút` +
         (tracks.length > 1
@@ -35,7 +39,20 @@ async function submitSong() {
       { duration: 7000 },
     );
   } catch (e) {
-    toast.error((e as Error).message);
+    // 409: máy hát bản cũ chưa hát theo bản nhạc được, cho làm tiếp theo cách cũ
+    const old = e instanceof ApiError && e.status === 409;
+    toast.error((e as Error).message, old ? { duration: 15000, action: { label: "Cứ tạo, bỏ bản nhạc", onClick: () => submitSong(false) } } : undefined);
+  }
+}
+
+/** Soạn hợp âm, giai điệu sau khi AI viết lời xong. Lỗi thì vẫn còn lời để dùng. */
+async function autoCompose() {
+  const { composeSheet } = useMusicStore.getState();
+  try {
+    await composeSheet();
+    toast.success("Đã soạn xong hợp âm và giai điệu. Bấm Nghe thử để nghe.");
+  } catch (e) {
+    toast.error(`Lời đã xong nhưng chưa soạn được giai điệu: ${(e as Error).message}`);
   }
 }
 
@@ -104,6 +121,7 @@ export function IdeaTab({ bar }: { bar: HTMLElement | null }) {
   const setDraft = useMusicStore((s) => s.setDraft);
   const analyzeIdea = useMusicStore((s) => s.analyzeIdea);
   const isWriting = useMusicStore((s) => s.isWritingLyrics);
+  const autoSheet = useMusicStore((s) => s.autoSheet);
 
   const looksLikeLyrics = /^\s*\[(intro|verse|pre-chorus|chorus|bridge|outro|interlude)[^\]]*\]\s*$/im.test(idea);
 
@@ -115,6 +133,7 @@ export function IdeaTab({ bar }: { bar: HTMLElement | null }) {
     try {
       const res = await analyzeIdea();
       toast.success(`AI đã soạn xong bài "${res.title}". Xem lại lời và phong cách rồi bấm Tạo nhạc.`);
+      if (autoSheet) void autoCompose();
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -211,6 +230,7 @@ export function IdeaTab({ bar }: { bar: HTMLElement | null }) {
       </details>
 
       <CarefulToggle disabled={isWriting} />
+      <AutoSheetToggle disabled={isWriting} />
 
       <ActionBar
         slot={bar}
@@ -255,6 +275,26 @@ export function CustomTab({ bar }: { bar: HTMLElement | null }) {
   const singer = useMusicStore((s) => s.singers.find((v) => v.id === s.singerId)?.name);
   const voice = useMusicStore((s) => s.savedVoices.find((v) => v.id === s.voiceId)?.name);
   const [step, setStep] = useState(0);
+  const sheet = useMusicStore((s) => s.sheet);
+  const sheetBusy = useMusicStore((s) => s.sheetBusy);
+  const readSheet = useMusicStore((s) => s.readSheet);
+  const picker = useRef<HTMLInputElement>(null);
+
+  const readImages = async (files: File[]) => {
+    if (useMusicStore.getState().sheetBusy) return;
+    try {
+      const { hasNotes, note, undo } = await readSheet(await imagesToBase64(files));
+      const extra = note ? ` AI ghi chú: ${note}` : "";
+      toast.success(
+        (hasNotes
+          ? "Đã đọc xong tờ nhạc. Hãy so lại với ảnh và nghe thử, vì AI có thể đọc nhầm vài nốt."
+          : "Ảnh không có khuông nhạc đọc được nên app chỉ lấy lời và hợp âm.") + extra,
+        { duration: 12000, action: { label: "Lấy lại bản cũ", onClick: undo } },
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const polish = async () => {
     if (!lyrics.trim() && idea.trim().length < 2) {
@@ -262,23 +302,36 @@ export function CustomTab({ bar }: { bar: HTMLElement | null }) {
       return;
     }
     if (idea.trim().length < 2) setDraft({ idea: title.trim() || "Hoàn thiện lời nháp của tôi" });
+    const hadSheet = Boolean(sheet);
     try {
       await writeLyrics(Boolean(lyrics.trim()));
       toast.success("AI đã chỉnh lời cho dễ hát hơn.");
+      if (hadSheet) void autoCompose();
     } catch (e) {
       toast.error((e as Error).message);
     }
   };
 
   const generate = () => {
-    if (lyricsReady(lyrics)) submitSong();
-    else setStep(0);
+    if (!lyricsReady(lyrics)) return setStep(0);
+    if (sheet && !sameLyrics(lyrics, sheet.sheet.lyrics)) {
+      setStep(0);
+      toast.error("Lời đã đổi nên bản nhạc không còn khớp. Hãy soạn lại, hoặc bấm Bỏ bản nhạc.");
+      return;
+    }
+    if (!sheet && hasChords(lyrics)) {
+      setStep(0);
+      toast("Lời của bạn có hợp âm. AI soạn giai điệu theo hợp âm trước, bạn nghe thử rồi bấm Tạo nhạc lần nữa.", { duration: 8000 });
+      void autoCompose();
+      return;
+    }
+    submitSong();
   };
 
   const ownPrompt = Boolean(style.prompt?.trim());
   const label = (key: "vocal" | "genre", id: string | null) =>
     options?.groups.find((g) => g.key === key)?.options.find((o) => o.id === id)?.label;
-  const songSeconds = lyrics.trim() ? estimateSongSeconds(lyrics) : 0;
+  const songSeconds = lyrics.trim() ? (sheet?.seconds ?? estimateSongSeconds(stripChords(lyrics))) : 0;
   const singerName = singer ?? voice ?? label("vocal", style.vocal) ?? "AI tự chọn";
   const genreName = ownPrompt ? "Prompt riêng" : (label("genre", style.genre) ?? "AI tự chọn");
   const steps: ComposeStep[] = [
@@ -324,11 +377,11 @@ export function CustomTab({ bar }: { bar: HTMLElement | null }) {
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <SectionTitle>Lời bài hát</SectionTitle>
+              <SectionTitle>Lời bài hát, hợp âm hoặc ảnh tờ nhạc</SectionTitle>
               <button
                 type="button"
                 onClick={polish}
-                disabled={isWriting || isGenerating}
+                disabled={isWriting || isGenerating || Boolean(sheetBusy)}
                 className="text-xs px-3 py-1.5 rounded-lg bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <span className={cn("material-symbols-outlined text-[16px]", isWriting && "animate-spin")}>
@@ -341,7 +394,20 @@ export function CustomTab({ bar }: { bar: HTMLElement | null }) {
                     : "AI viết lời từ ý tưởng"}
               </button>
             </div>
-            <LyricsEditor value={lyrics} onChange={(v) => setDraft({ lyrics: v })} disabled={isWriting} />
+            <LyricsEditor value={lyrics} onChange={(v) => setDraft({ lyrics: v })} disabled={isWriting || Boolean(sheetBusy)} seconds={sheet?.seconds} onImages={readImages} />
+            <input
+              ref={picker}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                if (files.length) void readImages(files);
+              }}
+            />
+            {!isWriting && <SheetPanel onPickImage={() => picker.current?.click()} />}
             <LyricsCheckPanel />
             <CarefulToggle disabled={isWriting} />
           </div>
@@ -431,6 +497,7 @@ export function CustomTab({ bar }: { bar: HTMLElement | null }) {
 
           <div className="flex flex-col gap-2">
             <span className="text-xs font-semibold text-on-surface-variant">Soạn nhạc trước khi hát</span>
+            {sheet && <p className="text-xs text-on-surface-variant">Bài này có bản nhạc soạn sẵn nên luôn hát theo bản đó.</p>}
             <div className="grid grid-cols-3 gap-1.5">
               {COT_MODES.map((m) => (
                 <button
@@ -491,7 +558,7 @@ export function CustomTab({ bar }: { bar: HTMLElement | null }) {
         }
       >
         <GenerationGate>
-          <PrimaryButton icon="music_note" onClick={generate} loading={isGenerating} disabled={isWriting}>
+          <PrimaryButton icon="music_note" onClick={generate} loading={isGenerating} disabled={isWriting || Boolean(sheetBusy)}>
             Tạo nhạc{variants > 1 ? ` (${variants} bản)` : ""}
           </PrimaryButton>
         </GenerationGate>

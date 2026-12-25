@@ -1,6 +1,10 @@
 import { API_BASE_URL } from "@/constants/api";
 import type {
   LyricsProgress,
+  Meter,
+  ReadSheetResult,
+  SheetView,
+  SongSheet,
   ModalGpu,
   ModalSetupStatus,
   SingerVoice,
@@ -33,6 +37,15 @@ export function getGeminiKey(): string {
   return [...new Set([main, ...getBackupKeys()].filter(Boolean))].join(",");
 }
 
+/** Lỗi kèm mã HTTP, để nơi gọi biết lỗi nào có cách xử lý riêng. */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -47,7 +60,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* phản hồi không phải JSON */
     }
-    throw new Error(detail);
+    throw new ApiError(detail, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -95,6 +108,15 @@ export const musicApi = {
       }),
     }),
   lyricsProgress: (jobId: string) => request<LyricsProgress>(`/lyrics/progress/${jobId}`),
+  composeSheet: (body: { lyrics: string; style: MusicStyleSelection; meter: Meter | null; mode: "major" | "minor" | null; wish: string }) =>
+    request<SheetView>("/sheet/compose", { method: "POST", body: JSON.stringify({ ...body, api_key: getGeminiKey() || null }) }),
+  /** images: base64 không kèm "data:...", theo thứ tự trang. */
+  readSheet: (images: string[]) =>
+    request<ReadSheetResult>("/sheet/read", { method: "POST", body: JSON.stringify({ images, mime: "image/jpeg", api_key: getGeminiKey() || null }) }),
+  /** lyrics: thay chữ theo lời mới mà giữ nguyên nốt. */
+  renderSheet: (sheet: SongSheet, transpose: number, lyrics?: string) =>
+    request<SheetView>("/sheet/render", { method: "POST", body: JSON.stringify({ sheet, transpose, lyrics }) }),
+  trackSheet: (id: string) => request<SongSheet>(`/tracks/${id}/sheet`),
   generate: (payload: GenerateMusicPayload) =>
     request<{ tracks: MusicTrack[] }>("/generate", {
       method: "POST",

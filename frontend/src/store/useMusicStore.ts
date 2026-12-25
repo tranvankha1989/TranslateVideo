@@ -6,6 +6,9 @@ import {
   type CotMode,
   type LyricsProgress,
   type LyricsReview,
+  type Meter,
+  type SheetView,
+  type SongSheet,
   type MusicOptions,
   type MusicStyleSelection,
   type MusicTrack,
@@ -52,6 +55,13 @@ interface MusicDraft {
   byLine: boolean;
   title: string;
   lyrics: string;
+  /** Hợp âm và giai điệu đã soạn; null = để máy hát tự đặt giai điệu. */
+  sheet: SheetView | null;
+  /** Nhịp và giọng muốn AI dùng khi soạn; null = AI tự chọn. */
+  meter: Meter | null;
+  mode: "major" | "minor" | null;
+  /** AI viết lời xong thì soạn luôn hợp âm, giai điệu. */
+  autoSheet: boolean;
   style: MusicStyleSelection;
   variants: number;
   cot: CotMode;
@@ -76,6 +86,8 @@ interface MusicState extends PersistedMusic {
   /** Bước viết lời đang chạy và số giây đã chờ. */
   lyricsProgress: (LyricsProgress & { seconds: number }) | null;
   isGenerating: boolean;
+  /** Đang đọc ảnh tờ nhạc hoặc đang soạn giai điệu. */
+  sheetBusy: "read" | "compose" | null;
   /** Lời và phong cách ở tab Soạn nhạc vừa được AI soạn từ ý tưởng. */
   aiDrafted: boolean;
   /** Kết quả chấm của lần AI viết lời gần nhất; `lyrics` là đúng bản đã chấm (sửa lời thì không còn hiện). */
@@ -99,7 +111,12 @@ interface MusicState extends PersistedMusic {
   refreshHealth: (force?: boolean) => Promise<MusicWorkerHealth | null>;
   writeLyrics: (useDraftLyrics: boolean) => Promise<WriteLyricsResult>;
   analyzeIdea: () => Promise<WriteLyricsResult>;
-  generate: () => Promise<MusicTrack[]>;
+  composeSheet: () => Promise<SheetView>;
+  renderSheet: (sheet: SongSheet, transpose?: number, lyrics?: string) => Promise<void>;
+  /** Đọc ảnh tờ nhạc rồi thay lời, tên bài và bản nhạc đang có. Trả về ghi chú và hàm lấy lại phần cũ. */
+  readSheet: (images: string[]) => Promise<{ hasNotes: boolean; note: string; undo: () => void }>;
+  /** withSheet = false: bỏ qua bản nhạc, để máy hát tự đặt giai điệu. */
+  generate: (withSheet?: boolean) => Promise<MusicTrack[]>;
   /** Xoá phần đang soạn để làm bài khác. Trả về hàm lấy lại phần vừa xoá. */
   newSong: () => () => void;
   reuseTrack: (track: MusicTrack) => void;
@@ -127,6 +144,10 @@ export const useMusicStore = create<MusicState>()(
       byLine: true,
       title: "",
       lyrics: "",
+      sheet: null,
+      meter: null,
+      mode: null,
+      autoSheet: true,
       style: EMPTY_STYLE,
       variants: 2,
       cot: "full",
@@ -144,6 +165,7 @@ export const useMusicStore = create<MusicState>()(
       isWritingLyrics: false,
       lyricsProgress: null,
       isGenerating: false,
+      sheetBusy: null,
       aiDrafted: false,
       lyricsCheck: null,
 
@@ -213,6 +235,7 @@ export const useMusicStore = create<MusicState>()(
           set({
             lyrics: result.lyrics,
             title: result.title,
+            sheet: null,
             lyricsCheck: {
               lyrics: result.lyrics,
               careful,
@@ -240,8 +263,36 @@ export const useMusicStore = create<MusicState>()(
         return result;
       },
 
-      generate: async () => {
-        const { title, lyrics, style, idea, cot, variants, seed, singerId, byLine } = get();
+      composeSheet: async () => {
+        const { lyrics, style, meter, mode, idea } = get();
+        set({ sheetBusy: "compose" });
+        try {
+          const sheet = await musicApi.composeSheet({ lyrics, style, meter, mode, wish: idea.slice(0, 400) });
+          set({ sheet });
+          return sheet;
+        } finally {
+          set({ sheetBusy: null });
+        }
+      },
+
+      renderSheet: async (sheet, transpose = 0, lyrics) => {
+        set({ sheet: await musicApi.renderSheet(sheet, transpose, lyrics) });
+      },
+
+      readSheet: async (images) => {
+        const { title, lyrics, sheet, aiDrafted } = get();
+        set({ sheetBusy: "read" });
+        try {
+          const found = await musicApi.readSheet(images);
+          set({ lyrics: found.lyrics, title: found.title || title, sheet: found.view, aiDrafted: false });
+          return { hasNotes: Boolean(found.view), note: found.note, undo: () => set({ title, lyrics, sheet, aiDrafted }) };
+        } finally {
+          set({ sheetBusy: null });
+        }
+      },
+
+      generate: async (withSheet = true) => {
+        const { sheet, title, lyrics, style, idea, cot, variants, seed, singerId, byLine } = get();
         set({ isGenerating: true });
         try {
           const res = await musicApi.generate({
@@ -254,6 +305,7 @@ export const useMusicStore = create<MusicState>()(
             seed,
             singer_id: singerId,
             by_line: byLine,
+            sheet: withSheet ? (sheet?.sheet ?? null) : null,
           });
           // Lời và phong cách giữ nguyên để sửa rồi tạo lại; soạn bài khác thì bấm "Bài mới"
           set((s) => ({ tracks: [...res.tracks, ...s.tracks], aiDrafted: false }));
@@ -264,16 +316,16 @@ export const useMusicStore = create<MusicState>()(
       },
 
       newSong: () => {
-        const { tab, idea, title, lyrics, style, seed, voiceId, aiDrafted, savedVoices, singers, singerId } = get();
+        const { tab, idea, title, lyrics, sheet, style, seed, voiceId, aiDrafted, savedVoices, singers, singerId } = get();
         // Đang giữ giọng: bài mới vẫn mang sẵn giọng đó
         const voice = savedVoices.find((v) => v.id === voiceId);
         const singer = singers.find((v) => v.id === singerId);
         const base = voice ? { ...EMPTY_STYLE, ...voiceStyle(voice) } : EMPTY_STYLE;
-        set({ aiDrafted: false, tab: "idea", idea: "", title: "", lyrics: "", style: singer ? { ...base, vocal: singer.gender } : base, seed: voice ? voice.seed : null });
-        return () => set({ tab, idea, title, lyrics, style, seed, voiceId, aiDrafted });
+        set({ aiDrafted: false, tab: "idea", idea: "", title: "", lyrics: "", sheet: null, style: singer ? { ...base, vocal: singer.gender } : base, seed: voice ? voice.seed : null });
+        return () => set({ tab, idea, title, lyrics, sheet, style, seed, voiceId, aiDrafted });
       },
 
-      reuseTrack: (track) =>
+      reuseTrack: (track) => {
         set({
           tab: "custom",
           aiDrafted: false,
@@ -282,7 +334,15 @@ export const useMusicStore = create<MusicState>()(
           idea: track.idea,
           style: { ...EMPTY_STYLE, ...track.style },
           cot: track.cot,
-        }),
+          sheet: null,
+        });
+        if (track.has_sheet) {
+          musicApi
+            .trackSheet(track.id)
+            .then((sheet) => get().renderSheet(sheet))
+            .catch(() => undefined); // mất bản nhạc thì vẫn dùng lại được lời
+        }
+      },
 
       upsertTrack: (track) =>
         set((s) => ({
@@ -371,6 +431,10 @@ export const useMusicStore = create<MusicState>()(
         byLine: s.byLine,
         title: s.title,
         lyrics: s.lyrics,
+        sheet: s.sheet,
+        meter: s.meter,
+        mode: s.mode,
+        autoSheet: s.autoSheet,
         style: s.style,
         variants: s.variants,
         cot: s.cot,

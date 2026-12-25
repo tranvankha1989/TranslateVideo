@@ -207,6 +207,18 @@ Tab này chia thành 4 bước: **Lời bài hát**, **Giọng hát**, **Phong c
   - **Seed**: cùng seed và cùng lời sẽ cho ra bài giống nhau.
 - Nút **Tạo nhạc** luôn nằm ở thanh dưới màn hình, đang ở bước nào cũng bấm được.
 
+### Bản nhạc: hợp âm và giai điệu
+
+Ô **Lời bài hát** nhận được ba kiểu nội dung:
+
+- **Lời trơn**: bấm **AI soạn hợp âm, giai điệu** để AI phổ nhạc cho lời đó.
+- **Lời có hợp âm**: dạng `[Dm]Đêm nay [Gm]gió về`, hoặc hợp âm nằm ở dòng phía trên lời. App tự đưa hợp âm vào đúng tiếng, AI giữ nguyên hợp âm và chỉ soạn giai điệu.
+- **Ảnh tờ nhạc**: dán bằng Ctrl+V, kéo thả vào ô, hoặc bấm **Chọn ảnh tờ nhạc** (tối đa 4 trang). AI đọc lời, hợp âm và nốt. Ảnh cần thẳng, rõ chữ. Đọc xong hãy so lại với ảnh vì AI có thể nhầm vài nốt.
+
+Khi có bản nhạc, bạn có thể **Nghe thử** ngay trên máy (không tốn GPU), nâng hoặc hạ giọng, đổi tốc độ, bấm **Sửa hợp âm** để sửa từng hợp âm, và **In, lưu PDF**. Đổi chữ mà mỗi câu vẫn đúng số tiếng thì bấm **Giữ nốt, thay chữ**, giai điệu giữ nguyên; thêm bớt tiếng thì phải soạn lại. App cũng gợi ý chữ nên đổi khi chữ đi ngược nốt nhạc. Bấm **Bỏ bản nhạc** thì máy hát tự đặt giai điệu như trước.
+
+Hát theo bản nhạc cần máy chủ nhạc bản 1.5 trở lên. Chỉ dùng tờ nhạc của bạn hoặc bài bạn được phép dùng.
+
 ### Nghe và duyệt từng câu trước khi ghép nhạc
 Ở bước **Tùy chọn**, mục **Khi hát xong** để sẵn **Duyệt từng câu trước**. Hát xong, app tách riêng giọng hát, chia theo từng câu rồi dừng lại chờ bạn:
 1. Trên bài hát, bấm **Nghe và duyệt từng câu**.

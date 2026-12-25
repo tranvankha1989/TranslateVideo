@@ -170,6 +170,64 @@ class WriteLyricsResponse(BaseModel):
     story: str = ""
 
 
+class SheetNote(BaseModel):
+    """Một nốt (hoặc dấu nghỉ) trong bản nhạc."""
+    p: Optional[str] = Field(default=None, pattern=r"^[A-G][#b]?[1-8]$")  # cao độ; None = nghỉ
+    d: int = Field(..., ge=1, le=256)                                      # độ dài, tính bằng móc kép
+    w: str = Field(default="", max_length=30)                              # tiếng hát; trống = luyến theo tiếng trước
+    c: Optional[str] = Field(default=None, max_length=12)                  # hợp âm đổi từ nốt này
+    t: bool = False                                                        # ngân nối từ nốt trước
+    i: bool = False                                                        # nốt nhạc dạo, không phải giọng hát
+    r: int = Field(default=0, ge=0)                                        # thuộc dòng nào của lời
+
+
+class SongSheet(BaseModel):
+    """Bản nhạc: giai điệu cho từng tiếng, hợp âm, nhịp, giọng."""
+    key: str = Field(..., pattern=r"^[A-G][#b]?m?$")
+    meter: Literal["2/4", "3/4", "4/4", "6/8"] = "4/4"
+    bpm: int = Field(default=80, ge=40, le=200)
+    lyrics: str = Field(..., max_length=6000)  # đúng bản lời đã phổ nhạc: lời đổi thì bản nhạc hết khớp
+    notes: list[SheetNote] = Field(..., min_length=1, max_length=4000)
+    own: bool = False  # app tự phổ nhạc (được chỉnh nốt, gợi ý đổi chữ); False = chép từ tờ nhạc có sẵn
+
+
+class SheetView(BaseModel):
+    sheet: SongSheet
+    abc: str  # để giao diện vẽ khuông nhạc
+    seconds: float
+    tips: list[str] = Field(default_factory=list)  # chữ trong câu móc nên đổi vì ngược nốt
+
+
+class RenderSheetRequest(BaseModel):
+    sheet: SongSheet
+    transpose: int = Field(default=0, ge=-11, le=11)
+    lyrics: Optional[str] = Field(default=None, max_length=6000)  # lời mới, thay chữ mà giữ nguyên nốt
+
+
+class ComposeSheetRequest(BaseModel):
+    lyrics: str = Field(..., min_length=1, max_length=6000)
+    style: MusicStyleSelection = Field(default_factory=MusicStyleSelection)
+    meter: Optional[Literal["2/4", "3/4", "4/4", "6/8"]] = None  # None = AI tự chọn
+    mode: Optional[Literal["major", "minor"]] = None
+    wish: str = Field(default="", max_length=400)
+    api_key: Optional[str] = Field(default=None, max_length=2000)
+
+
+class ReadSheetRequest(BaseModel):
+    """Ảnh tờ nhạc (base64, không kèm tiền tố data:), theo thứ tự trang."""
+    images: list[str] = Field(..., min_length=1, max_length=4)
+    mime: Literal["image/jpeg", "image/png", "image/webp"] = "image/jpeg"
+    api_key: Optional[str] = Field(default=None, max_length=2000)
+
+
+class ReadSheetResponse(BaseModel):
+    title: str
+    lyrics: str
+    # None = ảnh chỉ có lời, hoặc không đọc được nốt
+    view: Optional[SheetView] = None
+    note: str = ""
+
+
 class GenerateMusicRequest(BaseModel):
     title: str = Field(default="", max_length=200)
     lyrics: str = Field(..., min_length=1, max_length=6000)
@@ -182,6 +240,8 @@ class GenerateMusicRequest(BaseModel):
     singer_id: Optional[str] = Field(default=None, pattern=r"^sing_[a-f0-9]{8}$")
     # Hát xong thì dừng cho người dùng duyệt giọng từng câu, chưa ghép nhạc
     by_line: bool = False
+    # Bản nhạc tự soạn hoặc đọc từ ảnh: máy hát theo đúng nốt và hợp âm này
+    sheet: Optional[SongSheet] = None
 
 
 class SaveSingerFromTrackRequest(BaseModel):
@@ -222,6 +282,7 @@ class MusicTrack(BaseModel):
     original_audio_url: Optional[str] = None
     # Duyệt từng câu: "review" = chờ duyệt, chưa ghép nhạc; "done" = đã ghép, vẫn sửa tiếp được
     lines: Optional[Literal["review", "done"]] = None
+    has_sheet: bool = False  # bài hát theo bản nhạc soạn sẵn
     singing: Optional[float] = None  # phần trăm các câu đang hát lại; None là không có câu nào
 
 

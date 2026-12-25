@@ -163,12 +163,15 @@ class MusicWorkerClient:
             raise
 
     async def submit(self, *, style: str, lyrics: str, cot: str, seed: Optional[int], title: str,
-                     voice_ref_b64: Optional[str] = None, line: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+                     voice_ref_b64: Optional[str] = None, line: Optional[dict[str, Any]] = None,
+                     abc: Optional[str] = None) -> dict[str, Any]:
         body: dict[str, Any] = {"style": style, "lyrics": lyrics, "cot": cot, "seed": seed, "title": title}
         timeout = 20.0
         if line:
             body["line"] = line  # hát lại một câu: mã âm thanh phía trước câu đó
             timeout = 60.0
+        if abc:
+            body["abc"] = abc  # bản nhạc soạn sẵn (worker 1.5.0 trở lên)
         if voice_ref_b64:
             # Giọng hát mẫu (WAV 44.1 kHz, tối đa 25 giây ≈ 3 MB base64) để worker đổi giọng ca sĩ
             body["voice_ref_b64"] = voice_ref_b64

@@ -1,38 +1,63 @@
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 
-/** Công tắc "Viết kỹ": AI viết 2 bản, giám khảo AI chấm chéo rồi sửa. */
-export function CarefulToggle({ disabled }: { disabled?: boolean }) {
-  const careful = useMusicStore((s) => s.careful);
-  const setDraft = useMusicStore((s) => s.setDraft);
+function Toggle({ label, hint, on, disabled, onChange }: { label: string; hint: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
       <div>
-        <p className="text-sm font-semibold text-on-surface">Viết kỹ</p>
-        <p className="text-[11px] text-on-surface-variant mt-0.5">
-          AI viết 2 bản lời, giám khảo AI chấm như người nghe lần đầu và sửa bản tốt hơn. Chờ lâu hơn và tốn nhiều lượt Gemini hơn.
-        </p>
+        <p className="text-sm font-semibold text-on-surface">{label}</p>
+        <p className="text-[11px] text-on-surface-variant mt-0.5">{hint}</p>
       </div>
       <button
         type="button"
         role="switch"
-        aria-checked={careful}
-        aria-label="Viết kỹ"
+        aria-checked={on}
+        aria-label={label}
         disabled={disabled}
-        onClick={() => setDraft({ careful: !careful })}
+        onClick={() => onChange(!on)}
         className={cn(
           "relative shrink-0 w-10 h-[22px] rounded-full border transition-colors duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
-          careful ? "bg-primary/70 border-primary/60" : "bg-white/10 border-white/15 hover:bg-white/15",
+          on ? "bg-primary/70 border-primary/60" : "bg-white/10 border-white/15 hover:bg-white/15",
         )}
       >
         <span
           className={cn(
             "absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white shadow transition-all duration-200",
-            careful ? "left-[20px]" : "left-[2px]",
+            on ? "left-[20px]" : "left-[2px]",
           )}
         />
       </button>
     </div>
+  );
+}
+
+/** Công tắc "Viết kỹ": AI viết 2 bản, giám khảo AI chấm chéo rồi sửa. */
+export function CarefulToggle({ disabled }: { disabled?: boolean }) {
+  const careful = useMusicStore((s) => s.careful);
+  const setDraft = useMusicStore((s) => s.setDraft);
+  return (
+    <Toggle
+      label="Viết kỹ"
+      hint="AI viết 2 bản lời, giám khảo AI chấm như người nghe lần đầu và sửa bản tốt hơn. Chờ lâu hơn và tốn nhiều lượt Gemini hơn."
+      on={careful}
+      disabled={disabled}
+      onChange={(on) => setDraft({ careful: on })}
+    />
+  );
+}
+
+/** Công tắc phổ nhạc ngay sau khi AI viết lời. */
+export function AutoSheetToggle({ disabled }: { disabled?: boolean }) {
+  const autoSheet = useMusicStore((s) => s.autoSheet);
+  const setDraft = useMusicStore((s) => s.setDraft);
+  return (
+    <Toggle
+      label="Soạn luôn hợp âm và giai điệu"
+      hint="Viết lời xong, AI chọn giọng, nhịp, đặt hợp âm và nốt cho từng tiếng để bạn xem và nghe thử trước khi hát."
+      on={autoSheet}
+      disabled={disabled}
+      onChange={(on) => setDraft({ autoSheet: on })}
+    />
   );
 }
 

@@ -11,6 +11,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -20,6 +21,7 @@ from typing import Any, Optional
 
 from app.core.config import OUTPUTS_DIR, logger
 from app.schemas.music import GenerateMusicRequest, MusicTrack
+from app.services.music.sheet import model_abc
 from app.services.music.song_lines import SongLines
 from app.services.music.style_builder import build_style
 from app.services.music.worker_client import MusicWorkerClient, WorkerError
@@ -62,7 +64,7 @@ class MusicManager:
         data = {k: v for k, v in track.items() if k in MusicTrack.model_fields}
         if track.get("status") == "failed":
             data["error"] = friendly_error(track.get("error"))
-        return MusicTrack(**data, singing=self.lines.progress(track["id"]))
+        return MusicTrack(**data, has_sheet=bool(track.get("sheet")), singing=self.lines.progress(track["id"]))
 
     def list_tracks(self) -> list[MusicTrack]:
         self.ensure_poller()
@@ -86,6 +88,15 @@ class MusicManager:
             # YuE2 hát cùng giới tính với giọng clone -> đổi giọng không phải nâng/hạ tông, ít méo hơn
             if req.style.vocal != singer["gender"]:
                 req = req.model_copy(update={"style": req.style.model_copy(update={"vocal": singer["gender"]})})
+        abc: Optional[str] = None
+        if req.sheet:
+            # Máy hát cũ bỏ qua bản nhạc mà không báo gì, nên phải hỏi phiên bản trước khi gửi
+            version = str((await client.health()).get("version") or "0")
+            if [int(x) for x in re.findall(r"\d+", version)[:2]] < [1, 5]:
+                raise WorkerError("Máy hát đang là bản cũ nên chưa hát theo bản nhạc được. Bấm nút Máy chủ để cập nhật, "
+                                  "hoặc bỏ bản nhạc để AI tự đặt giai điệu.", 409)
+            abc = model_abc(req.sheet)
+            req = req.model_copy(update={"cot": "full", "style": req.style.model_copy(update={"bpm": req.sheet.bpm})})
         style_text = build_style(req.style, req.lyrics)
         title = req.title.strip() or "Bài hát mới"
         batch_id = uuid.uuid4().hex[:10]
@@ -108,6 +119,7 @@ class MusicManager:
                 "lyrics": req.lyrics,
                 "idea": req.idea,
                 "cot": req.cot,
+                "sheet": req.sheet.model_dump() if req.sheet else None,
                 "seed": (req.seed + variant - 1) if req.seed is not None else None,
                 "favorite": False,
                 "error": None,
@@ -131,7 +143,7 @@ class MusicManager:
             }
             try:
                 job = await client.submit(style=style_text, lyrics=req.lyrics, cot=req.cot,
-                                          seed=track["seed"], title=track["title"], voice_ref_b64=voice_ref_b64)
+                                          seed=track["seed"], title=track["title"], voice_ref_b64=voice_ref_b64, abc=abc)
                 track["worker_job_id"] = job["id"]
                 track["seed"] = job.get("seed", track["seed"])
                 self._apply_worker_status(track, job)

@@ -11,6 +11,12 @@ from fastapi import APIRouter, HTTPException
 
 from app.routers.settings.env_helper import update_env_file
 from app.schemas.music import (
+    ComposeSheetRequest,
+    ReadSheetRequest,
+    ReadSheetResponse,
+    RenderSheetRequest,
+    SheetView,
+    SongSheet,
     SaveSingerFromTrackRequest,
     GenerateMusicRequest,
     GenerateMusicResponse,
@@ -34,6 +40,8 @@ from app.schemas.music import (
     WriteLyricsResponse,
 )
 from app.services.music.lyrics_writer import PROGRESS, LyricsError, write_lyrics
+from app.services.music.sheet import SheetError, reword, transpose
+from app.services.music.sheet_writer import compose, read_images, split_chords, view
 from app.services.music.modal_setup import ModalSetupError, modal_setup
 from app.services.music.music_manager import MUSIC_DIR, music_manager
 from app.services.music.singer_service import (
@@ -217,7 +225,7 @@ async def modal_logout():
 @router.post("/lyrics", response_model=WriteLyricsResponse)
 async def music_write_lyrics(body: WriteLyricsRequest):
     try:
-        return await write_lyrics(body.idea, body.length, body.style, body.draft_lyrics, body.api_key,
+        return await write_lyrics(body.idea, body.length, body.style, split_chords(body.draft_lyrics)[0], body.api_key,
                                   careful=body.careful, job_id=body.job_id)
     except LyricsError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -228,9 +236,43 @@ async def music_lyrics_progress(job_id: str):
     return LyricsProgress(**PROGRESS.get(job_id, {}))
 
 
+# ── Bản nhạc: hợp âm, giai điệu ─────────────────────────────────────────────
+@router.post("/sheet/compose", response_model=SheetView)
+async def music_compose_sheet(body: ComposeSheetRequest):
+    """AI phổ nhạc cho lời; lời có sẵn hợp âm trong ngoặc vuông thì giữ đúng hợp âm đó."""
+    try:
+        return await compose(body)
+    except LyricsError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/sheet/read", response_model=ReadSheetResponse)
+async def music_read_sheet(body: ReadSheetRequest):
+    """Đọc ảnh tờ nhạc thành lời, hợp âm và nốt."""
+    try:
+        return await read_images(body.images, body.mime, body.api_key)
+    except LyricsError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/sheet/render", response_model=SheetView)
+async def music_render_sheet(body: RenderSheetRequest):
+    """Vẽ lại sau khi sửa hợp âm, tốc độ, đổi giọng hoặc thay chữ."""
+    sheet = body.sheet
+    if body.lyrics is not None:
+        try:
+            sheet = reword(sheet, split_chords(body.lyrics)[0])
+        except SheetError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return view(transpose(sheet, body.transpose) if body.transpose else sheet)
+
+
 # ── Bài hát ─────────────────────────────────────────────────────────────────
 @router.post("/generate", response_model=GenerateMusicResponse)
 async def music_generate(body: GenerateMusicRequest):
+    body.lyrics = split_chords(body.lyrics)[0]  # hợp âm viết trong lời không phải chữ để hát
+    if body.sheet and body.sheet.lyrics.strip() != body.lyrics.strip():
+        raise HTTPException(status_code=400, detail="Lời đã đổi so với bản nhạc. Hãy soạn lại giai điệu hoặc bỏ bản nhạc.")
     if "[" not in body.lyrics:
         raise HTTPException(status_code=400,
                             detail="Lời bài hát cần có nhãn đoạn như [Verse], [Chorus].")
@@ -242,8 +284,17 @@ async def music_generate(body: GenerateMusicRequest):
     try:
         tracks = await music_manager.generate(body, singer=singer)
     except WorkerError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=409 if exc.status == 409 else 503, detail=str(exc)) from exc
     return GenerateMusicResponse(tracks=tracks)
+
+
+@router.get("/tracks/{track_id}/sheet", response_model=SongSheet)
+async def music_track_sheet(track_id: str):
+    _track_or_404(track_id)
+    sheet = music_manager.get(track_id).get("sheet")
+    if not sheet:
+        raise HTTPException(status_code=404, detail="Bài này không có bản nhạc soạn sẵn.")
+    return sheet
 
 
 @router.get("/singers", response_model=list[SingerVoice])

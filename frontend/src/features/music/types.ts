@@ -157,6 +157,51 @@ export interface WriteLyricsResult {
   story: string;
 }
 
+export type Meter = "2/4" | "3/4" | "4/4" | "6/8";
+
+export interface SheetNote {
+  /** Cao độ như "A4", "C#5"; null = nghỉ. */
+  p: string | null;
+  /** Độ dài tính bằng móc kép. */
+  d: number;
+  /** Tiếng hát; trống = luyến theo tiếng trước. */
+  w: string;
+  /** Hợp âm đổi từ nốt này. */
+  c: string | null;
+  /** Ngân nối từ nốt trước. */
+  t: boolean;
+  /** Nốt nhạc dạo. */
+  i: boolean;
+  r: number;
+}
+
+export interface SongSheet {
+  key: string;
+  meter: Meter;
+  bpm: number;
+  /** Đúng bản lời đã phổ nhạc. */
+  lyrics: string;
+  notes: SheetNote[];
+  /** App tự phổ nhạc; false = chép từ tờ nhạc. */
+  own?: boolean;
+}
+
+export interface SheetView {
+  sheet: SongSheet;
+  abc: string;
+  seconds: number;
+  /** Chữ nên đổi vì đi ngược nốt nhạc. */
+  tips?: string[];
+}
+
+export interface ReadSheetResult {
+  title: string;
+  lyrics: string;
+  /** null = ảnh chỉ có lời hoặc không đọc được nốt. */
+  view: SheetView | null;
+  note: string;
+}
+
 export interface GenerateMusicPayload {
   title: string;
   lyrics: string;
@@ -168,6 +213,8 @@ export interface GenerateMusicPayload {
   singer_id: string | null;
   /** Hát xong thì dừng cho người dùng duyệt giọng từng câu. */
   by_line: boolean;
+  /** Bản nhạc soạn sẵn: máy hát theo đúng nốt và hợp âm này. */
+  sheet: SongSheet | null;
 }
 
 export interface MusicTrack {
@@ -200,6 +247,8 @@ export interface MusicTrack {
   original_audio_url: string | null;
   /** "review" = chờ duyệt từng câu, chưa ghép nhạc; "done" = đã ghép, vẫn sửa tiếp được. */
   lines?: "review" | "done" | null;
+  /** Bài hát theo bản nhạc soạn sẵn. */
+  has_sheet?: boolean;
   /** Phần trăm các câu đang hát lại; null là không có câu nào. */
   singing?: number | null;
 }
