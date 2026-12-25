@@ -80,6 +80,8 @@ try:
             note("Khong con app.asar.new, dung")
             break
         try:
+            with open(sha, encoding="utf-8", errors="ignore") as f:  # có thể vừa tải thêm một bản mới hơn sau khi hẹn
+                exp = f.read().split()[0].upper()
             got = sha256(new)
         except Exception as e:
             note("Chua doc duoc SHA-256 cua app.asar.new, thu lai: %s" % e)

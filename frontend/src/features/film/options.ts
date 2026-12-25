@@ -1,4 +1,4 @@
-import type { Act, Air, Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, Mural, MusicCue, SceneInto, Sign, Weapon } from "./types";
+import type { Act, Air, Arrival, Background, BeatType, CharacterDraft, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Known, Move, Mural, MusicCue, SceneInto, Sign, Sound, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -397,13 +397,16 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
 };
 
 export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "finish"];
+export const SOUNDS: Record<Sound, string> = {
+  thunder: "Tiếng sấm", gale: "Gió rít", rock: "Đá lở", boom: "Tiếng nổ", clang: "Binh khí va nhau", drum: "Tiếng trống", step: "Tiếng bước chân", splash: "Tiếng nước",
+};
 export const NO_ACTOR: BeatType[] = ["narrate", "wait"];
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
 
 export function newBeat(type: BeatType, who: string | null, target: string | null): FilmBeat {
   return {
-    id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, form: null, take: 0,
+    id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, sound: null, form: null, take: 0,
     how: null, shield: null, area: false, pics: [],
     who: NO_ACTOR.includes(type) ? null : who,
     target: NEEDS_TARGET.includes(type) ? target : null,
@@ -471,7 +474,7 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     case "get_weapon": return b.weapon === "none" ? `${a} cất vũ khí` : `${a} cầm ${WEAPONS[b.weapon].toLowerCase()}`;
     case "awaken": return form ? `${a} thức tỉnh: ${form}` : `${a} thức tỉnh`;
     case "calm_down": return `${a} trở lại bình thường`;
-    case "wait": return `Khoảng lặng ${b.seconds} giây`;
+    case "wait": return `Khoảng lặng ${b.seconds} giây${b.sound ? `, ${SOUNDS[b.sound].toLowerCase()}` : ""}`;
   }
 }
 

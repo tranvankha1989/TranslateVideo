@@ -692,6 +692,8 @@ class Director:
 
     def do_wait(self, b):
         self._cam_wide(self.t, True, .12)
+        if b.get("sound"):
+            self.S.sfx.append((self.t + 5, b["sound"], .95, 0))
         self.t += 30 * float(np.clip(b.get("seconds") or 1.2, .3, 6))
 
     # ── Đi lại ──────────────────────────────────────────────────────────────

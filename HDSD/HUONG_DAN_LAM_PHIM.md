@@ -177,6 +177,7 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 
 1. Bấm **Dựng video** ở từng cảnh, hoặc nút dựng ở thanh dưới cùng để làm hết các cảnh đã duyệt.
 2. Xem từng cảnh. Cảnh nào sửa thì chỉ cảnh đó phải dựng lại.
+   Lời vừa sửa thì app hỏi **Soát lời** trước khi dựng: AI tìm chữ sai chính tả, nhân vật chưa giới thiệu, lời hứa bị bỏ quên, tiếng động còn thiếu, kèm câu thay thế. Bỏ dấu chọn chỗ nào muốn giữ nguyên. Muốn soát lúc khác thì bấm **Soát lời** ở thanh dưới cùng.
 3. Phụ đề: chọn tiếng Anh, tiếng Việt hoặc không phụ đề ở thanh dưới cùng. Chọn tiếng Anh thì AI dịch, giọng đọc vẫn là tiếng Việt; sửa từng câu ở ô ngay dưới khung tranh. Đổi phụ đề thì các cảnh đã dựng phải dựng lại.
 4. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
 

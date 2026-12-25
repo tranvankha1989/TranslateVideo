@@ -122,6 +122,7 @@ export const filmApi = {
 
   ai: (pid: string, eid: string, action: AiAction, more: { instruction?: string; scene_id?: string; beat_id?: string; minutes?: number } = {}) =>
     request<FilmJob>(`${ep(pid, eid)}/ai`, "POST", { action, ...more, api_key: getGeminiKey() || null }),
+  applyProof: (pid: string, eid: string, beat_ids: string[]) => request<EpisodeView>(`${ep(pid, eid)}/proof`, "POST", { beat_ids }),
   panels: (pid: string, eid: string) => request<{ job: FilmJob | null }>(`${ep(pid, eid)}/panels`, "POST"),
   render: (pid: string, eid: string, scene_ids: string[]) => request<FilmJob>(`${ep(pid, eid)}/render`, "POST", { scene_ids, api_key: getGeminiKey() || null }),
   join: (pid: string, eid: string) => request<FilmJob>(`${ep(pid, eid)}/join`, "POST"),

@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
@@ -13,7 +14,7 @@ from typing import Callable, Optional
 from urllib.parse import quote
 
 from app.core.config import OUTPUTS_DIR, logger
-from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmProject, FilmScene, SceneMusic
+from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmProject, FilmProof, FilmScene, SceneMusic
 
 from . import joins, timing
 from .engine.director import AWAKE, FOE, MARKS, POSE, WOUND, next_weapons, rested, settle
@@ -167,7 +168,7 @@ def scene_content(scene: FilmScene) -> dict:
     if not data["air"]:
         data.pop("air")
     for b in data["beats"]:
-        for k in ("how", "form"):  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
+        for k in ("how", "form", "sound"):  # mục thêm sau này, chưa dùng thì bỏ qua để cảnh cũ vẫn còn hiệu lực
             if b[k] is None:
                 b.pop(k)
     if data["background_frame"] is None:
@@ -320,6 +321,7 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
         data.pop(k)
     for b in data["beats"]:  # lời thoại nằm trong bong bóng, đổi chữ không phải vẽ lại
         b.update(text=bool(b["text"].strip()), take=0)
+        b.pop("sound", None)
     ids = cast_ids(scene, weapons)
     return digest(ENGINE_VERSION, data, _cast(project, ids, False), _carried(weapons, ids), *shape(project))
 
@@ -436,6 +438,39 @@ def episode_hash(project: FilmProject, episode: FilmEpisode) -> str:
                   *([project.logo.model_dump()] if project.logo else []))
 
 
+def lines_hash(episode: FilmEpisode) -> str:
+    """Dấu của mọi điều người xem nghe được, để biết lời đã đổi từ lần soát trước chưa."""
+    return digest([[b.id, b.type, b.who, b.text.strip(), b.sound] for s in episode.scenes for b in s.beats if b.text.strip() or b.type == "wait"])
+
+
+def apply_proof(episode: FilmEpisode, beat_ids: list[str]) -> None:
+    """Nhận các câu sửa đã chọn. Người dùng vừa xem từng câu nên cảnh đã duyệt vẫn giữ dấu duyệt."""
+    if not episode.proof or episode.proof.content_hash != lines_hash(episode):
+        raise FilmError("Lời thoại đã đổi sau lần soát này. Hãy soát lại nhé.")
+    picked = {i.beat_id: i for i in episode.proof.items if i.beat_id in beat_ids}
+    for s in episode.scenes:
+        approved = s.approved_hash and s.approved_hash == approval_hash(s)
+        for b in s.beats:
+            if b.id in picked:
+                b.text, b.sound = picked[b.id].text or b.text, picked[b.id].sound or b.sound
+        if approved:
+            s.approved_hash = approval_hash(s)
+    episode.proof = FilmProof(content_hash=lines_hash(episode))
+
+
+def swap_in(tmp: Path, folder: Path) -> None:
+    """Đưa thư mục vừa làm xong vào chỗ chính thức. OneDrive hay trình diệt virus có thể giữ file trong chốc lát nên phải thử lại."""
+    for wait in (.1, .3, .6, 1.2, 2.4, 0):
+        shutil.rmtree(folder, ignore_errors=True)
+        try:
+            os.replace(tmp, folder)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    shutil.copytree(tmp, folder, dirs_exist_ok=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
 def script_hash(episode: FilmEpisode) -> str:
     return digest([approval_hash(s) for s in episode.scenes])
 
@@ -449,6 +484,7 @@ def episode_view(project: FilmProject, episode: FilmEpisode) -> dict:
         "number": project.episodes.index(episode) + 1,
         "episode": episode.model_dump(),
         "states": scene_states(project, episode),
+        "proofed": bool(episode.proof) and episode.proof.content_hash == lines_hash(episode),
         "review_stale": bool(episode.review) and episode.review.content_hash != script_hash(episode),
         "output_url": url(project_dir(project.id) / out.file) if ready else None,
         "output_stale": bool(ready) and out.content_hash != episode_hash(project, episode),

@@ -1,4 +1,4 @@
-import { ARRIVALS, CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat } from "../options";
+import { ARRIVALS, CONDITIONS, conditionOf, BEATS, EMOTIONS, formName, NEEDS_TARGET, NO_ACTOR, newBeat, SOUNDS } from "../options";
 import type { Arrival, BeatType, FilmBase, FilmBeat } from "../types";
 import { Pictures } from "./Pictures";
 import { Check, Field, Select } from "./ui";
@@ -141,9 +141,14 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
         </Field>
       )}
       {t === "wait" && (
-        <Field label={`Dài ${beat.seconds} giây`}>
-          <input type="range" min={0.5} max={6} step={0.5} value={beat.seconds} className="accent-primary h-10" onChange={(e) => onChange({ seconds: Number(e.target.value) })} />
-        </Field>
+        <>
+          <Field label={`Dài ${beat.seconds} giây`}>
+            <input type="range" min={0.5} max={6} step={0.5} value={beat.seconds} className="accent-primary h-10" onChange={(e) => onChange({ seconds: Number(e.target.value) })} />
+          </Field>
+          <Field label="Tiếng động">
+            <Select value={beat.sound ?? ""} options={{ "": "Không có", ...SOUNDS }} onChange={(sound) => onChange({ sound: sound || null })} />
+          </Field>
+        </>
       )}
     </div>
   );

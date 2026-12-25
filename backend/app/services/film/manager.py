@@ -189,6 +189,9 @@ class FilmManager:
                 await writer.lengthen(draft, new, req.minutes)
                 if new.scenes == episode.scenes:
                     raise FilmError("AI chưa viết thêm được gì. Bấm lại lần nữa, hoặc viết thêm ý vào ô ý tưởng.")
+            elif req.action == "proof":
+                job.report("Đang soát lời thoại", .3)
+                new = await writer.proof(project, episode)
             elif req.action == "review":
                 job.report("Người kiểm duyệt đang đọc", .3)
                 new = await writer.review(project, episode)
@@ -209,6 +212,8 @@ class FilmManager:
                     e.minutes = new.minutes
                 elif req.action == "review":
                     e.review = new
+                elif req.action == "proof":
+                    e.proof = new
                 else:
                     e.scenes[e.scenes.index(store.scene_of(e, req.scene_id))] = new
 
@@ -284,8 +289,7 @@ class FilmManager:
     @staticmethod
     def _publish(tmp: Path, folder: Path) -> None:
         """Đưa thư mục vừa làm xong vào chỗ chính thức rồi bỏ các bản cũ cùng loại."""
-        shutil.rmtree(folder, ignore_errors=True)
-        os.replace(tmp, folder)
+        store.swap_in(tmp, folder)
         kind = folder.name.split("-")[0]
         for old in folder.parent.glob(f"{kind}-*"):
             if old != folder:

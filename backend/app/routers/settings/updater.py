@@ -374,6 +374,23 @@ async def check_update_endpoint():
     )
 
 
+class RestartAppResponse(BaseModel):
+    ok: bool
+    busy: list[str] = []
+
+
+@router.post("/restart-app", response_model=RestartAppResponse, summary="Tắt app rồi tự mở lại")
+def restart_app(force: bool = False):
+    """Hẹn mở lại app, sau đó giao diện tự đóng cửa sổ. Đang có việc chạy dở thì chỉ báo lại, trừ khi force."""
+    from app.core import restart
+
+    busy = [] if force else restart.busy_work()
+    exe = None if busy else restart.desktop_exe()
+    if exe:
+        restart.schedule_restart(exe)
+    return RestartAppResponse(ok=bool(exe), busy=busy)
+
+
 @router.post("/perform-update", response_model=PerformUpdateResponse, summary="Tiến hành cập nhật phần mềm")
 async def perform_update_endpoint():
     """Tiến hành cập nhật phần mềm bài bản chuẩn Desktop App (3-Tier Auto-Adaptive Updater)."""
@@ -488,7 +505,7 @@ async def perform_update_endpoint():
     try:
         from app.core.shell_update import schedule_shell_update
         if schedule_shell_update(project_root):
-            logs.append("🧩 Vỏ ứng dụng mới sẽ được áp dụng sau khi tắt và mở lại app.")
+            logs.append("🧩 Vỏ ứng dụng mới sẽ được áp dụng khi app mở lại.")
     except Exception as se:
         logger.warning(f"Không thể lên lịch cập nhật vỏ app: {se}")
 

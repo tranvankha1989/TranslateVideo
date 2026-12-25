@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "@/features/film/api";
 import { ArrangeScenes } from "@/features/film/components/ArrangeScenes";
+import { ProofDialog } from "@/features/film/components/ProofDialog";
 import { SceneCard } from "@/features/film/components/SceneCard";
 import { ScriptBox } from "@/features/film/components/ScriptBox";
 import { Btn, Check, Confirm, Icon, Progress, Select } from "@/features/film/components/ui";
@@ -26,6 +27,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const [wrapUp, setWrapUp] = useState<WrapUp | null>(null);
   const [arranging, setArranging] = useState(false);
   const [newSubs, setNewSubs] = useState<Subs | null>(null);
+  const [proofing, setProofing] = useState<{ job: string; render: string[] | null } | null>(null);
   const shown = useRef(new Set<string>());
   const waitingWrap = useRef("");
   const beforeAi = useRef<{ job: string; scene: FilmScene } | null>(null);
@@ -92,6 +94,21 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
     await api.setMeta({ subtitles: v !== "off", ...(v !== "off" && { sub_lang: v }) });
     if (v === "en" && scenes.length) await start(() => filmApi.ai(projectId, episodeId, "translate"));
   };
+
+  const render = (ids: string[]) => start(() => filmApi.render(projectId, episodeId, ids));
+  // Lời vừa sửa thì phải soát trước: giọng đọc và phụ đề làm đúng theo từng chữ, dựng xong mới thấy sai là phải dựng lại
+  const checkThenRender = async (ids: string[]) => {
+    if (!(await api.flush())) return false;
+    if (api.proofed()) return render(ids);
+    setProofing({ job: "", render: ids });
+    return true;
+  };
+  const proof = (ids: string[] | null) =>
+    start(async () => {
+      const job = await filmApi.ai(projectId, episodeId, "proof");
+      setProofing({ job: job.id, render: ids });
+      return job;
+    });
 
   const patch = (id: string, change: Partial<FilmScene>) => setScenes((list) => list.map((s) => (s.id === id ? { ...s, ...change } : s)));
   const move = (i: number, by: number) =>
@@ -213,7 +230,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
               beforeAi.current = { job: job.id, scene: s };
               return job;
             })}
-          onRender={() => start(() => filmApi.render(projectId, episodeId, [s.id]))}
+          onRender={() => checkThenRender([s.id])}
           onMusicAll={(music) => setScenes((list) => list.map((x) => ({ ...x, ...music })))}
           onSongs={api.reload}
         />
@@ -238,6 +255,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             <p className="text-sm text-on-surface-variant mr-auto">
               Đã duyệt {approved}/{scenes.length} cảnh, đã dựng {rendered}/{scenes.length}{total > 0 && ` (${formatSeconds(total)})`}
             </p>
+            <Btn icon="spellcheck" disabled={!!aiJob} title="Tìm chữ sai, nhân vật chưa giới thiệu, lời hứa bị bỏ quên" onClick={() => void proof(null)}>Soát lời</Btn>
             {scenes.length > 1 && <Btn icon="swap_vert" disabled={!!aiJob} onClick={() => setArranging(true)}>Sắp xếp cảnh</Btn>}
             <Check checked={episode.title_card} onChange={(title_card) => api.setMeta({ title_card })}>Thẻ tên tập</Check>
             <Select
@@ -252,12 +270,12 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
               <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
             )}
             {!!dated.length && !filmJob && (
-              <Btn icon="auto_awesome" disabled={!!aiJob} title="Các cảnh này dựng bằng bản app cũ. Dựng lại để có dáng cầm vũ khí, vết thương và âm thanh mới" onClick={() => start(() => filmApi.render(projectId, episodeId, dated))}>
+              <Btn icon="auto_awesome" disabled={!!aiJob} title="Các cảnh này dựng bằng bản app cũ. Dựng lại để có dáng cầm vũ khí, vết thương và âm thanh mới" onClick={() => void checkThenRender(dated)}>
                 Dựng lại {dated.length} cảnh bằng hình mới
               </Btn>
             )}
             {rendered < scenes.length ? (
-              <Btn tone="primary" icon="movie" disabled={!missing.length || !!filmJob || !!aiJob} title={missing.length ? undefined : "Duyệt truyện tranh trước đã"} onClick={() => start(() => filmApi.render(projectId, episodeId, missing))}>
+              <Btn tone="primary" icon="movie" disabled={!missing.length || !!filmJob || !!aiJob} title={missing.length ? undefined : "Duyệt truyện tranh trước đã"} onClick={() => void checkThenRender(missing)}>
                 Dựng {missing.length || ""} cảnh đã duyệt
               </Btn>
             ) : (
@@ -275,6 +293,19 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           action="Đổi phụ đề"
           onYes={() => void changeSubs(newSubs)}
           onClose={() => setNewSubs(null)}
+        />
+      )}
+      {proofing && (
+        <ProofDialog
+          key={proofing.job}
+          scenes={scenes}
+          items={view.proofed ? (episode.proof?.items ?? []) : null}
+          job={api.jobs.find((j) => j.id === proofing.job)}
+          rendering={!!proofing.render}
+          onCheck={() => proof(proofing.render)}
+          onApply={api.applyProof}
+          onRender={() => void render(proofing.render ?? [])}
+          onClose={() => setProofing(null)}
         />
       )}
       {arranging && !aiJob && (

@@ -36,6 +36,7 @@ from app.schemas.film import (
     SceneIdsRequest,
     SceneMusic,
     ScriptFormRequest,
+    ProofApplyRequest,
     UpdateEpisodeRequest,
     UpdateFilmRequest,
     VoiceSuggestRequest,
@@ -562,6 +563,14 @@ def delete_episode(pid: str, eid: str):
 
     with friendly():
         return _overview(store.change(pid, put))
+
+
+@router.post("/projects/{pid}/episodes/{eid}/proof")
+def apply_proof(pid: str, eid: str, req: ProofApplyRequest):
+    """Nhận các câu sửa người dùng đã đồng ý trong lần soát lời gần nhất."""
+    with friendly():
+        p = store.change(pid, lambda p: store.apply_proof(store.episode_of(p, eid), req.beat_ids))
+        return store.episode_view(p, store.episode_of(p, eid))
 
 
 @router.post("/projects/{pid}/episodes/{eid}/approve")

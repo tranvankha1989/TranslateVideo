@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { useTTSStore, type CheckUpdateResult, type PerformUpdateResult } from "@/store/useTTSStore";
 import { APP_VERSION } from "@/constants/version";
+import { useRestartApp } from "@/hooks/useRestartApp";
 
 interface AppUpdateModalProps {
   isOpen: boolean;
@@ -29,7 +30,14 @@ export function AppUpdateModal({ isOpen, onClose }: AppUpdateModalProps) {
   const [checkResult, setCheckResult] = useState<CheckUpdateResult | null>(null);
   const [updateResult, setUpdateResult] = useState<PerformUpdateResult | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
+  const [left, setLeft] = useState(5); // giây còn lại trước khi app tự mở lại
+  const { state: restarting, busy, restart } = useRestartApp();
 
+  useEffect(() => {
+    if (!isOpen || step !== "success" || restarting !== "idle" || busy.length || left < 0) return;
+    const id = setTimeout(() => (left ? setLeft(left - 1) : (setLeft(-1), restart())), left ? 1000 : 0);
+    return () => clearTimeout(id);
+  }, [isOpen, step, restarting, busy, left]);
 
   useEffect(() => {
     if (isOpen) {
@@ -70,6 +78,7 @@ export function AppUpdateModal({ isOpen, onClose }: AppUpdateModalProps) {
       }
 
       if (res.ok) {
+        setLeft(5);
         setStep("success");
         toast.success(res.message || "Cập nhật ứng dụng thành công!");
       } else {
@@ -88,10 +97,6 @@ export function AppUpdateModal({ isOpen, onClose }: AppUpdateModalProps) {
       setLogs((prev) => [...prev, `❌ [Lỗi]: ${errMsg}`]);
       toast.error(errMsg);
     }
-  };
-
-  const handleReloadApp = () => {
-    window.location.reload();
   };
 
   if (!isOpen) return null;
@@ -294,6 +299,15 @@ export function AppUpdateModal({ isOpen, onClose }: AppUpdateModalProps) {
                   VoiceSync AI đã được nâng cấp lên phiên bản mới nhất{" "}
                   <strong className="text-primary font-mono">v{updateResult?.new_version || currentVer}</strong>.
                 </p>
+                <p className="text-sm text-on-surface max-w-sm mx-auto leading-relaxed pt-2">
+                  {restarting === "manual"
+                    ? "App chưa tự mở lại được. Bạn hãy tắt app rồi mở lại để dùng bản mới."
+                    : busy.length
+                      ? `Đang có việc chạy dở: ${busy.join(", ")}. Mở lại bây giờ thì việc đó phải làm lại từ đầu.`
+                      : restarting === "closing" || left <= 0
+                        ? "Đang mở lại app..."
+                        : `App sẽ tự tắt rồi mở lại sau ${left} giây.`}
+                </p>
               </div>
 
               <div className="p-3.5 rounded-xl bg-surface-variant/40 border border-white/10 text-xs text-on-surface-variant font-mono text-left max-h-28 overflow-y-auto">
@@ -390,15 +404,16 @@ export function AppUpdateModal({ isOpen, onClose }: AppUpdateModalProps) {
                 onClick={onClose}
                 className="px-4 py-2 rounded-xl text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-white/5 transition-colors"
               >
-                Đóng
+                Để sau
               </button>
               <button
                 type="button"
-                onClick={handleReloadApp}
-                className="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center gap-2 transition-transform active:scale-95"
+                disabled={restarting === "closing"}
+                onClick={() => (restarting === "manual" ? window.close() : restart(busy.length > 0))}
+                className="disabled:opacity-60 px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md shadow-emerald-500/20 flex items-center gap-2 transition-transform active:scale-95"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Hoàn tất cập nhật</span>
+                <span>{restarting === "manual" ? "Tắt app" : busy.length ? "Vẫn mở lại ngay" : "Mở lại ngay"}</span>
               </button>
             </div>
           )}

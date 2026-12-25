@@ -138,6 +138,9 @@ class Picture(_Model):
     image_frame: Optional[ImageFrame] = None
 
 
+Sound = Literal["thunder", "gale", "rock", "boom", "clang", "drum", "step", "splash"]
+
+
 class FilmBeat(_Model):
     id: str = Field(default_factory=lambda: new_id("b"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
     type: BeatType
@@ -152,6 +155,7 @@ class FilmBeat(_Model):
     shots: int = Field(default=5, ge=1, le=10)
     length: Literal["short", "long"] = "short"
     seconds: float = Field(default=1.2, ge=.3, le=6)
+    sound: Optional[Sound] = None  # tiếng động vang lên trong khoảng lặng
     how: Optional[Literal["sword", "sky", "blink", "leap"]] = None  # cách tới/đi: ngự kiếm, từ trời, dịch chuyển, khinh công; trống là đi bộ
     form: Optional[str] = Field(default=None, max_length=40)  # hình thái khi "awaken", chiêu dùng khi "special"
     take: int = Field(default=0, ge=0, le=999)  # số lần "đọc lại"
@@ -213,6 +217,21 @@ class FilmReview(_Model):
     change: str = ""  # so với lần chấm trước
 
 
+class ProofItem(_Model):
+    """Một chỗ nên sửa trong lời, kèm câu thay thế để người dùng bấm nhận hoặc bỏ qua."""
+    beat_id: str
+    kind: Literal["spelling", "unclear", "name", "promise", "sound"] = "unclear"
+    problem: str = Field(max_length=300)
+    old: str = Field(default="", max_length=400)
+    text: str = Field(default="", max_length=400)
+    sound: Optional[Sound] = None
+
+
+class FilmProof(_Model):
+    content_hash: str  # lời lúc soát; sửa lời sau đó thì phải soát lại
+    items: list[ProofItem] = Field(default_factory=list)
+
+
 class FilmOutput(_Model):
     file: str
     content_hash: str
@@ -247,6 +266,7 @@ class FilmEpisode(_Model):
     english: dict[str, str] = Field(default_factory=dict)  # câu tiếng Việt -> phụ đề tiếng Anh; đổi lời thì câu cũ tự hết hiệu lực
     scenes: list[FilmScene] = Field(default_factory=list, max_length=30)
     review: Optional[FilmReview] = None
+    proof: Optional[FilmProof] = None
     output: Optional[FilmOutput] = None
 
 
@@ -442,12 +462,16 @@ class SceneIdsRequest(_Model):
 
 
 class AiRequest(_Model):
-    action: Literal["write", "rewrite_scene", "rewrite_beat", "fix", "polish", "illustrate", "extend", "review", "wrap_up", "translate"]
+    action: Literal["write", "rewrite_scene", "rewrite_beat", "fix", "polish", "illustrate", "extend", "review", "wrap_up", "translate", "proof"]
     instruction: str = Field(default="", max_length=3000)
     scene_id: Optional[str] = None
     beat_id: Optional[str] = None  # khung người dùng đang chỉ vào (rewrite_beat bắt buộc, rewrite_scene thì tuỳ)
     minutes: float = Field(default=2, ge=.5, le=8)
     api_key: Optional[str] = None
+
+
+class ProofApplyRequest(_Model):
+    beat_ids: list[str] = Field(max_length=100)  # những chỗ người dùng đồng ý sửa
 
 
 class CharacterPreviewRequest(_Model):

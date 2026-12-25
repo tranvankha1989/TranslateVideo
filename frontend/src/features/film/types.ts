@@ -161,6 +161,18 @@ export interface CharacterDraft {
   forms: FilmForm[];
 }
 
+export type Sound = "thunder" | "gale" | "rock" | "boom" | "clang" | "drum" | "step" | "splash";
+
+/** Một chỗ nên sửa trong lời, kèm câu thay thế. */
+export interface ProofItem {
+  beat_id: string;
+  kind: "spelling" | "unclear" | "name" | "promise" | "sound";
+  problem: string;
+  old: string;
+  text: string;
+  sound: Sound | null;
+}
+
 export interface FilmBeat {
   id: string;
   type: BeatType;
@@ -175,6 +187,8 @@ export interface FilmBeat {
   shots: number;
   length: "short" | "long";
   seconds: number;
+  /** Tiếng động vang lên trong khoảng lặng. */
+  sound: Sound | null;
   /** Hình thái khi thức tỉnh. */
   form: string | null;
   take: number;
@@ -245,6 +259,7 @@ export interface FilmEpisode {
   english: Record<string, string>;
   scenes: FilmScene[];
   review: { score: number; verdict: string; notes: ReviewNote[]; ruler?: number; change?: string } | null;
+  proof: { items: ProofItem[] } | null;
   output: { seconds: number; created_at: string } | null;
 }
 
@@ -368,6 +383,8 @@ export interface EpisodeView {
   episode: FilmEpisode;
   states: SceneState[];
   review_stale: boolean;
+  /** Lời hiện tại đã được soát. */
+  proofed: boolean;
   output_url: string | null;
   output_stale: boolean;
 }
@@ -432,4 +449,4 @@ export interface ScriptDraft {
   seconds: number;
 }
 
-export type AiAction = "write" | "rewrite_scene" | "rewrite_beat" | "fix" | "polish" | "illustrate" | "extend" | "review" | "wrap_up" | "translate";
+export type AiAction = "write" | "rewrite_scene" | "rewrite_beat" | "fix" | "polish" | "illustrate" | "extend" | "review" | "wrap_up" | "translate" | "proof";

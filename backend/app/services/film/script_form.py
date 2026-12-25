@@ -34,6 +34,7 @@ SIGN_WORDS = {"village": "lang que|ngoi lang|que nha", "burning": "lang chay|boc
               "heroes": "chien binh|anh hung", "faceoff": "doi mat|doi dau|doi dien|ne tranh|ne don", "duel": "giao dau|quyet dau", "spell": "tung chieu|tung chuong|tung kiem|xuat kiem|vung kiem|ra don|tan cong", "power": "bung suc manh|suc manh|nang kiem|van cong|tu khi", "journey": "len duong|hanh trinh",
               "fly": "ngu kiem", "train": "kho luyen|luyen tap|tu luyen|luyen|tap kiem|day kiem|day vo|hoc kiem", "wounded": "trong thuong|bi thuong|bi danh bat|bi danh lui|guc xuong|nga guc", "mourn": "truoc mo|ngoi mo|tuong niem"}
 SIGN_PLACE = {s: p for _, s, p in reversed(pictures.RULES)}
+NOISES = {"thunder": "tiếng sấm", "gale": "tiếng gió rít", "rock": "tiếng đá lở", "boom": "tiếng nổ", "clang": "tiếng binh khí", "drum": "tiếng trống", "step": "tiếng bước chân", "splash": "tiếng nước"}
 # Hành động: loại bước → tên viết trong mẫu; các cách viết khác AI hay dùng nằm ở ACTION_WORDS
 ACTIONS = {"enter": "Vào", "leave": "Rời đi", "fight": "Đánh", "shoot": "Bắn", "special": "Tung chiêu", "finish": "Đòn quyết định", "hurt": "Bị thương", "heal": "Hồi phục", "fall": "Ngã",
            "get_up": "Đứng dậy", "kneel": "Quỳ", "train": "Luyện tập", "break_weapon": "Gãy kiếm", "get_weapon": "Nhận vũ khí", "awaken": "Thức tỉnh", "calm_down": "Hết thức tỉnh", "wait": "Im lặng"}
@@ -82,7 +83,7 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
     elif b.type == "awaken":
         more = [form(b)] * bool(form(b))
     elif b.type == "wait":
-        return [f"[Im lặng] {b.seconds:g} giây"]
+        return [f"[Im lặng] {b.seconds:g} giây" + (f", {NOISES[b.sound]}" if b.sound else "")]
     pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish") else who
     return [f"[{ACTIONS[b.type]}] {', '.join([pair, *more])}"]
 
@@ -223,6 +224,7 @@ BẢNG CHỌN:
   [Thức tỉnh] {a}, tên hình thái / [Hết thức tỉnh] {a}
   [Nhận vũ khí] {a}, tên vũ khí / [Gãy kiếm] {a}
   [Im lặng] 2 giây
+  [Im lặng] 2 giây, tiếng sấm      (tiếng động chọn trong: {', '.join(NOISES.values())})
 - Vũ khí có trong app:
 {groups}
 """
@@ -335,6 +337,7 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
     elif kind == "wait":
         n = re.search(r"\d+(?:[.,]\d+)?", rest)
         b = {"type": "wait", "seconds": min(4, max(.5, float(n[0].replace(",", ".")))) if n else 1.5}
+        b["sound"] = next((k for k, v in NOISES.items() if has(_fold(v).replace("tieng ", ""))), None)
     return b
 
 

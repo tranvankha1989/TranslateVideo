@@ -15,6 +15,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   const [lastPanels, setLastPanels] = useState<Record<string, PanelImage>>({});
   const scenes = useRef<FilmScene[]>([]);
   const dirty = useRef(false);
+  const proofedNow = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveChain = useRef<Promise<unknown>>(Promise.resolve());
   const track = useFilmStore((s) => s.track);
@@ -24,6 +25,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   const accept = useCallback((v: EpisodeView) => {
     if (dirty.current) v = { ...v, episode: { ...v.episode, scenes: scenes.current } }; // đang có chữ mới gõ: không đè lên
     else scenes.current = v.episode.scenes;
+    proofedNow.current = v.proofed;
     setView(v);
     setLastPanels((old) => Object.assign({}, old, ...v.states.map((s) => s.panels)));
   }, []);
@@ -142,6 +144,21 @@ export function useEpisode(projectId: string, episodeId: string) {
     [flush, projectId, episodeId, accept],
   );
 
+  /** Nhận các câu sửa trong lần soát lời; tranh của khung nào có tiếng hay lời mới thì tự cập nhật. */
+  const applyProof = useCallback(
+    async (ids: string[]) => {
+      if (!(await flush())) return false;
+      try {
+        accept(await filmApi.applyProof(projectId, episodeId, ids));
+        return true;
+      } catch (e) {
+        toast.error((e as Error).message);
+        return false;
+      }
+    },
+    [flush, projectId, episodeId, accept],
+  );
+
   useEffect(() => {
     void useFilmStore.getState().refresh().catch(() => undefined);
     void reload().then((v) => (v ? drawPanels(v) : undefined)).catch(() => undefined);
@@ -171,7 +188,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   }, [pulse, jobs, reload, drawPanels]);
 
   const job = (...kinds: FilmJob["kind"][]) => jobs.find((j) => kinds.includes(j.kind) && isJobActive(j)) ?? null;
-  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, applyDraft, flush, reload };
+  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, applyProof, proofed: () => proofedNow.current, applyDraft, flush, reload };
 }
 
 export type EpisodeApi = ReturnType<typeof useEpisode>;
