@@ -14,6 +14,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
+from app.services import gemini_keys
 from app.schemas.film import (
     AiRequest,
     ApproveRequest,
@@ -310,7 +311,7 @@ def save_weapons(pid: str, req: SaveWeaponsRequest):
 def suggest_pictures(pid: str, req: PicturesRequest):
     """Chọn hình minh hoạ theo chữ trong câu kể, không cần AI."""
     with friendly():
-        return {"pics": pictures.guess(req.text, store.load(pid))}
+        return {"pics": pictures.guess(req.text, store.load(pid)), "related": pictures.related(req.text)}
 
 
 @router.delete("/projects/{pid}/characters/{cid}")
@@ -474,7 +475,15 @@ def drop_import(pid: str):
 def create_episode(pid: str, req: CreateEpisodeRequest):
     episode = FilmEpisode(title=req.title.strip(), idea=req.idea.strip())
     with friendly():
-        p = store.change(pid, lambda p: p.episodes.append(episode))
+        def put(p: FilmProject):
+            last = p.episodes[-1] if p.episodes else None
+            if last:
+                episode.subtitles, episode.sub_lang = last.subtitles, last.sub_lang
+            elif req.can_translate or gemini_keys.resolve(None):
+                episode.sub_lang = "en"
+            p.episodes.append(episode)
+
+        p = store.change(pid, put)
         return store.episode_view(p, store.episode_of(p, episode.id))
 
 
@@ -493,6 +502,7 @@ def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
         if req.scenes is not None:
             if film_manager.busy(eid, "ai"):
                 raise FilmError("Biên kịch đang sửa tập này. Đợi xong rồi hãy chỉnh tiếp nhé.")
+            store.note_pictures(p, e)
             # Dấu duyệt chỉ đổi qua nút Duyệt, không nhận từ bản đang sửa
             old, songs = {s.id: s for s in e.scenes}, {m.file for m in p.songs}
             for s in req.scenes:
@@ -504,7 +514,9 @@ def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
                 for b in s.beats:
                     b.who = b.who if b.who in ids else None
                     b.target = b.target if b.target in ids else None
-        for k in req.model_fields_set - {"memory"}:
+        if req.english:
+            e.english |= {store.english_key(k): " ".join(v.split())[:300] for k, v in req.english.items()}
+        for k in req.model_fields_set - {"memory", "english"}:
             if getattr(req, k) is not None:
                 setattr(e, k, getattr(req, k))
         if req.memory:
@@ -512,6 +524,8 @@ def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
 
     with friendly():
         p = store.change(pid, put)
+        if req.scenes is not None:
+            film_manager.reuse_panels(pid, eid)
         return store.episode_view(p, store.episode_of(p, eid))
 
 
@@ -585,7 +599,7 @@ async def draw_panels(pid: str, eid: str):
 @router.post("/projects/{pid}/episodes/{eid}/render")
 async def render_scenes(pid: str, eid: str, req: SceneIdsRequest):
     with friendly():
-        return film_manager.start_render(pid, eid, req.scene_ids).view()
+        return film_manager.start_render(pid, eid, req.scene_ids, req.api_key).view()
 
 
 @router.post("/projects/{pid}/episodes/{eid}/scenes/{sid}/with-music")

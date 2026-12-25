@@ -60,9 +60,11 @@ def render_stills(job):
 
     S, _, marks = _load_scene(job, stills=True)
     S.bar, S.fin, S.fout, S.phude = [(0, 0)], 0, 0, False
-    out, info = Path(job["out_dir"]), {}
+    out, info = Path(job["out_dir"]), dict(job.get("keep") or {})  # keep: khung dùng lại hình cũ
     S.txt = []
     for beat, q in marks.items():
+        if beat in info:
+            continue
         i = min(S.N - 1, S.real(q))
         q = S.CLK[i]
         img = cv2.resize(frame(S, i), (W * 2 // 3, Ht * 2 // 3), interpolation=cv2.INTER_AREA)

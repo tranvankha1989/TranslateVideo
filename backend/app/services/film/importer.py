@@ -270,7 +270,7 @@ def apply_plan(project_id: str, req: ImportApplyRequest) -> FilmProject:
             if len(source) > MAX_SOURCE:
                 raise FilmError(f"\"{e.title}\" gộp lại quá dài cho một tập. Hãy tách bớt.")
             p.episodes.append(FilmEpisode(title=e.title.strip(), summary=" ".join(r.summary for r in rows)[:1500],
-                                          source=source, minutes=plan.minutes))
+                                          source=source, minutes=plan.minutes, sub_lang=p.episodes[-1].sub_lang if p.episodes else "en"))
         p.story = p.story or plan.story
 
     project = change(project_id, put)

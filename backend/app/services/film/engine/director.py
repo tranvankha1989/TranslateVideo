@@ -170,7 +170,8 @@ class Director:
         key = "image" if "image" in art else scene.get("background") or "sunset"
         self.S = S = Canh(scene.get("id", "canh"), key, art)
         S.vd, S.env = {k: v[0] for k, v in voices.items()}, {k: v[1] for k, v in voices.items()}
-        S.phude = subtitles
+        S.phude = bool(subtitles)
+        S.subs = subtitles if isinstance(subtitles, dict) else {}  # phụ đề tiếng khác, theo mã của bước
         S.genre = self.genre = genres.style(genre)
         self.foes = {k[:-1] for k in weapons if k.endswith(FOE)}
         self.late: dict[str, float] = {}  # ai vừa ngã vì trúng đòn, từ lúc nào có thể gượng dậy

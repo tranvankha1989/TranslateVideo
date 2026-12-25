@@ -4,6 +4,7 @@ import sheet from "@/assets/film/noichon.webp";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
 import { BACKGROUNDS, PLACE_ORDER } from "../options";
+import { useRelated } from "../useRelated";
 import type { Aspect, Background, ImageFrame } from "../types";
 import { Btn, Icon } from "./ui";
 
@@ -19,6 +20,8 @@ interface PlacePickerProps {
   aspect: Aspect;
   /** "scene" là nền có người đứng, "narrate" là hình phủ kín khung của lời kể. */
   use: "scene" | "narrate";
+  /** Lời văn của cảnh hoặc câu kể: chỉ hiện vài nơi hợp với nó, còn lại nằm trong nút xem thêm. */
+  about: string;
   disabled?: boolean;
   /** Nhãn của ô không chọn nơi nào; bỏ trống thì không có ô này. */
   none?: string;
@@ -38,9 +41,12 @@ export function PlaceThumb({ id }: { id: Background }) {
 }
 
 /** Chọn nơi chốn bằng hình, hoặc dùng ảnh riêng rồi kéo và phóng cho vừa. */
-export function PlacePicker({ projectId, value, image, frame, aspect, use, disabled, none, onChange }: PlacePickerProps) {
+export function PlacePicker({ projectId, value, image, frame, aspect, use, about, disabled, none, onChange }: PlacePickerProps) {
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const { places } = useRelated(projectId, about);
+  const shown = all ? PLACE_ORDER : PLACE_ORDER.filter((k) => k === value || places.includes(k));
   const upload = async (f?: File) => {
     if (!f) return;
     setBusy(true);
@@ -67,7 +73,7 @@ export function PlacePicker({ projectId, value, image, frame, aspect, use, disab
             {none}
           </button>
         )}
-        {PLACE_ORDER.map((k) => (
+        {shown.map((k) => (
           <button key={k} type="button" title={BACKGROUNDS[k]} disabled={disabled} aria-pressed={!image && value === k} onClick={() => onChange({ place: k, image: null, frame: null })} className={tile(!image && value === k)}>
             <PlaceThumb id={k} />
             <span className={label}>{BACKGROUNDS[k]}</span>
@@ -79,6 +85,11 @@ export function PlacePicker({ projectId, value, image, frame, aspect, use, disab
           <span className="relative">{image ? "Đổi ảnh khác" : "Ảnh của bạn"}</span>
         </button>
       </div>
+      {(all || shown.length < PLACE_ORDER.length) && (
+        <Btn tone="ghost" icon={all ? "expand_less" : "expand_more"} className="self-start" aria-expanded={all} disabled={disabled} onClick={() => setAll((v) => !v)}>
+          {all ? "Chỉ hiện nơi liên quan" : `Nơi khác (${PLACE_ORDER.length - shown.length})`}
+        </Btn>
+      )}
       <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
       {image && <FrameEditor key={image} src={filmApi.fileUrl(projectId, image)} value={frame} aspect={aspect} use={use} disabled={disabled} onChange={(f) => onChange({ frame: f })} />}
     </div>

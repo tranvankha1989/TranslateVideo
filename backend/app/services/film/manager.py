@@ -17,14 +17,13 @@ from uuid import uuid4
 from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
-from . import armory, joins, store
+from . import armory, joins, load, store
 from .engine import arms
 from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
 from .voices import FFMPEG, line_path, read_line
 from .writer import Writer
 
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 KEEP_JOBS = 40
 
 
@@ -55,6 +54,7 @@ class Job:
         self.project_id, self.episode_id, self.scene_ids = project_id, episode_id, scene_ids or []
         self.status, self.label, self.progress, self.error = "queued", "Đang chờ tới lượt", 0.0, ""
         self.scene_id, self.result, self.created = "", None, time.time()
+        self.drawn: dict[str, float] = {}  # vẽ truyện tranh: mỗi cảnh đã xong mấy phần
         self.cancel, self.procs = threading.Event(), []
 
     def report(self, label: str, progress: float) -> None:
@@ -66,7 +66,7 @@ class Job:
 
     def view(self) -> dict:
         return {k: getattr(self, k) for k in ("id", "kind", "project_id", "episode_id", "scene_ids", "scene_id", "status",
-                                              "label", "progress", "error", "result")}
+                                              "label", "progress", "drawn", "error", "result")}
 
 
 class FilmManager:
@@ -160,6 +160,9 @@ class FilmManager:
         job = Job("ai", project_id, episode_id, [req.scene_id] if req.scene_id else [])
 
         async def work(job: Job):
+            if req.action == "translate":
+                await self._translate(job, project_id, episode_id, req.api_key)
+                return
             writer = Writer(req.api_key, job.report)
             if req.action == "write":
                 new = await writer.write(project, episode, req.instruction.strip(), req.minutes)
@@ -244,7 +247,7 @@ class FilmManager:
         code = f"import sys; sys.path.insert(0, {str(BASE_DIR)!r}); from app.services.film.engine.worker import main; main()"
         cmd = [sys.executable, "-c", code, str(path)] + ([str(part)] if part is not None else [])
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                             creationflags=NO_WINDOW, cwd=str(BASE_DIR), env={**os.environ, "OPENBLAS_NUM_THREADS": "2", "PYTHONUTF8": "1", "FILM_TALL": "1" if spec.get("tall") else "0"})
+                             creationflags=load.QUIET, cwd=str(BASE_DIR), env={**os.environ, "OPENBLAS_NUM_THREADS": "2", "PYTHONUTF8": "1", "FILM_TALL": "1" if spec.get("tall") else "0"})
         if job:
             job.procs.append(p)
             if job.cancel.is_set():
@@ -269,7 +272,7 @@ class FilmManager:
         cast = set(store.cast_ids(scene, weapons))
         return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
-                "ffmpeg": FFMPEG, "subtitles": episode.subtitles, "tall": project.aspect == "portrait", "genre": project.genre, **more}
+                "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "tall": project.aspect == "portrait", "genre": project.genre, **more}
 
     @staticmethod
     def _fresh(folder: Path) -> Path:
@@ -323,7 +326,7 @@ class FilmManager:
                 if not missing:
                     return
                 total = max(len(missing) + len(tried), 1)
-                batch = missing[:2]
+                batch = missing[:1 if self._drawing_film() else 2]  # đang dựng phim thì vẽ tranh từ từ
                 job.report(f"Đang vẽ truyện tranh ({len(tried) + 1}/{total} cảnh)", len(tried) / total)
                 tried.update(m[-1] for m in batch)
                 await asyncio.gather(*(asyncio.to_thread(self._draw_panels, job, *m) for m in batch))
@@ -332,28 +335,62 @@ class FilmManager:
 
         return self._start(Job("panels", project_id, episode_id), "panels", work)
 
+    def _drawing_film(self) -> bool:
+        return any(j.status == "running" and j.kind in ("render", "join") for j in self.jobs.values())
+
     @staticmethod
     def _missing_panels(project_id, episode_id):
         project = store.load(project_id)
         episode = store.episode_of(project, episode_id)
         weapons, out = store.start_weapons(project, episode_id), []
         for s in episode.scenes:
-            folder = scene_dir(project_id, s.id) / f"tranh-{store.panels_hash(project, s, weapons[s.id])}"
+            folder = store.panels_dir(project, s, weapons[s.id])
             if s.beats and not (folder / "panels.json").is_file():
                 out.append((project, episode, s, weapons[s.id], folder))
         return out
 
+    def reuse_panels(self, project_id: str, episode_id: str) -> None:
+        """Cảnh chỉ đổi thứ tự các khung lời kể có hình riêng thì lấy lại hình cũ ngay, không phải vẽ."""
+        for project, _, scene, weapons, folder in self._missing_panels(project_id, episode_id):
+            old = store.drawn_pictures(project, scene, weapons)
+            if len(old) < len(scene.beats):
+                continue
+            tmp = folder.with_name(f"{folder.name}.{uuid4().hex[:6]}")
+            try:
+                tmp.mkdir()
+                self._keep(tmp, old, store.picture_keys(project, scene, weapons))
+                (tmp / "panels.json").write_text(json.dumps({b: heads for b, (_, heads) in old.items()}), encoding="utf-8")
+                os.replace(tmp, folder)
+            except OSError as exc:  # việc vẽ đang chạy vừa dọn mất hình cũ: cứ để nó vẽ lại
+                logger.warning(f"🎬 [Phim] Không dùng lại được hình cũ: {exc}")
+                shutil.rmtree(tmp, ignore_errors=True)
+
+    @staticmethod
+    def _keep(tmp: Path, old: dict, keys: dict) -> None:
+        for file, _ in old.values():
+            shutil.copy2(file, tmp / file.name)
+        (tmp / "keys.json").write_text(json.dumps(keys), encoding="utf-8")
+
     def _draw_panels(self, job, project, episode, scene, weapons, folder):
         store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = self._fresh(folder)
+        tmp, old = self._fresh(folder), store.drawn_pictures(project, scene, weapons)
+        done = set(old)
+        job.drawn[scene.id] = 0.0
+
+        def on_line(line):
+            if line.startswith("PANEL"):
+                done.add(line)
+                job.drawn[scene.id] = round(min(1, len(done) / len(scene.beats)), 3)
+
         try:
-            self._worker(job, self._spec(project, episode, scene, weapons, kind="stills", out_dir=str(tmp)), tmp)
+            self._keep(tmp, old, store.picture_keys(project, scene, weapons))
+            self._worker(job, self._spec(project, episode, scene, weapons, kind="stills", out_dir=str(tmp), keep={b: heads for b, (_, heads) in old.items()}), tmp, on_line=on_line)
             self._publish(tmp, folder)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
     # ── Dựng video ──────────────────────────────────────────────────────────
-    def start_render(self, project_id: str, episode_id: str, scene_ids: list[str]) -> Job:
+    def start_render(self, project_id: str, episode_id: str, scene_ids: list[str], api_key: Optional[str] = None) -> Job:
         project = store.load(project_id)
         episode = store.episode_of(project, episode_id)
         states = {s["id"]: s for s in store.scene_states(project, episode)}
@@ -368,12 +405,33 @@ class FilmManager:
             raise FilmError("Tập này đang được dựng rồi.")
 
         async def work(job: Job):
+            await self._translate(job, project_id, episode_id, api_key, ids)
             for n, sid in enumerate(ids):
                 span = lambda a, n=n: (n + a) / len(ids)
                 job.scene_id = sid
                 await self._render_scene(job, project_id, episode_id, sid, f"Cảnh {n + 1}/{len(ids)}", span)
 
         return self._start(Job("render", project_id, episode_id, ids), "render", work)
+
+    async def _translate(self, job: Job, project_id: str, episode_id: str, api_key: Optional[str], ids: Optional[list[str]] = None):
+        """Dịch những câu còn thiếu phụ đề tiếng Anh; câu người dùng đã sửa thì giữ nguyên."""
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        if not (episode.subtitles and episode.sub_lang == "en"):
+            return
+        missing = store.untranslated(episode, ids)
+        if not missing:
+            return
+        job.report("Đang dịch phụ đề sang tiếng Anh", 0)
+        found = await Writer(api_key, job.report).translate(project, episode, missing)
+        if job.cancel.is_set():
+            raise Cancelled
+
+        def put(p: FilmProject):
+            e = store.episode_of(p, episode_id)
+            e.english = found | {k: v for k, v in e.english.items() if v.strip()}
+
+        store.change(project_id, put)
 
     async def _render_scene(self, job, project_id, episode_id, scene_id, name, span):
         project = store.load(project_id)  # đọc lại lúc tới lượt, phòng khi vừa sửa
@@ -402,7 +460,7 @@ class FilmManager:
         """Dựng một cảnh (hoặc thẻ tên tập): tiếng + các đoạn hình chạy song song rồi nối."""
         store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = self._fresh(folder)
-        parts = max(1, min(6, (os.cpu_count() or 4) - 2))
+        parts = await asyncio.to_thread(load.parts)
         spec = {**spec, "out_dir": str(tmp), "parts": parts}
         count = {"total": 0, "done": 0}
 
@@ -436,7 +494,7 @@ class FilmManager:
 
     @staticmethod
     def _ffmpeg(*args, cwd: Optional[Path] = None) -> str:
-        done = subprocess.run([FFMPEG, "-y", "-hide_banner", *map(str, args)], capture_output=True, creationflags=NO_WINDOW, cwd=cwd)
+        done = subprocess.run([FFMPEG, "-y", "-hide_banner", *map(str, args)], capture_output=True, creationflags=load.QUIET, cwd=cwd)
         log = done.stderr.decode("utf-8", "replace")
         if done.returncode:
             raise RuntimeError("ffmpeg: " + log[-400:])

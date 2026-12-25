@@ -243,6 +243,8 @@ class FilmEpisode(_Model):
     minutes: float = Field(default=2, ge=.5, le=8)
     title_card: bool = True
     subtitles: bool = True
+    sub_lang: Literal["vi", "en"] = "vi"
+    english: dict[str, str] = Field(default_factory=dict)  # câu tiếng Việt -> phụ đề tiếng Anh; đổi lời thì câu cũ tự hết hiệu lực
     scenes: list[FilmScene] = Field(default_factory=list, max_length=30)
     review: Optional[FilmReview] = None
     output: Optional[FilmOutput] = None
@@ -319,12 +321,15 @@ class UpdateEpisodeRequest(_Model):
     source: Optional[str] = Field(default=None, max_length=MAX_SOURCE)
     title_card: Optional[bool] = None
     subtitles: Optional[bool] = None
+    sub_lang: Optional[Literal["vi", "en"]] = None
+    english: Optional[dict[str, str]] = None  # chỉ gửi các câu vừa sửa
     minutes: Optional[float] = Field(default=None, ge=.5, le=8)
     memory: Optional[EpisodeMemory] = None
     scenes: Optional[list[FilmScene]] = Field(default=None, max_length=30)
 
 
 class CreateEpisodeRequest(_Model):
+    can_translate: bool = False  # người dùng có Gemini key: phim nói tiếng Việt thì mặc định phụ đề tiếng Anh
     title: str = Field(default="", max_length=120)
     idea: str = Field(default="", max_length=3000)
 
@@ -403,7 +408,7 @@ class ReadScriptRequest(_Model):
 
 
 class PicturesRequest(_Model):
-    text: str = Field(max_length=400)
+    text: str = Field(max_length=2000)
 
 
 class ImportPlan(_Model):
@@ -433,10 +438,11 @@ class ApproveRequest(_Model):
 
 class SceneIdsRequest(_Model):
     scene_ids: list[str] = Field(default_factory=list)
+    api_key: Optional[str] = None  # để dịch phụ đề còn thiếu
 
 
 class AiRequest(_Model):
-    action: Literal["write", "rewrite_scene", "rewrite_beat", "fix", "polish", "illustrate", "extend", "review", "wrap_up"]
+    action: Literal["write", "rewrite_scene", "rewrite_beat", "fix", "polish", "illustrate", "extend", "review", "wrap_up", "translate"]
     instruction: str = Field(default="", max_length=3000)
     scene_id: Optional[str] = None
     beat_id: Optional[str] = None  # khung người dùng đang chỉ vào (rewrite_beat bắt buộc, rewrite_scene thì tuỳ)

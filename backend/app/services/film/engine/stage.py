@@ -193,6 +193,7 @@ class Canh:
         s.vd = {}
         s.env = {}
         s.phude = True
+        s.subs = {}
         s.nv = []
         s.HIT = []
         s.shots = []
@@ -1060,7 +1061,7 @@ def frame(S, i):
         r0 = S.real(t)
         n = S.vd.get(k, 2.0) * 30 + 8
         if 0 <= i - r0 + 2 < n + 2 and sb and S.phude:
-            D.text(f, sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 1540 if TALL else 962, 56 if TALL else 48)
+            D.text(f, S.subs.get(k) or sb, min(1, (i - r0 + 2) / 5, (n - i + r0) / 6), 1540 if TALL else 962, 56 if TALL else 48)
     for t0, t1, tx, y, sz, col in S.txt:
         if t0 <= q < t1:
             D.text(f, tx, min(1, (q - t0) / 14, (t1 - q) / 12), y, sz, col)

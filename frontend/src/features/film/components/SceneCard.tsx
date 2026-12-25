@@ -16,10 +16,15 @@ interface SceneCardProps {
   scene: FilmScene;
   state?: SceneState;
   lastPanels: Record<string, PanelImage>;
+  /** Truyện tranh của cảnh đã vẽ được mấy phần (0..1); chưa tới lượt thì để trống. */
+  drawn?: number;
   notes: ReviewNote[];
   aiJob: FilmJob | null;
   renderJob: FilmJob | null;
   onChange: (patch: Partial<FilmScene>) => void;
+  /** Phụ đề tiếng Anh của tập; không bật thì để trống. */
+  english?: Record<string, string>;
+  onEnglish: (text: string, line: string) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
   onApprove: (approved: boolean) => void;
@@ -38,6 +43,7 @@ export function SceneCard(props: SceneCardProps) {
   const { number, count, project, scene, state, lastPanels, notes, aiJob, renderJob, onChange } = props;
   const [showVideo, setShowVideo] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [dragging, setDragging] = useState("");
   const [settings, setSettings] = useState(!scene.beats.length);
   const [wish, setWish] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -58,6 +64,15 @@ export function SceneCard(props: SceneCardProps) {
   const move = (i: number, by: number) => {
     const beats = [...scene.beats];
     [beats[i], beats[i + by]] = [beats[i + by], beats[i]];
+    onChange({ beats });
+  };
+  /** Kéo một khung thả vào chỗ khung khác: nó chen vào đúng chỗ đó, các khung còn lại dồn lại. */
+  const drop = (to: number) => {
+    const from = scene.beats.findIndex((b) => b.id === dragging);
+    setDragging("");
+    if (from < 0 || from === to) return;
+    const beats = [...scene.beats];
+    beats.splice(to, 0, ...beats.splice(from, 1));
     onChange({ beats });
   };
   const add = (type: BeatType) => {
@@ -165,6 +180,7 @@ export function SceneCard(props: SceneCardProps) {
               <PlacePicker
                 projectId={project.id}
                 use="scene"
+                about={[scene.context, ...scene.beats.map((b) => b.text)].join(" ")}
                 aspect={project.aspect}
                 disabled={locked}
                 value={scene.background}
@@ -267,10 +283,16 @@ export function SceneCard(props: SceneCardProps) {
               project={project}
               image={state?.panels[b.id] ?? lastPanels[b.id]}
               fresh={!!state?.panels_ready}
+              drawn={props.drawn}
               locked={locked}
               first={i === 0}
               last={i === scene.beats.length - 1}
               onChange={(patch) => setBeat(b.id, patch)}
+              english={props.english}
+              onEnglish={props.onEnglish}
+              dragging={dragging}
+              onDrag={setDragging}
+              onDrop={() => drop(i)}
               onMove={(by) => move(i, by)}
               onRemove={() => onChange({ beats: scene.beats.filter((x) => x.id !== b.id) })}
               onAsk={(text, whole) => props.onRewrite(text, b.id, whole)}

@@ -25,7 +25,7 @@ RULES = [(re.compile(a), s, p) for a, s, p in (
     (r"rạn (?:vỡ|nứt)|nứt (?:toác|vỡ|ra)|vết nứt|ma khí|bóng tối|ma vực", "rift", "red"),
     (r"đại chiến|chiến tranh|chiến trận|huyết chiến|hai phe|loạn lạc|khói lửa", "war", "ruins"),
     (r"đoàn quân|đại quân|binh lính|quân đội|xâm lược|xâm lăng|kéo đến", "army", "red"),
-    (r"bốc cháy|biển lửa|thiêu rụi|đốt (?:cháy|phá|làng)|tàn sát|thảm sát|diệt môn|thảm h(?:ọa|oạ)", "burning", "red"),
+    (r"bốc cháy|lửa cháy|biển lửa|thiêu rụi|đốt (?:cháy|phá|làng)|tàn sát|thảm sát|diệt môn|thảm h(?:ọa|oạ)", "burning", "red"),
     (r"ngôi làng|làng (?:nhỏ|quê|chài)|thôn |dân làng|bình yên|yên bình|thái bình", "village", "dawn"),
     (r"tông môn|môn phái|thánh địa|học viện|hoàng cung|đại điện", "sect", "dawn"),
     (r"rồng|thần long|long tộc", "dragon", "storm"),
@@ -35,12 +35,37 @@ RULES = [(re.compile(a), s, p) for a, s, p in (
     (r"thức tỉnh|bùng nổ|bừng|giải phóng|đột phá", "power", "storm"),
     (r"lên đường|hành trình|rời (?:làng|núi|nhà)|bước đi|phiêu bạt|lang thang", "journey", "sunset"),
     (r"ngự kiếm|bay (?:đi|về|qua)", "fly", "dawn"),
-    (r"khổ luyện|luyện (?:kiếm|công|tập|võ)|tu luyện|rèn luyện", "train", "bamboo"),
+    (r"khổ luyện|dạy (?:kiếm|võ|phép)|luyện (?:kiếm|công|tập|võ)|tu luyện|rèn luyện", "train", "bamboo"),
     (r"trọng thương|bị thương|gục (?:xuống|ngã)|ngã xuống", "wounded", "ruins"),
     (r"hy sinh|hi sinh|qua đời|đã chết|đã khuất|ngôi mộ|vĩnh biệt", "mourn", "sunset"),
     (r"giao đấu|quyết đấu|quyết chiến|đánh bại|chiến thắng", "duel", "ruins"),
     (r"đối (?:mặt|đầu)|kẻ thù", "faceoff", "storm"),
 )]
+
+
+# Nơi chốn được gọi thẳng trong câu; đứng trước nơi suy ra từ hình
+PLACE_RULES = [(re.compile(a), p) for a, p in (
+    (r"tuyết|băng giá|hang băng", "snow"),
+    (r"trúc|rừng", "bamboo"),
+    (r"thuyền|bến cảng|bến sông|ra khơi", "harbor"),
+    (r"ma vực|dung nham|địa ngục|vực sâu", "abyss"),
+    (r"chiến trường|hoang tàn|đổ nát|tro tàn", "ruins"),
+    (r"giông|bão|sấm|sét", "storm"),
+    (r"đỏ máu|trời đỏ|đỏ thẫm|trăng máu", "red"),
+    (r"hoàng hôn|chiều tà|chạng vạng", "sunset"),
+    (r"bình minh|buổi sáng|sáng sớm|hải đảo|đảo|bờ biển", "dawn"),
+    (r"đêm|trăng|canh ba", "night"),
+)]
+
+
+def related(text: str, most: int = 3) -> dict:
+    """Vài nơi chốn và hình hợp với câu, để màn hình chọn không phải bày hết ra."""
+    low = unicodedata.normalize("NFC", text).lower()
+    hits = sorted((m.start(), k) for k, (rx, *_) in enumerate(RULES) if (m := rx.search(low)))
+    named_places = sorted((m.start(), p) for rx, p in PLACE_RULES if (m := rx.search(low)))
+    said = [p for _, p in named_places]
+    unique = lambda xs: list(dict.fromkeys(xs))[:most]
+    return {"places": unique(said + [RULES[k][2] for _, k in hits]), "signs": unique([RULES[k][1] for _, k in hits])}
 
 
 def named(text: str, project: FilmProject) -> list[str]:

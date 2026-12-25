@@ -17,7 +17,7 @@ from .engine import genres, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
 from .engine.elements import move_of
 from .timing import episode_seconds
-from .store import FilmError, approval_hash, before, digest, recap, scene_of, script_hash, start_weapons
+from .store import FilmError, approval_hash, before, digest, english_key, recap, scene_of, script_hash, spoken, start_weapons
 
 Report = Callable[[str, float], None]
 
@@ -352,6 +352,30 @@ class Writer:
             if not any(clean_scene(s, project).beats for s in d["scenes"]):
                 raise ValueError("Kịch bản không có cảnh nào dùng được")
         return check
+
+    async def translate(self, project: FilmProject, episode: FilmEpisode, lines: list[str]) -> dict[str, str]:
+        """Dịch lời thoại sang phụ đề tiếng Anh; đưa cả tập để AI hiểu mạch chuyện, chỉ trả về các câu cần dịch."""
+        names = {c.id: c.name for c in project.characters}
+        number = {x: str(k) for k, x in enumerate(lines, 1)}
+        script = []
+        for s in episode.scenes:
+            script.append(f"-- {s.title or 'Cảnh'}: {s.context}")
+            for b in spoken(s):
+                k = english_key(b.text)
+                script.append(f"{f'[{number[k]}] ' if k in number else ''}{names.get(b.who or '', 'Người kể chuyện')}: {k}")
+
+        def check(d):
+            if any(not str(d["lines"].get(n) or "").strip() for n in number.values()):
+                raise ValueError("Bản dịch thiếu câu")
+
+        data = await self._ask(
+            f"Dịch lời thoại phim hoạt hình Việt Nam sang phụ đề tiếng Anh.\nPHIM: {project.name}\nCỐT TRUYỆN: {project.story or 'chưa ghi'}\n"
+            "KỊCH BẢN (chỉ dịch các câu có số trong ngoặc vuông, các câu khác để hiểu chuyện):\n" + "\n".join(script) + "\n"
+            "YÊU CẦU: tiếng Anh tự nhiên như phụ đề phim chiếu rạp, đúng ý và đúng giọng từng người, không dịch từng chữ. Ngắn gọn để kịp đọc: mỗi câu tối đa 20 từ. "
+            "Đại từ (ta, ngươi, huynh, muội, sư phụ) chuyển thành cách nói tiếng Anh tự nhiên; sư phụ là Master. Tên riêng của nhân vật giữ nguyên như trong kịch bản, "
+            "danh hiệu và tên chiêu dịch nghĩa, dùng thống nhất cả tập. Không thêm chú thích.\n"
+            'Trả về JSON: {"lines": {"1": "câu tiếng Anh", "2": "..."}}', .3, check)
+        return {x: " ".join(str(data["lines"][n]).split())[:300] for x, n in number.items()}
 
     async def write(self, project: FilmProject, episode: FilmEpisode, idea: str, minutes: float) -> FilmEpisode:
         """Viết cả tập → kiểm duyệt → sửa các cảnh bị chê → kiểm duyệt lại."""

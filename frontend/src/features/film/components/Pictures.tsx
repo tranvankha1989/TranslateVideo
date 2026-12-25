@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
 import { ACTS, BACKGROUNDS, isAct, MAX_PICS, MURALS } from "../options";
+import { useRelated } from "../useRelated";
 import type { FilmBase, Picture, Sign } from "../types";
 import { PlacePicker, PlaceThumb } from "./PlacePicker";
 import { Btn, Field, Icon, inputClass } from "./ui";
@@ -14,12 +15,16 @@ interface PicturesProps {
   onChange: (pics: Picture[]) => void;
 }
 
+/** Lựa chọn để mở danh sách hoạt cảnh đầy đủ. */
+const MORE = "more";
 const EMPTY: Picture = { place: "sunset", sign: null, who: null, target: null, image: null, image_frame: null };
 
 /** Các hình chiếu lần lượt trong lúc người kể chuyện nói. */
 export function Pictures({ project, text, value, onChange }: PicturesProps) {
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
+  const { signs } = useRelated(project.id, text);
   const k = Math.min(at, value.length - 1);
   const pic = value[k];
   const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "người vô danh";
@@ -29,6 +34,9 @@ export function Pictures({ project, text, value, onChange }: PicturesProps) {
     if (isAct(p.sign)) return `${ACTS[p.sign][0]}: ${name(p.who)}`;
     return p.sign ? MURALS[p.sign] : p.place ? BACKGROUNDS[p.place] : "Nơi của cảnh này";
   };
+  const offer = (id: string) => all || id === pic?.sign || signs.includes(id as Sign);
+  const acts = Object.entries(ACTS).filter(([id]) => offer(id));
+  const murals = Object.entries(MURALS).filter(([id]) => offer(id));
   const add = () => {
     onChange([...value, { ...EMPTY, place: pic?.place ?? "sunset" }]);
     setAt(value.length);
@@ -92,15 +100,16 @@ export function Pictures({ project, text, value, onChange }: PicturesProps) {
               <select
                 className={cn(inputClass, "cursor-pointer")}
                 value={pic.sign ?? ""}
-                onChange={(e) => set({ sign: (e.target.value || null) as Sign | null, ...(isAct(e.target.value as Sign) ? {} : { who: null, target: null }) })}
+                onChange={(e) => e.target.value === MORE ? setAll(true) : set({ sign: (e.target.value || null) as Sign | null, ...(isAct(e.target.value as Sign) ? {} : { who: null, target: null }) })}
               >
                 <option value="">Chỉ có phong cảnh</option>
-                <optgroup label="Nhân vật diễn">
-                  {Object.entries(ACTS).map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}
-                </optgroup>
-                <optgroup label="Tranh động">
-                  {Object.entries(MURALS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </optgroup>
+                {!!acts.length && <optgroup label="Nhân vật diễn">
+                  {acts.map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}
+                </optgroup>}
+                {!!murals.length && <optgroup label="Tranh động">
+                  {murals.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </optgroup>}
+                {!all && <option value={MORE}>Xem hoạt cảnh khác…</option>}
               </select>
             </Field>
           )}
@@ -121,6 +130,7 @@ export function Pictures({ project, text, value, onChange }: PicturesProps) {
             key={k}
             projectId={project.id}
             use="narrate"
+            about={text}
             aspect={project.aspect}
             value={pic.place}
             image={pic.image}

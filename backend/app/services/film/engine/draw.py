@@ -293,7 +293,7 @@ def beam(im, fx, v, p0, p1, R, cols, s, seed):
 
 def text(f, t, al, y=985, size=46, color=(255, 255, 255)):
     ft = font(size)
-    if TALL and ft.getlength(t) > W - 110:  # khổ dọc hẹp: chữ dài thì xuống dòng, cân đều các dòng
+    if ft.getlength(t) > W - 110:  # chữ dài thì xuống dòng, cân đều các dòng
         count = int(ft.getlength(t) // (W - 110)) + 1
         rows, words = [""], t.split()
         for w in words:
@@ -302,6 +302,8 @@ def text(f, t, al, y=985, size=46, color=(255, 255, 255)):
             else:
                 rows[-1] = f"{rows[-1]} {w}".strip()
         if len(rows) > 1:
+            if not TALL:  # khổ ngang: chữ sát đáy hình, thêm dòng thì đẩy lên trên
+                y -= (len(rows) - 1) * size * .64
             for k, row in enumerate(rows):
                 text(f, row, al, int(y + (k - (len(rows) - 1) / 2) * size * 1.28), size, color)
             return

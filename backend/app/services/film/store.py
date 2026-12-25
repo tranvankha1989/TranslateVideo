@@ -184,6 +184,27 @@ def scene_content(scene: FilmScene) -> dict:
     return data
 
 
+def english_key(text: str) -> str:
+    return " ".join(text.split())
+
+
+def spoken(scene: FilmScene) -> list:
+    return [b for b in scene.beats if b.type in ("say", "narrate") and b.text.strip()]
+
+
+def untranslated(episode: FilmEpisode, scene_ids=None) -> list[str]:
+    """Các câu chưa có phụ đề tiếng Anh, theo thứ tự trong phim."""
+    lines = [english_key(b.text) for s in episode.scenes if scene_ids is None or s.id in scene_ids for b in spoken(s)]
+    return [x for x in dict.fromkeys(lines) if not episode.english.get(x, "").strip()]
+
+
+def sub_of(episode: FilmEpisode, scene: FilmScene):
+    """Phần phụ đề in lên hình của cảnh; bật tiếng Việt thì ghi như bản cũ để cảnh đã dựng vẫn dùng được."""
+    if episode.subtitles and episode.sub_lang == "en":
+        return {b.id: episode.english.get(english_key(b.text), "") for b in spoken(scene)}
+    return episode.subtitles
+
+
 def approval_hash(scene: FilmScene) -> str:
     """Đổi chữ hay đổi bước nào là phải duyệt lại; "đọc lại" giọng thì không cần."""
     data = scene_content(scene)
@@ -303,6 +324,45 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
     return digest(ENGINE_VERSION, data, _cast(project, ids, False), _carried(weapons, ids), *shape(project))
 
 
+def panels_dir(project: FilmProject, scene: FilmScene, weapons: dict) -> Path:
+    return scene_dir(project.id, scene.id) / f"tranh-{panels_hash(project, scene, weapons)}"
+
+
+def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[str, str]:
+    """Khung lời kể có hình riêng không phụ thuộc khung bên cạnh: khoá chưa đổi thì dùng lại hình đã vẽ, dù khung đã dời chỗ."""
+    data, ids = scene_content(scene), cast_ids(scene, weapons)
+    beats = data.pop("beats")
+    for k in ("title", "context", "caption", "music"):
+        data.pop(k)
+    look, out = _cast(project, ids, False), {}
+    for n, (b, now) in enumerate(zip(scene.beats, beats)):
+        if b.type == "narrate" and b.text.strip() and any(p.place or p.sign or p.image for p in b.pics):
+            state = next_weapons(weapons, {"beats": [x.model_dump() for x in scene.beats[:n]]})
+            out[b.id] = digest(ENGINE_VERSION, data, {**now, "text": True, "take": 0}, look, _carried(state, ids), *shape(project))
+    return out
+
+
+def note_pictures(project: FilmProject, episode: FilmEpisode) -> None:
+    """Ghi khoá cho các hình vẽ từ bản cũ, gọi trước khi sửa kịch bản."""
+    weapons = start_weapons(project, episode.id)
+    for s in episode.scenes:
+        folder = panels_dir(project, s, weapons[s.id])
+        if (folder / "panels.json").is_file() and not (folder / "keys.json").is_file():
+            (folder / "keys.json").write_text(json.dumps(picture_keys(project, s, weapons[s.id])), encoding="utf-8")
+
+
+def drawn_pictures(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[str, tuple[Path, dict]]:
+    """Những khung còn dùng lại được: mã khung -> (file hình, vị trí đầu nhân vật)."""
+    want, out = picture_keys(project, scene, weapons), {}
+    for file in scene_dir(project.id, scene.id).glob("tranh-*/keys.json") if want else ():
+        try:
+            keys, heads = (json.loads((file.parent / n).read_text(encoding="utf-8")) for n in ("keys.json", "panels.json"))
+        except (OSError, ValueError):
+            continue
+        out |= {b: (file.parent / f"{b}.jpg", heads[b]) for b, k in want.items() if keys.get(b) == k and b in heads and (file.parent / f"{b}.jpg").is_file()}
+    return out
+
+
 def shape(project: FilmProject) -> list:
     """Khổ dọc thì cảnh phải dựng khác; khổ ngang bỏ trống để cảnh dựng từ bản cũ vẫn dùng được."""
     return ["portrait"] * (project.aspect == "portrait") + [project.genre] * (project.genre != "wuxia")
@@ -316,7 +376,7 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
     ids = cast_ids(scene, None if old else weapons)
     one = project.voice_mode == "narration"  # một giọng: đổi giọng nhân vật không ảnh hưởng gì
     narrator = project.narrator.model_dump() if any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
-    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, episode.subtitles, *shape(project))
+    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS), narrator, sub_of(episode, scene), *shape(project))
 
 
 def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
@@ -344,7 +404,7 @@ def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
     out = []
     for s in episode.scenes:
         base, folder = scene_dir(project.id, s.id), video_dir(project, episode, s, weapons[s.id])
-        panels, video, info = base / f"tranh-{panels_hash(project, s, weapons[s.id])}", folder / "scene.mp4", {}
+        panels, video, info = panels_dir(project, s, weapons[s.id]), folder / "scene.mp4", {}
         if (panels / "panels.json").is_file():
             heads = json.loads((panels / "panels.json").read_text(encoding="utf-8"))
             info = {b: {"url": url(panels / f"{b}.jpg"), "heads": h} for b, h in heads.items()}

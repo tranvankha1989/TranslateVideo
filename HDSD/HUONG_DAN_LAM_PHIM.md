@@ -169,13 +169,16 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 
 **Đổi thứ tự cảnh:** bấm **Sắp xếp cảnh** ở thanh dưới cùng, kéo thả các cảnh rồi bấm **Lưu thứ tự**. Muốn chèn cảnh vào giữa thì bấm **Thêm cảnh** ở cuối tập trước, rồi kéo nó tới chỗ cần.
 
+**Đổi chỗ khung tranh trong một cảnh:** giữ nút sáu chấm ở góc khung, kéo thả vào chỗ khung khác. Hoặc bấm **Sửa** rồi dùng mũi tên ← →.
+
 Ưng cảnh nào thì bấm **Duyệt cảnh**. Sửa nội dung sau khi duyệt thì phải duyệt lại.
 
 ## 4. Dựng video và ghép phim
 
 1. Bấm **Dựng video** ở từng cảnh, hoặc nút dựng ở thanh dưới cùng để làm hết các cảnh đã duyệt.
 2. Xem từng cảnh. Cảnh nào sửa thì chỉ cảnh đó phải dựng lại.
-3. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
+3. Phụ đề: chọn tiếng Anh, tiếng Việt hoặc không phụ đề ở thanh dưới cùng. Chọn tiếng Anh thì AI dịch, giọng đọc vẫn là tiếng Việt; sửa từng câu ở ô ngay dưới khung tranh. Đổi phụ đề thì các cảnh đã dựng phải dựng lại.
+4. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
 
 **Chuyển cảnh:** app tự chọn cách nối hai cảnh. Đổi bối cảnh thì thêm 2–4 giây cho thấy trời đất chuyển dần (tới trời đỏ, ma vực, giông bão thì mây đen kéo tới trước); có chữ như "Mười năm sau" thì tối dần qua đen; cùng một chỗ thì hoà nhẹ.
 Muốn tự chọn, mở **Bối cảnh** ở cảnh đó, mục **Chuyển từ cảnh trước sang**. Đổi xong chỉ cần ghép lại tập, không phải dựng lại cảnh.

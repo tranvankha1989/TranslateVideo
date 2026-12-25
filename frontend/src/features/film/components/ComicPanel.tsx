@@ -13,25 +13,40 @@ interface ComicPanelProps {
   image?: PanelImage;
   /** Hình đã khớp với kịch bản hiện tại chưa (chưa thì đang vẽ lại). */
   fresh: boolean;
+  /** Cảnh đã vẽ được mấy phần (0..1); chưa tới lượt thì để trống. */
+  drawn?: number;
   locked: boolean;
   first: boolean;
   last: boolean;
+  /** Phụ đề tiếng Anh của tập; không bật thì để trống. */
+  english?: Record<string, string>;
+  onEnglish: (text: string, line: string) => void;
   onChange: (patch: Partial<FilmBeat>) => void;
+  /** Khung đang được kéo trong cảnh này, không có thì để trống. */
+  dragging: string;
+  onDrag: (id: string) => void;
+  onDrop: () => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
   /** Nhờ AI sửa theo lời tả: chỉ khung này hoặc cả phân cảnh. */
   onAsk: (wish: string, whole: boolean) => Promise<boolean>;
 }
 
-export function ComicPanel({ beat, project, image, fresh, locked, first, last, onChange, onMove, onRemove, onAsk }: ComicPanelProps) {
+export function ComicPanel({ beat, project, image, fresh, drawn, locked, first, last, english, onEnglish, dragging, onDrag, onDrop, onChange, onMove, onRemove, onAsk }: ComicPanelProps) {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [over, setOver] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  const target = !!dragging && dragging !== beat.id;
   const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "…";
   const told = describeBeat(beat, name, formNameOf(project.characters.find((c) => c.id === beat.who), beat.form));
   const spoken = beat.type === "say" || beat.type === "narrate";
   const voice = beat.type === "narrate" || (project.voice_mode === "narration" && beat.who) ? project.narrator : project.characters.find((c) => c.id === beat.who)?.voice;
   const head = beat.who ? image?.heads[beat.who] : undefined;
+
+  const line = beat.text.trim().replace(/\s+/g, " ");
+  const sub = english?.[line] ?? "";
 
   const listen = async (take: number) => {
     if (!voice || !beat.text.trim()) {
@@ -50,16 +65,27 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
   };
 
   return (
-    <article className={cn("flex flex-col rounded-xl border-2 bg-[#0b101c]", open ? "border-primary/60" : "border-black")}>
+    <article
+      ref={card}
+      data-beat={beat.id}
+      onDragOver={(e) => { if (target) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
+      onDrop={(e) => { if (target) { e.preventDefault(); setOver(false); onDrop(); } }}
+      className={cn(
+        "flex flex-col rounded-xl border-2 bg-[#0b101c] transition-opacity",
+        target && over ? "border-primary ring-4 ring-primary/40" : open ? "border-primary/60" : "border-black",
+        dragging === beat.id && "opacity-40",
+      )}
+    >
       <div className={cn("relative overflow-hidden rounded-t-[10px] bg-surface-dim", project.aspect === "portrait" ? "aspect-[9/16]" : "aspect-video")}>
         {image ? (
-          <img src={image.url} alt={told} className={cn("size-full object-cover transition-opacity", !fresh && "opacity-40")} />
+          <img src={image.url} alt={told} className={cn("size-full object-cover transition-opacity", !fresh && "opacity-80")} />
         ) : (
           <div className="size-full flex items-center justify-center"><Icon name={BEATS[beat.type].icon} className="text-5xl text-white/15" /></div>
         )}
         {!fresh && (
           <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-3 py-1 text-xs text-white">
-            <Icon name="progress_activity" className="animate-spin text-base" /> Đang vẽ
+            <Icon name="progress_activity" className="animate-spin text-base" /> {drawn === undefined ? "Chờ vẽ" : `Đang vẽ ${Math.round(drawn * 100)}%`}
           </span>
         )}
         {spoken && (
@@ -79,7 +105,36 @@ export function ComicPanel({ beat, project, image, fresh, locked, first, last, o
         <div className="flex items-start gap-2">
           <Icon name={BEATS[beat.type].icon} className="text-primary mt-1 text-lg" />
           <p className="text-sm text-on-surface flex-1 min-w-0 leading-relaxed">{told}</p>
+          {!locked && !(first && last) && (
+            <span
+              draggable
+              title="Giữ và kéo khung này thả vào chỗ khác"
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", beat.id);
+                if (card.current) e.dataTransfer.setDragImage(card.current, 40, 40);
+                onDrag(beat.id);
+              }}
+              onDragEnd={() => onDrag("")}
+              className="size-10 -mt-2 -mr-2 shrink-0 flex items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-white/5 cursor-grab active:cursor-grabbing"
+            >
+              <Icon name="drag_indicator" />
+            </span>
+          )}
         </div>
+        {spoken && english && !!line && (
+          <textarea
+            key={line + sub}
+            defaultValue={sub}
+            rows={2}
+            maxLength={300}
+            readOnly={locked}
+            aria-label="Phụ đề tiếng Anh"
+            placeholder="Phụ đề tiếng Anh, để trống thì app tự dịch"
+            onBlur={(e) => e.target.value.trim() !== sub && onEnglish(line, e.target.value.trim())}
+            className={cn(inputClass, "resize-y")}
+          />
+        )}
         <div className="flex flex-wrap items-center gap-1 -mx-1">
           {spoken && (
             <>

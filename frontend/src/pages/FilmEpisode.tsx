@@ -6,11 +6,14 @@ import { filmApi } from "@/features/film/api";
 import { ArrangeScenes } from "@/features/film/components/ArrangeScenes";
 import { SceneCard } from "@/features/film/components/SceneCard";
 import { ScriptBox } from "@/features/film/components/ScriptBox";
-import { Btn, Check, Icon, Progress } from "@/features/film/components/ui";
+import { Btn, Check, Confirm, Icon, Progress, Select } from "@/features/film/components/ui";
 import { WrapUpDialog } from "@/features/film/components/WrapUpDialog";
 import { formatSeconds, newScene } from "@/features/film/options";
 import type { FilmScene, WrapUp } from "@/features/film/types";
 import { useEpisode } from "@/features/film/useEpisode";
+
+const SUBTITLES = { en: "Phụ đề tiếng Anh", vi: "Phụ đề tiếng Việt", off: "Không phụ đề" };
+type Subs = keyof typeof SUBTITLES;
 
 export default function FilmEpisode() {
   const { projectId = "", episodeId = "" } = useParams();
@@ -22,6 +25,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const { view, setScenes, start } = api;
   const [wrapUp, setWrapUp] = useState<WrapUp | null>(null);
   const [arranging, setArranging] = useState(false);
+  const [newSubs, setNewSubs] = useState<Subs | null>(null);
   const shown = useRef(new Set<string>());
   const waitingWrap = useRef("");
   const beforeAi = useRef<{ job: string; scene: FilmScene } | null>(null);
@@ -82,6 +86,12 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const missing = states.filter((s) => s.approved && !s.video_url).map((s) => s.id);
   const dated = states.filter((s) => s.approved && s.old_look).map((s) => s.id);
   const total = states.reduce((n, s) => n + s.seconds, 0);
+
+  const subs: Subs = episode.subtitles ? episode.sub_lang : "off";
+  const changeSubs = async (v: Subs) => {
+    await api.setMeta({ subtitles: v !== "off", ...(v !== "off" && { sub_lang: v }) });
+    if (v === "en" && scenes.length) await start(() => filmApi.ai(projectId, episodeId, "translate"));
+  };
 
   const patch = (id: string, change: Partial<FilmScene>) => setScenes((list) => list.map((s) => (s.id === id ? { ...s, ...change } : s)));
   const move = (i: number, by: number) =>
@@ -187,10 +197,13 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           scene={s}
           state={byId[s.id]}
           lastPanels={api.lastPanels}
+          drawn={api.job("panels")?.drawn[s.id]}
           notes={view.review_stale ? [] : (episode.review?.notes.filter((n) => n.scene_id === s.id) ?? [])}
           aiJob={aiJob}
           renderJob={filmJob}
           onChange={(change) => patch(s.id, change)}
+          english={subs === "en" ? episode.english : undefined}
+          onEnglish={(text, line) => void api.setMeta({ english: { [text]: line } })}
           onMove={(by) => move(i, by)}
           onRemove={() => setScenes((list) => list.filter((x) => x.id !== s.id))}
           onApprove={(ok) => api.approve([s.id], ok)}
@@ -227,7 +240,14 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             </p>
             {scenes.length > 1 && <Btn icon="swap_vert" disabled={!!aiJob} onClick={() => setArranging(true)}>Sắp xếp cảnh</Btn>}
             <Check checked={episode.title_card} onChange={(title_card) => api.setMeta({ title_card })}>Thẻ tên tập</Check>
-            <Check checked={episode.subtitles} onChange={(subtitles) => api.setMeta({ subtitles })}>Phụ đề</Check>
+            <Select
+              label="Phụ đề"
+              className="w-auto"
+              disabled={!!aiJob || !!filmJob}
+              value={subs}
+              options={SUBTITLES}
+              onChange={(v) => (states.some((s) => s.video_url) ? setNewSubs(v) : void changeSubs(v))}
+            />
             {approved < scenes.length && (
               <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
             )}
@@ -247,6 +267,15 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             )}
           </div>
         </div>
+      )}
+      {newSubs && (
+        <Confirm
+          title={`Đổi sang ${SUBTITLES[newSubs].toLowerCase()}?`}
+          text="Phụ đề in thẳng lên hình nên các cảnh đã dựng phải dựng lại. Kịch bản, giọng đọc và dấu duyệt giữ nguyên."
+          action="Đổi phụ đề"
+          onYes={() => void changeSubs(newSubs)}
+          onClose={() => setNewSubs(null)}
+        />
       )}
       {arranging && !aiJob && (
         <ArrangeScenes

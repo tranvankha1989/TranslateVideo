@@ -239,6 +239,10 @@ export interface FilmEpisode {
   minutes: number;
   title_card: boolean;
   subtitles: boolean;
+  /** Giọng đọc luôn là tiếng Việt, phụ đề chọn riêng. */
+  sub_lang: "vi" | "en";
+  /** Câu tiếng Việt (đã gộp khoảng trắng) và phụ đề tiếng Anh của nó. */
+  english: Record<string, string>;
   scenes: FilmScene[];
   review: { score: number; verdict: string; notes: ReviewNote[]; ruler?: number; change?: string } | null;
   output: { seconds: number; created_at: string } | null;
@@ -327,6 +331,12 @@ export interface FilmOverview extends FilmBase, Pick<FilmCard, "progress" | "fol
   seen: Record<string, number[]>;
 }
 
+/** Nơi chốn và hoạt cảnh hợp với một câu hay một cảnh. */
+export interface Related {
+  places: Background[];
+  signs: Sign[];
+}
+
 export interface PanelImage {
   url: string;
   /** Vị trí đầu từng người trong khung (0..1), để đặt bong bóng thoại. */
@@ -387,6 +397,8 @@ export interface FilmJob {
   status: "queued" | "running" | "done" | "error" | "cancelled";
   label: string;
   progress: number;
+  /** Vẽ truyện tranh: mỗi cảnh đã xong mấy phần (0..1). */
+  drawn: Record<string, number>;
   error: string;
   result: WrapUp | null;
 }
@@ -420,4 +432,4 @@ export interface ScriptDraft {
   seconds: number;
 }
 
-export type AiAction = "write" | "rewrite_scene" | "rewrite_beat" | "fix" | "polish" | "illustrate" | "extend" | "review" | "wrap_up";
+export type AiAction = "write" | "rewrite_scene" | "rewrite_beat" | "fix" | "polish" | "illustrate" | "extend" | "review" | "wrap_up" | "translate";

@@ -2,6 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
+  Related,
   AiAction, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
@@ -53,7 +54,7 @@ export const filmApi = {
   suggestWeapons: (pid: string) =>
     request<{ weapons: WeaponSuggestion[] }>(`/projects/${pid}/weapons/suggest`, "POST", { api_key: getGeminiKey() || null }),
   saveWeapons: (pid: string, weapons: { id: string; weapon: Weapon }[]) => request<FilmOverview>(`/projects/${pid}/weapons`, "PUT", { weapons }),
-  suggestPictures: (pid: string, text: string) => request<{ pics: Picture[] }>(`/projects/${pid}/pictures`, "POST", { text }),
+  suggestPictures: (pid: string, text: string) => request<{ pics: Picture[]; related: Related }>(`/projects/${pid}/pictures`, "POST", { text }),
   removeCharacter: (pid: string, cid: string) => request<FilmOverview>(`/projects/${pid}/characters/${cid}`, "DELETE"),
   readCharacters: (pid: string, from: File | string) => {
     const form = new FormData();
@@ -107,7 +108,7 @@ export const filmApi = {
   dropImport: (pid: string) => request<{ ok: boolean }>(`/projects/${pid}/import`, "DELETE"),
 
   createEpisode: (pid: string, title: string, idea: string) =>
-    request<EpisodeView>(`/projects/${pid}/episodes`, "POST", { title, idea }),
+    request<EpisodeView>(`/projects/${pid}/episodes`, "POST", { title, idea, can_translate: !!getGeminiKey() }),
   episode: (pid: string, eid: string) => request<EpisodeView>(ep(pid, eid)),
   updateEpisode: (pid: string, eid: string, body: Partial<Omit<FilmEpisode, "id" | "review" | "output">> & { memory?: EpisodeMemory }) =>
     request<EpisodeView>(ep(pid, eid), "PUT", body),
@@ -122,7 +123,7 @@ export const filmApi = {
   ai: (pid: string, eid: string, action: AiAction, more: { instruction?: string; scene_id?: string; beat_id?: string; minutes?: number } = {}) =>
     request<FilmJob>(`${ep(pid, eid)}/ai`, "POST", { action, ...more, api_key: getGeminiKey() || null }),
   panels: (pid: string, eid: string) => request<{ job: FilmJob | null }>(`${ep(pid, eid)}/panels`, "POST"),
-  render: (pid: string, eid: string, scene_ids: string[]) => request<FilmJob>(`${ep(pid, eid)}/render`, "POST", { scene_ids }),
+  render: (pid: string, eid: string, scene_ids: string[]) => request<FilmJob>(`${ep(pid, eid)}/render`, "POST", { scene_ids, api_key: getGeminiKey() || null }),
   join: (pid: string, eid: string) => request<FilmJob>(`${ep(pid, eid)}/join`, "POST"),
   jobs: () => request<FilmJob[]>("/jobs"),
   cancel: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/cancel`, "POST"),
