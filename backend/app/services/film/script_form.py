@@ -16,8 +16,8 @@ from .writer import AWAKE, CONDITIONS, ELEMENTS, MOVES, ROLES, clean_scene
 MAX_SCENES, MAX_BEATS = 30, 40
 PLACES = {"sunset": "vịnh đá hoàng hôn", "dawn": "bình minh trên vịnh", "night": "đêm trăng", "harbor": "bến thuyền đêm", "bamboo": "rừng trúc",
           "snow": "núi tuyết", "red": "trời đỏ máu", "abyss": "ma vực dung nham", "ruins": "chiến trường tàn", "storm": "giông bão"}
-PLACE_WORDS = {"sunset": "hoang hon|chieu ta", "dawn": "binh minh|buoi sang|ban ngay", "harbor": "ben thuyen|ben cang|ben song", "bamboo": "truc|tre|rung", "snow": "tuyet|bang gia",
-               "abyss": "ma vuc|dung nham|dia nguc|vuc tham", "ruins": "chien truong|do nat|hoang tan|phe tich", "red": "do mau|troi do|huyet", "storm": "giong|bao|sam set|u am", "night": "dem|trang"}
+PLACE_WORDS = {"sunset": "hoang hon|chieu ta", "dawn": "binh minh|buoi sang|ban ngay", "harbor": "ben thuyen|ben cang|ben song", "bamboo": "truc|rung tre|luy tre|tre xanh|rung", "snow": "tuyet|bang gia",
+               "abyss": "ma vuc|dung nham|dia nguc|vuc tham", "ruins": "chien truong|do nat|hoang tan|phe tich", "red": "do mau|troi do|huyet", "storm": "giong|con bao|bao to|gio bao|mua bao|sam set|sam chop|tia set|cot set|u am", "night": "dem|anh trang|mat trang|vang trang|trang sang|trang khuya"}
 TUNES = {"none": "không nhạc", "sad": "buồn", "tense": "căng thẳng", "battle": "đánh nhau", "memory": "hồi ức", "epic": "hào hùng", "hope": "hy vọng"}
 MOODS = {"normal": "bình thường", "calm": "điềm tĩnh", "angry": "tức giận", "sad": "buồn", "scared": "sợ hãi", "surprised": "ngạc nhiên"}
 MOOD_WORDS = {"calm": "diem tinh|binh tinh|lanh lung|lanh lung|nhe nhang|tram|tu ton|am ap|thong tha|mia mai|lanh",
@@ -27,11 +27,11 @@ ARRIVE = {"sword": "ngự kiếm", "sky": "từ trời", "blink": "hoá khói", 
 ARRIVE_WORDS = {"sword": "ngu kiem", "sky": "tu troi|tu tren troi|len troi|lao xuong", "blink": "hoa khoi|dich chuyen|hien ra|bien mat|tan bien", "leap": "khinh cong|nhay"}
 SIGNS = {"village": "làng quê", "burning": "làng cháy", "sect": "tông môn", "army": "đoàn quân", "war": "hai đạo quân giao chiến", "demon": "bóng ma vương", "dragon": "rồng bay",
          "rift": "đất trời nứt toác", "seal": "trận pháp phong ấn", "relic": "thần binh toả sáng", "omen": "sao băng", "heroes": "các chiến binh", "faceoff": "đối mặt", "duel": "giao đấu",
-         "spell": "tung chiêu", "power": "bừng sức mạnh", "journey": "lên đường", "fly": "ngự kiếm", "train": "khổ luyện", "wounded": "trọng thương", "mourn": "quỳ trước mộ"}
+         "spell": "tung chiêu", "power": "bừng sức mạnh", "journey": "lên đường", "fly": "ngự kiếm", "train": "khổ luyện", "wounded": "trọng thương", "mourn": "quỳ trước mộ", "stand": "đứng nhìn"}
 SIGN_WORDS = {"village": "lang que|ngoi lang|que nha", "burning": "lang chay|boc chay|bien lua", "sect": "tong mon|mon phai", "army": "doan quan|dai quan|quan linh", "war": "giao chien|dai chien|chien tranh",
-              "demon": "ma vuong|ma ton|bong ma", "dragon": "rong|rong bay", "rift": "nut toac|vet nut|nut", "seal": "phong an|tran phap", "relic": "than binh|bao vat|than khi", "omen": "sao bang|diem bao",
-              "heroes": "chien binh|anh hung", "faceoff": "doi mat|doi dau", "duel": "giao dau|quyet dau", "spell": "tung chieu|tung chuong", "power": "bung suc manh|suc manh", "journey": "len duong|hanh trinh",
-              "fly": "ngu kiem", "train": "kho luyen|luyen tap|tu luyen", "wounded": "trong thuong|bi thuong", "mourn": "truoc mo|ngoi mo|tuong niem"}
+              "demon": "ma vuong|ma ton|bong ma", "dragon": "con rong|than long|rong bay|rong lua|rong den", "rift": "nut toac|vet nut|nut|gai da|rung chuyen", "seal": "phong an|tran phap", "relic": "than binh|bao vat|than khi|dau an", "omen": "sao bang|diem bao",
+              "heroes": "chien binh|anh hung", "faceoff": "doi mat|doi dau|doi dien|ne tranh|ne don", "duel": "giao dau|quyet dau", "spell": "tung chieu|tung chuong|tung kiem|xuat kiem|vung kiem|ra don|tan cong", "power": "bung suc manh|suc manh|nang kiem|van cong|tu khi", "journey": "len duong|hanh trinh",
+              "fly": "ngu kiem", "train": "kho luyen|luyen tap|tu luyen|luyen|tap kiem|day kiem|day vo|hoc kiem", "wounded": "trong thuong|bi thuong|bi danh bat|bi danh lui|guc xuong|nga guc", "mourn": "truoc mo|ngoi mo|tuong niem"}
 SIGN_PLACE = {s: p for _, s, p in reversed(pictures.RULES)}
 # Hành động: loại bước → tên viết trong mẫu; các cách viết khác AI hay dùng nằm ở ACTION_WORDS
 ACTIONS = {"enter": "Vào", "leave": "Rời đi", "fight": "Đánh", "shoot": "Bắn", "special": "Tung chiêu", "finish": "Đòn quyết định", "hurt": "Bị thương", "heal": "Hồi phục", "fall": "Ngã",
@@ -44,6 +44,11 @@ FIELDS = {"ten tap": "title", "tua de": "title", "tieu de": "title", "noi chon":
           "ngu canh": "context", "mo ta": "context", "chu hien": "caption", "chu hien dau canh": "caption", "chu hien tren man hinh": "caption", "ke": "narrate", "loi ke": "narrate", "nguoi ke": "narrate",
           "nguoi ke chuyen": "narrate", "nguoi dan chuyen": "narrate", "dan chuyen": "narrate", "hinh": "pics", "hinh minh hoa": "pics", "tom tat": "summary", "tom tat tap": "summary", "tom tat tap nay": "summary",
           "tinh trang": "status", "tinh trang nhan vat": "status", "tinh trang sau tap": "status", "tinh trang sau tap nay": "status", "dang do": "threads", "chuyen dang do": "threads", "chuyen con dang do": "threads", "con dang do": "threads"}
+PRELUDE = re.compile(r"^(?:phần\s+)?(?:dẫn truyện|dẫn chuyện|mở đầu|mở màn|lời dẫn|giới thiệu|đoạn kết|phần kết|kết phim|vĩ thanh|hậu truyện|hồi tưởng)\b", re.I)  # đầu mục không đánh số cảnh
+HERE = r" (?:bien|dao|bai da|mat nuoc|bo da|mom da) "  # nơi ngay tại cảnh đang kể
+UNHURT = "khoe manh|binh an|binh yen|lanh lan|khong bi thuong|vo su"
+DODGE = re.compile(r"(?<!\w)(?:né|tránh|đỡ được|đỡ lấy|chặn|hoá giải|hóa giải|vô hiệu|phá tan|xuyên qua)(?!\w)", re.I)
+MASTER = re.compile(r"sư phụ|sư tổ|sư bá|thầy|trưởng lão|chưởng môn", re.I)
 HEADING = re.compile(r"^(?:phân\s+)?cảnh\s*(?:số\s*)?\d+\s*(?:[:.\-–—]\s*(.*))?$", re.I)
 TONES = "\u0300\u0301\u0303\u0309\u0323"
 
@@ -182,17 +187,18 @@ BẢNG CHỌN:
 - Nơi chốn: {', '.join(PLACES.values())}.
 - Không khí (chọn 1–3, app vẽ được đúng những thứ này; gió làm tóc và áo choàng bay): {', '.join(v[0] for v in weather.AIR.values())}.
 - Không khí và Chữ hiện: không cần thì bỏ dòng đó. Nhạc: {', '.join(TUNES.values())}.
+- Chữ hiện chỉ có một dòng, hiện ở đầu cảnh. Không viết "Hết tập", app tự có thẻ tên tập.
 - Cảm xúc trong ngoặc: {', '.join(MOODS.values())}.
-- Hình (dưới mỗi dòng Kể, 1–3 hình theo đúng ý câu kể, cách nhau dấu chấm phẩy): {', '.join(SIGNS.values())}. Thêm tên người ở các hình có nhân vật, thêm "ở" và nơi chốn nếu muốn.
+- Hình (dưới mỗi dòng Kể, 1–3 hình theo đúng ý câu kể, cách nhau dấu chấm phẩy, CHỈ dùng các hình này, không tự nghĩ hình khác): {', '.join(SIGNS.values())}. Thêm tên người ở các hình có nhân vật, thêm "ở" và nơi chốn nếu muốn.
 - Hành động, mỗi hành động một dòng:
   [Vào] {a}, cách tới (đi bộ, chạy, {', '.join(ARRIVE.values())}), bên trái hoặc bên phải
   [Rời đi] {a}, cách đi như trên
-  [Đánh] {a} → {b}, trận dài (người đứng trước thắng hiệp này; hiệp ngắn thì bỏ chữ trận dài)
-  [Tung chiêu] {a} → {b}, chiêu tên chiêu (thêm một trong: bị đỡ được / {friend} đỡ thay / trúng cả nhóm)
+  [Đánh] {a} → {b}, trận dài (người đứng trước THẮNG, người sau bị đánh văng; thầy thử sức trò thì viết thầy trước; hiệp ngắn thì bỏ chữ trận dài)
+  [Tung chiêu] {a} → {b}, chiêu tên chiêu (không ghi gì là TRÚNG, {b} bị thương nặng; né được hay chặn được thì phải ghi: bị đỡ được. Hoặc ghi: {friend} đỡ thay / trúng cả nhóm)
   [Bắn] {a} → {b}, 3 phát, trúng (hoặc trượt; chỉ cho cung nỏ, ám khí, pháp bảo, súng)
   [Đòn quyết định] {a} → {b} (người sau ngã hẳn)
   [Bị thương] {a} / [Hồi phục] {a} / [Ngã] {a} / [Đứng dậy] {a} / [Quỳ] {a}
-  [Luyện tập] {a}, đá vỡ (hoặc đá trơ ra)
+  [Luyện tập] {a}, đá vỡ, chiêu tên chiêu (hoặc đá trơ ra; đánh vào đồ vật, tập phép một mình cũng dùng dòng này)
   [Thức tỉnh] {a}, tên hình thái / [Hết thức tỉnh] {a}
   [Nhận vũ khí] {a}, tên vũ khí / [Gãy kiếm] {a}
   [Im lặng] 2 giây
@@ -295,6 +301,10 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
         elif has("bi do", "do duoc", "bi chan", "chan duoc"):
             b["result"] = "block"
         b["area"] = has("ca nhom", "ca dam", "tat ca")
+        if not b["target"] and re.search(r"[→>-]", rest):  # đánh vào đồ vật: luyện tập
+            b = {"type": "train", "who": b["who"], "form": b["form"], "result": "hit", "thing": True}
+        else:
+            b["sure"] = has("trung", "bi thuong", "trong thuong")
     elif kind == "train":
         b |= {"form": r.form(b["who"] or "", rest), "result": "block" if has("da tro", "tro ra", "khong vo", "that bai", "doi lai") else "hit"}
     elif kind == "get_weapon":
@@ -307,21 +317,65 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
     return b
 
 
-def _pics(r: Reader, text: str) -> list[dict]:
-    out = []
+def _pics(r: Reader, text: str, told: str = "") -> list[dict]:
+    """told: câu kể ngay phía trên, để biết đối thủ là ai khi dòng Hình chỉ ghi một người."""
+    foes = {c.id for c in r.project.characters if is_foe(c.role)}
+    pool = list(dict.fromkeys(cid for _, cid in [*r.who(text), *r.who(told)]))
+    out: list[dict] = []
     for part in re.split(r"\s*[;|]\s*", text):
         main, _, where = part.partition(" ở ")
         sign = _named(SIGNS, SIGN_WORDS, main)
         place = _named(PLACES, PLACE_WORDS, where or ("" if sign else main))
-        people = [cid for _, cid in r.who(main)] + [None, None]
-        if sign or place:
-            out.append({"sign": sign, "place": place or SIGN_PLACE.get(sign), "who": people[0], "target": people[1]})
+        people = list(dict.fromkeys(cid for _, cid in r.who(main)))
+        if sign in ("faceoff", "duel", "spell") and len(people) < 2:  # thiếu một bên thì lấy đối thủ được nhắc gần đó
+            people = people or pool[:1]
+            people += [p for p in pool if people and (p in foes) != (people[0] in foes)][:1]
+        if not sign and people:  # "Tiểu Lôi quan sát", "Kiếm Tôn nhìn biển": cho người đó đứng đấy
+            last = out[-1] if out else {}
+            if last.get("sign") == "stand" and not last["target"] and not place and len(people) == 1 and (people[0] in foes) == (last["who"] in foes) and people[0] != last["who"]:
+                last["target"] = people[0]
+                continue
+            sign = "stand"
+        here = not place and (sign in pictures.ACTED or not sign and bool(re.search(HERE, f" {_fold(main)} ")))
+        if sign or place or here:
+            out.append({"sign": sign, "place": place or SIGN_PLACE.get(sign), "here": here, "who": (people + [None])[0], "target": (people + [None, None])[1]})
     return out
+
+
+def _settle(r: Reader, scenes: list[dict], status: Optional[dict]) -> list[str]:
+    """Sau khi đọc hết: đặt hình về đúng nơi, và sửa kết quả đòn đánh cho khớp với lời kể, với tình trạng cuối tập."""
+    notes, names = [], {c.id: c.name for c in r.project.characters}
+    foes, masters = {c.id for c in r.project.characters if is_foe(c.role)}, {c.id for c in r.project.characters if MASTER.search(c.role)}
+    well = {k for k, v in (status or {}).items() if v["condition"] == "alive" and _pick({"ok": UNHURT}, v["status"])}
+    blocked: dict[str, int] = {}
+    for n, s in enumerate(scenes, 1):
+        name = f"Cảnh «{s['title']}»" if s.get("title") else f"Cảnh {n}"
+        real = any(b["type"] == "say" for b in s["beats"])  # cảnh chỉ có lời kể là đoạn dẫn: hình giữ nơi hợp với nó
+        for i, b in enumerate(s["beats"]):
+            for p in b.get("pics") or []:
+                if p.pop("here", False) and (real or not p["place"]):
+                    p["place"] = s.get("background", "sunset") if real else "sunset"
+                if p.get("sign") in ("faceoff", "duel", "spell") and p["who"] and not p["target"]:  # đối thủ là người phe kia có mặt trong cảnh
+                    called = [c for x in s["beats"] if x.get("who") == p["who"] and x.get("text") for _, c in r.who(x["text"])]  # người được gọi tên thì đúng hơn
+                    p["target"] = next((c for c in [*called, *(x.get("who") for x in s["beats"])] if c and (c in foes) != (p["who"] in foes)), None)
+            sure = b.pop("sure", False)
+            if b["type"] == "special" and b["result"] == "hit" and not b.get("shield") and not sure:
+                after = " ".join(x["text"] for x in s["beats"][i + 1:i + 3] if x["type"] == "narrate")
+                told = any(DODGE.search(t) and b["target"] in {c for _, c in r.who(t)} for t in re.split(r"(?<=[.!?…])\s+", after))
+                if told or b["target"] in well and b["who"] not in well:
+                    b["result"] = "block"
+                    blocked[b["target"]] = blocked.get(b["target"], 0) + 1
+            if b["type"] == "fight" and b["target"] in masters and b["who"] not in masters and not {b["who"], b["target"]} & foes:
+                b["who"], b["target"] = b["target"], b["who"]
+                notes.append(f"{name}: {names[b['target']]} tập đánh với {names[b['who']]} thì cho {names[b['who']]} thắng, vì trong mẫu người đứng trước là người thắng.")
+    for cid, k in blocked.items():
+        notes.append(f"{k} chiêu đánh vào {names[cid]} được tính là đỡ được, vì lời kể nói né được hoặc cuối tập người này vẫn khoẻ mạnh.")
+    return notes
 
 
 def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
     """Đọc kịch bản theo mẫu. Trả về phân cảnh, phần ghi nhớ cho tập sau và những dòng không hiểu; không lưu gì."""
-    r, skipped = Reader(project), []
+    r, skipped, notes, told = Reader(project), [], [], []
     title, summary, threads, status = "", [], None, None
     scenes: list[dict] = []
     section = ""
@@ -344,6 +398,8 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
             return skip(line, "vũ khí này không có trong app")
         if len(scene()["beats"]) >= MAX_BEATS:
             return skip(line, f"cảnh đã đủ {MAX_BEATS} khung")
+        if beat.pop("thing", False):
+            notes.append(f"{line[:120]} → không có người bị đánh nên thành luyện tập với tảng đá.")
         scene()["beats"].append(beat)
 
     for raw in unicodedata.normalize("NFC", text).replace("\r", "").split("\n"):
@@ -356,6 +412,14 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
         head = HEADING.match(line.strip("[]"))
         if head:
             scenes.append({"title": (head[1] or "").strip(" .\"«»“”"), "beats": []})
+            section = ""
+            continue
+        big = raw.strip().startswith("#") or line.isupper()
+        if re.match(r"^tập\s*\d+\s*(?:[:.–—-]|$)", line, re.I) and big:
+            title = title or re.sub(r"^tập\s*\d+\s*[:.–—-]*\s*", "", line, flags=re.I).strip(" \"«»“”")
+            continue
+        if PRELUDE.match(line) and big:
+            scenes.append({"title": re.split(r"\s*[:–—-]\s*", line, maxsplit=1)[-1].strip(" .\"«»“”"), "beats": []})
             section = ""
             continue
         act = re.match(r"^\[([^\]]+)\]\s*:?\s*(.*)$", line)
@@ -384,6 +448,8 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
                 first = re.split(r"\s*[-–—|,.;(]\s*", value, maxsplit=1)
                 known = next((k for k, w in (("dead", "da chet|chet|hy sinh|qua doi"), ("missing", "mat tich"), ("hurt", "bi thuong|trong thuong|dang bi thuong"), ("alive", "con song|khoe manh|binh an"))
                               if _pick({k: w}, first[0])), "")
+                if known == "alive" and len(first) > 1 and _pick({"x": "bi thuong|trong thuong"}, " ".join(_fold(first[1]).split()[:3])):  # "Còn sống, bị thương"
+                    known = "hurt"
                 more = first[1].strip(" )") if known and len(first) > 1 and len(_fold(first[0]).split()) <= 4 else value
                 status[people[0][1]] = {"id": people[0][1], "condition": known, "status": (more or value)[:600]}
             continue
@@ -402,13 +468,20 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
             elif field == "threads":
                 threads = [value[:300]] if value and _fold(value) not in ("khong", "khong co") else []
             elif field == "narrate":
-                for part in _split(value.strip(" \"“”")):
-                    add({"type": "narrate", "text": part}, line)
+                told = [{"type": "narrate", "text": part} for part in _split(value.strip(" \"“”"))]
+                for beat in told:
+                    add(beat, line)
             elif field == "pics":
                 last = next((b for b in reversed(scene()["beats"])), None)
-                found = _pics(r, value)
+                found = _pics(r, value, " ".join(b["text"] for b in told))
                 if last and last["type"] == "narrate" and found:
-                    last["pics"] = found
+                    parts = told if any(last is b for b in told) else [last]  # câu dài đã tách đôi thì chia hình cho từng phần
+                    whole, seen = sum(len(b["text"]) for b in parts), 0
+                    for b in parts:
+                        start, seen = round(len(found) * seen / whole), seen + len(b["text"])
+                        some = found[start:round(len(found) * seen / whole)]
+                        if some:
+                            b["pics"] = some
                 elif _fold(value) not in ("", "khong", "khong co"):
                     skip(line, "không nhận ra hình" if last and last["type"] == "narrate" else "dòng Hình phải nằm ngay dưới dòng Kể")
             elif field == "place":
@@ -422,6 +495,8 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
                 scene()["air"] = sorted({*known, *weather.guess(value)})
             elif field == "music":
                 scene()["music"] = _named(TUNES, {"none": "khong", "sad": "bi thuong|tram buon", "tense": "hoi hop|gay can|bi an", "battle": "chien dau|kich tinh", "memory": "hoai niem|ky uc", "epic": "hung trang|oai hung", "hope": "tuoi sang|am ap"}, value) or "tense"
+            elif field == "caption" and value and (scene()["beats"] or scene().get("caption")):
+                skip(line, "app chỉ hiện chữ một lần ở đầu cảnh")
             elif value:
                 scene()[field] = value
             continue
@@ -449,6 +524,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
         elif scenes:
             skip(line, "không theo mẫu")
 
+    notes += _settle(r, scenes, status)
     ready, spare = [], {_fold(s.title): s for s in reversed(episode.scenes) if s.title}
     for raw in scenes:
         old = spare.pop(_fold(raw.get("title", "")), None)
@@ -463,5 +539,5 @@ def read(text: str, project: FilmProject, episode: FilmEpisode) -> dict:
             ready.append(old.model_copy(deep=True) if old and scene_text(project, old, 1) == scene_text(project, new, 1) else new)  # cảnh chép y nguyên thì giữ cả hình, dấu duyệt
     draft = episode.model_copy(update={"scenes": ready})
     memory = None if status is None and threads is None else {"characters": list((status or {}).values()), "threads": threads}
-    return {"title": title[:120], "summary": " ".join(summary)[:1500], "scenes": [s.model_dump() for s in ready], "memory": memory, "skipped": skipped[:60],
+    return {"title": title[:120], "summary": " ".join(summary)[:1500], "scenes": [s.model_dump() for s in ready], "memory": memory, "skipped": skipped[:60], "notes": notes[:20],
             "seconds": episode_seconds(project, draft) if ready else 0}

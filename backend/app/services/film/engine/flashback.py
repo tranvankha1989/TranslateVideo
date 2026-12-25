@@ -21,6 +21,7 @@ ACTS = {
     "journey": ([{"type": "journey"}], None),
     "fly": ([{"type": "fly"}], None),
     "mourn": ([{"type": "mourn"}], None),
+    "stand": ([{"type": "stand"}], None),
     "duel": ([{"type": "fight", "length": "long"}], .92),
     "spell": ([{"type": "special", "result": "hit"}], .55),
     "power": ([{"type": "awaken"}], .5),
@@ -52,6 +53,14 @@ class Flashback(Director):
             self._hold(x.id, 1, "point")
         self._cam(self.t, "cat", lambda q: ((a.x(q) + v.x(q)) / 2, 175, (1.3 if TALL else 1.35) + .0016 * min(q, 200)))
         self.S.sfx.append((self.t + 4, "drum", .8, 0))
+        self.t += 240
+
+    def do_stand(self, b):
+        """Đứng lặng nhìn về phía xa, máy quay tiến rất chậm."""
+        people = list(self.on.values())
+        for k, a in enumerate(people):
+            a.xk, a.face = [(0, -170 * (len(people) - 1) + 340 * k)], [(0, 1)]
+        self._cam(self.t, "cat", lambda q: (70 - .25 * min(q, 240), 190, (1.25 if TALL else 1.35) + .0016 * min(q, 240)))
         self.t += 240
 
     def do_journey(self, b):

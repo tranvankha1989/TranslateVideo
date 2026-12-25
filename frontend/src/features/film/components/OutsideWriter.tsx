@@ -144,6 +144,12 @@ function Review({ view, draft, onClose, onUse }: { view: EpisodeView; draft: Scr
       <div className="flex flex-col gap-6">
         <p className="text-sm text-on-surface">{draft.scenes.length} cảnh, {frames} khung, dài khoảng {formatSeconds(draft.seconds)}.</p>
         {!!episode.scenes.length && <p className="text-sm text-amber-200">Tập này đang có kịch bản. Bấm Thay kịch bản cũ thì bản hiện tại mất; cảnh nào giống hệt thì vẫn giữ hình và dấu duyệt.</p>}
+        {!!draft.notes.length && (
+          <div className="rounded-lg border border-white/10 bg-white/5 p-4 text-xs leading-relaxed text-on-surface-variant">
+            <p className="font-medium text-on-surface">App tự hiểu {draft.notes.length} chỗ, bạn xem có đúng ý không:</p>
+            <ul className="mt-2 flex flex-col gap-1">{draft.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+          </div>
+        )}
         {!!draft.skipped.length && (
           <div className="flex flex-col gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
             <p className="font-medium">{draft.skipped.length} dòng app chưa hiểu nên bỏ qua hoặc dùng mặc định:</p>

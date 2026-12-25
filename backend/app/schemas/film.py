@@ -24,7 +24,7 @@ BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "specia
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
 Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red", "abyss", "ruins", "storm"]
 Sign = Literal["demon", "army", "seal", "village", "burning", "sect", "dragon", "rift", "relic", "war", "omen",
-               "heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn"]  # dòng đầu là tranh, dòng sau do nhân vật diễn
+               "heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn", "stand"]  # dòng đầu là tranh, dòng sau do nhân vật diễn
 MAX_PICS = 4
 Air = Literal["wind", "snow", "leaves", "petals", "fog", "thunder", "embers", "fireflies", "dust"]  # mưa và chùa cháy lưu ở rain, prop như bản cũ
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]

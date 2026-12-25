@@ -13,9 +13,10 @@ GUIDE = """  sign, loại TRANH (không cần who): demon = bóng ma vương kh�
    relic = thần binh lơ lửng trong hào quang, war = hai đạo quân lao vào nhau, omen = sao băng rơi, điềm báo.
   sign, loại DIỄN (who, target là id nhân vật; để trống thì app dùng người vô danh thời xưa): heroes = các chiến binh đứng thành hàng (who, target đứng đầu),
    faceoff = who đối mặt target, duel = who giao đấu và thắng target, spell = who tung chiêu vào target, power = who bừng sức mạnh, journey = who (và target) lên đường,
-   fly = who ngự kiếm trên không, train = who khổ luyện, wounded = who trọng thương, mourn = who quỳ trước mộ."""
-ACTED = ("heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn")
-PAIR = ("heroes", "faceoff", "duel", "spell", "journey")
+   fly = who ngự kiếm trên không, train = who khổ luyện, wounded = who trọng thương, mourn = who quỳ trước mộ,
+   stand = who (và target) đứng lặng trước gió, nhìn về phía xa."""
+ACTED = ("heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn", "stand")
+PAIR = ("heroes", "faceoff", "duel", "spell", "journey", "stand")
 
 # (chữ trong câu, hình, nơi chốn): câu có mấy ý thì lấy mấy hình, theo đúng thứ tự trong câu
 RULES = [(re.compile(a), s, p) for a, s, p in (

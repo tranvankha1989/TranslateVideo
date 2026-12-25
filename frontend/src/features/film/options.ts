@@ -31,6 +31,7 @@ export const ACTS: Record<Act, [string, string, string?]> = {
   train: ["Khổ luyện", "Nhân vật"],
   wounded: ["Trọng thương", "Nhân vật"],
   mourn: ["Quỳ trước mộ", "Nhân vật"],
+  stand: ["Đứng nhìn xa xăm", "Nhân vật", "Người đứng cạnh"],
 };
 export const isAct = (s: Sign | null): s is Act => !!s && s in ACTS;
 export const MAX_PICS = 4;

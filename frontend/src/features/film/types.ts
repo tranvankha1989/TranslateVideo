@@ -9,7 +9,7 @@ export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "sn
 /** Tranh động. */
 export type Mural = "demon" | "army" | "seal" | "village" | "burning" | "sect" | "dragon" | "rift" | "relic" | "war" | "omen";
 /** Cảnh do nhân vật diễn. */
-export type Act = "heroes" | "faceoff" | "duel" | "spell" | "power" | "journey" | "fly" | "train" | "wounded" | "mourn";
+export type Act = "heroes" | "faceoff" | "duel" | "spell" | "power" | "journey" | "fly" | "train" | "wounded" | "mourn" | "stand";
 export type Sign = Mural | Act;
 export type Arrival = "sword" | "sky" | "blink" | "leap";
 export type Genre = "wuxia" | "action" | "horror" | "comedy" | "drama" | "detective" | "scifi" | "fairy";
@@ -367,6 +367,8 @@ export interface ScriptDraft {
   scenes: FilmScene[];
   memory: EpisodeMemory | null;
   skipped: { line: string; why: string }[];
+  /** Chỗ app tự hiểu thêm hoặc đổi cho hợp truyện. */
+  notes: string[];
   seconds: number;
 }
 
