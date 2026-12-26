@@ -353,6 +353,20 @@ class NewWay(unittest.TestCase):
             self.assertEqual([n.c for n in made.sheet.notes if n.c][-1], "Am")
             sh.model_abc(sh.transpose(made.sheet, 3))
 
+    def test_ban_cho_may_hat_viet_dung_kieu_yue2(self):
+        def note(p, d, c=None, i=False):
+            return SheetNote(p=p, d=d, c=c, i=i)
+        sheet = SongSheet(key="C", meter="4/4", bpm=100, lyrics="[Verse]\na", notes=[
+            note(None, 3, "Cadd9"), note(None, 5), note(None, 8, "G"),  # lặng vụn: gộp, chỉ tách ở chỗ đổi hợp âm
+            note(None, 6), note("C4", 10),  # ô có nốt mà không có hợp âm
+            note(None, 16), note(None, 16)])  # hai ô trống không hợp âm: viết gọn
+        vocal = sh.model_abc(sheet).split("V: Vocal\n")[1].split("\n")[0]
+        self.assertEqual(vocal, '"C"z8"G"z8|z6C8-C2|Z2|')
+        made, _ = compose()
+        abc = sh.model_abc(made.sheet)
+        self.assertNotIn("add9", abc)
+        self.assertNotRegex(abc, r"z\d*z")
+
     def test_khong_dung_model_nhe(self):
         _, fake = compose()
         self.assertTrue(all(models and not any("lite" in m for m in models) for models in fake.models))

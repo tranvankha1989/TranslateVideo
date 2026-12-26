@@ -640,6 +640,36 @@ def _write_bar(bar: list[dict], sheet: SongSheet, inst: Optional[bool], beams: b
     return "".join(out)
 
 
+def _model_bar(bar: list[dict], sheet: SongSheet, inst: bool) -> list[dict]:
+    """Ô nhạc theo thói quen của YuE2: dấu lặng liền nhau gộp làm một (chỉ tách ở chỗ đổi hợp âm),
+    hợp âm add9 viết thành hợp âm gốc vì YuE2 không dùng kiểu đó."""
+    out: list[dict] = []
+    for x in bar:
+        silent = x["p"] is None or x["n"].i != inst
+        chord = re.sub(r"add9$", "", x["chord"]) if x["chord"] and not inst else None
+        if silent and out and out[-1]["p"] is None and not chord:
+            out[-1]["d"] += x["d"]
+        else:
+            out.append({**x, "p": None if silent else x["p"], "chord": chord})
+    return [{**x, "d": d, "chord": x["chord"] if not k else None}
+            for x in out for k, d in enumerate(_pieces(x["d"]) if x["p"] is None else [x["d"]])]
+
+
+def _model_bars(bars: list[list[dict]], sheet: SongSheet, inst: bool) -> str:
+    """Các ô của một bè; những ô trống liền nhau không có hợp âm viết gọn thành Z2, Z3..."""
+    out, empty = "", 0
+    for bar in [_model_bar(b, sheet, inst) for b in bars] + [None]:
+        if bar is not None and not any(x["p"] or x["chord"] for x in bar):
+            empty += 1
+            continue
+        if empty:
+            out += f"Z{empty if empty > 1 else ''}|"
+            empty = 0
+        if bar is not None:
+            out += _write_bar(bar, sheet, inst) + "|"
+    return out
+
+
 def model_abc(sheet: SongSheet) -> str:
     """Bản nốt cho máy hát, đúng cách trình bày YuE2 tự viết: hai bè, mỗi nhóm tối đa 4 ô, có ghi tên đoạn."""
     head = ["X:1", "T:", f"M:{sheet.meter}", "L:1/16", f"Q:1/4={sheet.bpm}",
@@ -660,12 +690,7 @@ def model_abc(sheet: SongSheet) -> str:
             now = name
         for voice, inst in (("Vocal", False), ("Ins", True)):
             out.append(f"V: {voice}")
-            silent = not any(x["p"] and x["n"].i == inst for b in bars for x in b)
-            chords = not inst and any(x["chord"] for b in bars for x in b)
-            if silent and not chords:
-                out.append(f"Z{len(bars) if len(bars) > 1 else ''}|")
-            else:
-                out.append("".join(_write_bar(b, sheet, inst) + "|" for b in bars))
+            out.append(_model_bars(bars, sheet, inst))
     return "\n".join(out) + "\n"
 
 
