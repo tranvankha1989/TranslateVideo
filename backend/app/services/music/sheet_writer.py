@@ -240,7 +240,7 @@ def _skeleton(parts: list[Part], meter: str, bpm: int, genre: Optional[str], rng
             part.echo = None
             warnings.append(f"Đoạn {part.name}: chưa xếp được hai câu cùng tiết tấu để nhắc lại nét câu móc.")
     layout = [{"lines": p.lines, "bars": 0 if p.lines else 4, "chorus": sh._is_chorus(p.name)} for p in parts]
-    rh.lay_out(layout, meter, bpm)
+    rh.lay_out(layout, meter)
     for part, box in zip(parts, layout):
         part.start, part.end = box["start"], box["end"]
     return list(dict.fromkeys(warnings))
