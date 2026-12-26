@@ -365,7 +365,8 @@ class NewWay(unittest.TestCase):
         made, _ = compose()
         abc = sh.model_abc(made.sheet)
         self.assertNotIn("add9", abc)
-        self.assertNotRegex(abc, r"z\d*z")
+        for a, b in re.findall(r"z(\d*)(?=z(\d*))", abc):  # chỉ tách khi không có dấu lặng nào dài đúng chừng đó
+            self.assertNotIn(int(a or 1) + int(b or 1), (2, 3, 4, 6, 8, 12, 16))
 
     def test_khong_dung_model_nhe(self):
         _, fake = compose()
@@ -434,21 +435,69 @@ class Step1C(unittest.TestCase):
                 self.assertGreaterEqual(len({x.slots[-1].at % rh.UNIT[meter] for x in p.lines}), 2, (meter, p.name))
 
     def test_1_co_cho_pha_khuon_hai_o(self):
-        joined = 0
         for meter, parts in self.songs:
             lines = [x for p in parts for x in p.lines]
             mould = 4 if meter == "3/4" else 2
             self.assertTrue(any(x.join for x in lines) or any(x.bars > mould for x in lines), (meter, [(len(x.words), x.bars) for x in lines]))
-            for a, b in zip(lines, lines[1:]):
-                if a.join:
-                    joined += 1
-                    self.assertEqual(a.slots[-1].at + a.slots[-1].d, b.slots[0].at)
-        self.assertGreater(joined, 0)
+
+    def test_1_hat_lien_hoi_chi_khi_bai_nhanh(self):
+        joined = {70: 0, 140: 0}
+        for bpm in joined:
+            for seed in range(6):
+                verse, chorus = "đêm về nhớ mãi người đi\n" * 4, "sóng gió đêm về nhớ mãi\n" * 3 + "người đã đi xa em ơi"
+                parts = w._parts(w._plan(f"[Verse]\n{verse}\n[Chorus]\n{chorus}".replace("người đi\nđêm", "người đi\nanh", 1)), [])
+                w._skeleton(parts, "6/8", bpm, "ballad", random.Random(seed))
+                lines = [x for p in parts for x in p.lines]
+                for a, b in zip(lines, lines[1:]):
+                    if a.join:
+                        joined[bpm] += 1
+                        self.assertEqual(a.slots[-1].at + a.slots[-1].d, b.slots[0].at)
+        self.assertEqual(joined[70], 0)
+        self.assertGreater(joined[140], 0)
 
     def test_1_phien_khuc_diep_khuc_khac_mat_do(self):
         for _, parts in self.songs:
             verse, chorus = (rh.density(next(p.lines for p in parts if p.name == n)) for n in ("Verse", "Chorus"))
             self.assertGreaterEqual(abs(verse - chorus) / max(verse, chorus), rh.DENSITY_GAP)
+
+    def test_5_phien_khuc_dung_gon(self):
+        """Lỗi 1 của Bài 2: phiên khúc câu nào cũng ngân dài ở cuối."""
+        for meter, parts in self.songs:
+            verses = [p for p in parts if p.name == "Verse"]
+            for p in verses:
+                long = [x for x in p.lines if not x.join and x.slots[-1].d > max(rh.CRISP)]
+                self.assertLessEqual(len(long), 1, (meter, [x.slots[-1].d for x in p.lines]))
+            sung = [x.d for p in verses for x in p.slots]
+            if meter == "4/4":  # nhịp ba vốn có nốt trắng giữa câu
+                self.assertLess(sum(d for d in sung if d >= 8) / sum(sung), 0.12, meter)
+
+    def test_5_khong_hat_lien_qua_lau(self):
+        """Lỗi 2 của Bài 2: hát liền quá lâu mới có chỗ thở. Bài chậm thì phải thở giữa câu."""
+        rng, words, cuts, natural = random.Random(3), "chiều nay mưa rơi trên con phố anh chờ em nhưng chẳng thấy bóng người qua".split(), 0, 0
+        for bpm in (62, 70, 84, 106, 128):
+            for _ in range(3):
+                line = lambda: " ".join(rng.choices(words, k=rng.randint(6, 11)))
+                block = lambda: "\n".join(line() for _ in range(4))
+                lyrics = f"[Verse]\n{block()}\n\n[Chorus]\n{block()}"
+                parts = w._parts(w._plan(lyrics), sh.hook_rows(lyrics))
+                w._skeleton(parts, "4/4", bpm, "ballad", rng)
+                slots = [(x, line) for p in parts for line in p.lines for x in line.slots]
+                start = slots[0][0].at
+                for (a, one), (b, two) in zip(slots, slots[1:] + [(rh.Slot(0, "", 10 ** 6, 1, False, False), None)]):
+                    if b.at > a.at + a.d:
+                        self.assertLessEqual((a.at + a.d - start) * 15 / bpm, 6.5, (bpm, one.words))
+                        start = b.at
+                        if one is two:
+                            cuts += 1
+                            natural += rh._new_thought(one.words, one.slots.index(a))
+        self.assertGreater(cuts, 0)
+        self.assertGreater(natural / cuts, 0.6)
+
+    def test_5_cho_ngat_y(self):
+        self.assertTrue(rh._new_thought("Giờ em sắp đi xa cùng người thương".split(), 4))
+        self.assertTrue(rh._new_thought("Người ơi, mưa lạnh".split(), 1))
+        for text, k in (("vỡ vụn mong manh", 0), ("anh trách chính mình", 2), ("nhìn người ta cười", 1), ("để rồi thôi", 0), ("mà anh cứ kể", 0)):
+            self.assertFalse(rh._new_thought(text.split(), k), text)
 
     def test_1_cac_lan_diep_khuc_cung_giai_dieu(self):
         for seed in range(4):

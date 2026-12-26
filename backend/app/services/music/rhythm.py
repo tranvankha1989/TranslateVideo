@@ -7,7 +7,8 @@ Code dựng khung từ thư viện mẫu theo dòng nhạc, AI chỉ điền cao
 Một câu = lấy đà (nằm cuối ô trước) + các ô thân + ô kết (tiếng cuối ngân rồi nghỉ lấy hơi). Đơn vị: móc kép.
 
 Để bài không đều đều, shape_song định hình cả bài trước khi chọn mẫu: câu nào lấy đà, vào đúng phách một hay vào trễ;
-câu nào kéo dài hơn khuôn; hai câu nào hát liền hơi; phiên khúc và điệp khúc thưa dày khác nhau.
+câu nào kéo dài hơn khuôn; hai câu nào hát liền hơi; phiên khúc và điệp khúc thưa dày khác nhau;
+câu phiên khúc nào dừng gọn, câu nào được ngân. Hơi hát nào dài quá ONE_BREATH thì chừa chỗ lấy hơi ở chỗ ngắt ý.
 """
 import functools
 import itertools
@@ -68,7 +69,17 @@ BREATH, HOLD_MIN, HOLD_MAX = 2, 4, 12
 MAX_WORDS = 30
 PICKUP_SHARE = (0.40, 0.65)  # tỷ lệ số câu có lấy đà trong cả bài
 DENSITY_GAP = 0.15           # phiên khúc và điệp khúc phải thưa dày hơn nhau ít nhất chừng này
-ONE_BREATH = 10.5            # giây: dài hơn thì không bắt hát liền một hơi
+ONE_BREATH = 6.0             # giây: hát liền lâu hơn thì phải có chỗ lấy hơi
+LONG_LINE = 10.5             # giây: câu đã dài chừng này thì không kéo dài thêm
+VERSE_HOLD = 8               # phiên khúc: câu được ngân thì ngân chừng này, các câu khác dừng gọn trong CRISP
+CRISP = (4, 6)
+# Tiếng thường mở đầu một ý mới: lấy hơi ngay trước nó thì không cắt đôi từ ghép
+OPENERS = set("mà và để như khi nhưng vì nếu cho trong trên bên dưới giữa từ với cùng của là cứ những các chẳng không chưa đừng "
+              "chỉ giờ hôm còn làm riêng anh em ta tôi mình".split())
+# Các cặp tiếng đi liền dù tiếng sau nằm trong OPENERS
+BOUND = set("""người ta|chúng ta|đôi ta|chúng tôi|chúng mình|chính mình|một mình|đôi mình|anh em|chị em|trẻ em|đàn em|cạnh bên|kề bên|hai bên
+hình như|dường như|gần như|giống như|cuối cùng|vô cùng|tận cùng|dành cho|làm cho|sớm hôm|chiều hôm|bây giờ|bao giờ|việc làm|hay là|gọi là|vẫn còn
+hư không|hay không|có không|tuy nhưng|kể từ|nhưng mà|thế mà|vậy mà|nên là|ở trong|ở trên|ở bên|ở dưới|ở giữa|đến khi|đôi khi|mỗi khi""".replace("\n", "|").split("|"))
 
 
 @dataclass(frozen=True)
@@ -105,6 +116,8 @@ class Line:
     slots: list["Slot"] = field(default_factory=list)
     entry: str = ""           # kiểu vào câu đã định: pickup, down, late
     join: bool = False        # hát liền hơi sang câu sau
+    tail: int = 0             # tiếng cuối chỉ được dài tối đa chừng này; 0 là ngân tự do
+    limit: int = 0            # hát liền dài hơn chừng này thì trong câu phải có chỗ lấy hơi; 0 là không xét
     motif: int = 0            # số tiếng đầu câu mang nét câu móc (câu móc và câu nhắc lại nó)
 
 
@@ -226,13 +239,42 @@ def _hold_room(p: Pattern, bars: int, unit: int) -> int:
     return bars * unit - _onsets(p, unit)[-1] - BREATH
 
 
+def _new_thought(words: list[str], k: int) -> bool:
+    """Giữa tiếng k và tiếng k + 1 có phải chỗ ngắt ý không."""
+    a, b = (re.sub(r"[^\w]", "", x.lower()) for x in words[k:k + 2])
+    if re.search(r"[,;:.!?…]$", words[k]):
+        return True
+    return b in OPENERS and a not in OPENERS and f"{a} {b}" not in BOUND
+
+
+def breath_spot(words: list[str], on: list[int], sizes: tuple[int, ...], limit: int,
+                keep: frozenset = frozenset()) -> Optional[tuple[int, bool]]:
+    """Chỗ lấy hơi giữa một hơi hát dài: (lấy hơi sau tiếng nào, có đúng chỗ ngắt ý không). Tiếng đó phải đủ dài để bớt đi mà vẫn rõ.
+    keep: các tiếng thuộc nét câu móc, nên tránh."""
+    first, last = on[0], on[-1] + sizes[-1]
+    found = []
+    for k in range(1, len(words) - 2):
+        if sizes[k] < 4 or on[k] + sizes[k] != on[k + 1]:
+            continue
+        left, right, good = on[k + 1] - BREATH - first, last - on[k + 1], _new_thought(words, k)
+        found.append(((max(left, right) > limit) * 6 + (not good) * 4 + (k in keep) * 3 + abs(left - right) / 8, k, good))
+    return min(found)[1:] if found else None
+
+
 def _line_cost(p: Pattern, line: Line, meter: str, family: str) -> float:
     unit, beat, want = UNIT[meter], BEAT[meter], PROFILE[family]
     on = _onsets(p, unit)
-    hold = min(_hold_room(p, line.bars, unit), HOLD_MAX)
+    room = _hold_room(p, line.bars, unit)
+    hold = min(room, line.tail or HOLD_MAX)
     sizes = p.lengths + (hold,)
     sync = sum(syncopated(a, d, beat) for a, d in zip(on, sizes)) / len(sizes)
-    cost = abs(sync - want["sync"]) * 8 + (2.0 if hold < 6 else 0)
+    on = on[:len(sizes)]
+    cost = abs(sync - want["sync"]) * 8 + (2.0 if hold < 6 and not line.tail else 0)
+    if line.tail:  # phiên khúc: đừng dồn nốt ngân vào giữa câu, đừng để trống quá lâu sau tiếng cuối
+        cost += 2.0 * sum(d >= 8 for d in p.lengths) + 0.15 * max(0, room - line.tail - 8)
+    if line.limit and on[-1] + hold - on[0] > line.limit:
+        spot = breath_spot(line.words, on, sizes, line.limit, frozenset(range(line.motif - 1)))
+        cost += 0 if spot and spot[1] else 10.0 if spot else 14.0
     cost += 0.4 * want["pickup"].index(len(p.pickup)) if len(p.pickup) in want["pickup"] else 1.2
     run = longest = 1
     for a, b in zip(sizes, sizes[1:]):
@@ -281,11 +323,11 @@ def _section_cost(picked: list[Facts], lines: list[Line], chorus: bool, like: li
             hold += BREATH
             cost += 100 if hold < 2 else abs(hold - 4) * 0.6
         else:
-            cost += 100 if hold < HOLD_MIN else 1.5 if hold < 6 else 0
+            cost += 100 if hold < HOLD_MIN else 1.5 if hold < 6 and not lines[k].tail else 0
         if k and not chorus:
             cost += 100 if p.key == picked[k - 1].key else 1.0 if p.lengths[:4] == picked[k - 1].lengths[:4] else 0
         sizes |= p.sizes
-        sizes.add(min(hold, HOLD_MAX))
+        sizes.add(min(hold, lines[k].tail or HOLD_MAX))
         sync += p.sync
         if k < len(like):  # phiên khúc 2 giữ nét của phiên khúc 1
             count, old = like[k]
@@ -328,11 +370,16 @@ def choose(lines: list[Line], chorus: bool, like: list[Line], known: dict[str, P
     after: tiếng lấy đà của đoạn sau, nếu đoạn sau đã có mẫu."""
     fine = PROFILE[family]["fine"] and bpm <= 112
     wide: list[list[Pattern]] = []
+    full: list[list[Pattern]] = []  # mọi kiểu vào, dùng khi kiểu đã định không chừa nổi chỗ cho câu sau
     for k, line in enumerate(lines):
+        full.append([])
         if line.text in known:
             wide.append([known[line.text]])
+            line.entry = known[line.text].entry
             continue
         pool = candidates(len(line.words), line.bars, meter, family, fine, line.join)
+        if line.tail and line.bars == 3:  # phiên khúc: câu ít tiếng thì hát gọn hai ô rồi nghỉ, khỏi lấp bằng nốt ngân
+            pool += candidates(len(line.words), 2, meter, family, fine)
         for bars, kind in ((line.bars, "pop"), (line.bars * 2, family), (line.bars * 2, "pop"), (2, family), (4, "pop")):
             if pool:
                 break
@@ -340,11 +387,20 @@ def choose(lines: list[Line], chorus: bool, like: list[Line], known: dict[str, P
             line.bars = bars
         if not k:
             pool = [p for p in pool if sum(p.pickup) <= room] or pool
-        wide.append([p for p in pool if p.entry == line.entry] or pool)
+        if not any(p.entry == line.entry for p in pool):  # câu trước không chừa đủ chỗ cho kiểu vào đã định: đổi kiểu
+            line.entry = min(pool, key=lambda p: _line_cost(p, line, meter, family)).entry
+        wide.append([p for p in pool if p.entry == line.entry])
+        full[k] = pool
     for k in range(len(lines) - 1, -1, -1):  # chừa chỗ ngân và lấy hơi trước tiếng lấy đà của câu sau
         lead = min(sum(p.pickup) for p in wide[k + 1]) if k + 1 < len(lines) else after
         need = lead + (2 - BREATH if lines[k].join else HOLD_MIN)
-        wide[k] = [p for p in wide[k] if _hold_room(p, lines[k].bars, UNIT[meter]) >= need] or wide[k]
+        fit = [p for p in wide[k] if _hold_room(p, lines[k].bars, UNIT[meter]) >= need]
+        if not fit:
+            fit = [p for p in full[k] if _hold_room(p, lines[k].bars, UNIT[meter]) >= need]
+            if fit:
+                lines[k].entry = min(fit, key=lambda p: _line_cost(p, lines[k], meter, family)).entry
+                fit = [p for p in fit if p.entry == lines[k].entry]
+        wide[k] = fit or wide[k]
     for k in range(1, len(lines)):
         spare = max(_hold_room(p, lines[k - 1].bars, UNIT[meter]) for p in wide[k - 1]) - HOLD_MIN
         wide[k] = [p for p in wide[k] if sum(p.pickup) <= spare or lines[k - 1].join] or wide[k]
@@ -414,7 +470,7 @@ def _stretch(line: Line, meter: str, bpm: int) -> int:
     """Câu kéo dài thêm nửa khuôn thì thành mấy ô. Ít tiếng quá, hoặc đã dài hết một hơi, thì để yên."""
     mould = 4 if meter == "3/4" else 2
     bars = line.bars + mould // 2 if line.bars >= mould else mould
-    far = line.bars > mould and _seconds(bars, meter, bpm) > ONE_BREATH
+    far = line.bars > mould and _seconds(bars, meter, bpm) > LONG_LINE
     return line.bars if far or len(line.words) < bars + 1 else bars
 
 
@@ -469,6 +525,15 @@ def shape_song(sections: list[tuple[str, list[Line]]], meter: str, bpm: int, fam
         broken = True
     for back in range(1, 1 + len(sparse[0])):
         broken = broken or widen(sparse, back)
+    for line in every:
+        line.limit = int(ONE_BREATH * bpm * 4 / 60)
+    crisp: dict[str, int] = {}  # phiên khúc: mỗi đoạn chỉ câu cuối được ngân, các câu khác dừng gọn rồi nghỉ
+    for lines in verses:
+        for line in lines[:-1]:
+            crisp.setdefault(line.text, rng.choice(CRISP))
+        crisp.setdefault(lines[-1].text, VERSE_HOLD)
+    for line in every:
+        line.tail = 0 if line.hook or line.join else crisp.get(line.text, 0)
     _entries([lines for _, lines in sections if lines], meter, family, bpm, rng)
 
 
@@ -547,7 +612,19 @@ def line_bars(counts: list[int], meter: str, bpm: int) -> list[int]:
     return out
 
 
-def lay_out(sections: list[dict], meter: str) -> int:
+def _breathe(slots: list[Slot], limit: int, keep: set[int]) -> None:
+    """Hơi hát nào dài quá thì bớt một tiếng ở giữa để lấy hơi, ưu tiên chỗ ngắt ý."""
+    if len(slots) < 4 or slots[-1].at + slots[-1].d - slots[0].at <= limit:
+        return
+    spot = breath_spot([x.word for x in slots], [x.at for x in slots], tuple(x.d for x in slots), limit,
+                       frozenset(k for k, x in enumerate(slots) if id(x) in keep))
+    if spot:
+        slots[spot[0]].d -= BREATH
+        _breathe(slots[:spot[0] + 1], limit, keep)
+        _breathe(slots[spot[0] + 1:], limit, keep)
+
+
+def lay_out(sections: list[dict], meter: str, bpm: int) -> int:
     """Đặt mọi câu lên trục thời gian. sections: [{"lines": [Line], "bars": số ô nhạc dạo, "chorus": bool}].
     Ghi "start", "end" cho từng đoạn, trả về độ dài cả bài."""
     unit = UNIT[meter]
@@ -568,7 +645,7 @@ def lay_out(sections: list[dict], meter: str) -> int:
         p, on = line.pattern, _onsets(line.pattern, unit)
         limit = downs[k] + line.bars * unit
         after = sum(flat[k + 1].pattern.pickup) if k + 1 < len(flat) and downs[k + 1] == limit else 0
-        hold = min(HOLD_MAX, limit - after - (0 if line.join else BREATH) - downs[k] - on[-1])
+        hold = min(line.tail or HOLD_MAX, limit - after - (0 if line.join else BREATH) - downs[k] - on[-1])
         line.slots = [Slot(r=line.r, word=w, at=downs[k] + a, d=max(d, 1), strong=(downs[k] + a) % real in STRONG[meter], pickup=a < 0)
                       for w, a, d in zip(line.words, on, p.lengths + (hold,))]
     for s in sections:  # câu móc ngân dài nhất điệp khúc
@@ -579,4 +656,17 @@ def lay_out(sections: list[dict], meter: str) -> int:
         for line in s["lines"]:
             if line.slots[-1].d > top:
                 line.slots[-1].d = top
+    limit = int(ONE_BREATH * bpm * 4 / 60)
+    keep = {id(x) for line in flat for x in line.slots[:max(0, line.motif - 1)]}
+    run: list[Slot] = []
+    for x in [x for line in flat for x in line.slots] + [None]:
+        if run and (x is None or x.at > run[-1].at + run[-1].d):
+            _breathe(run, limit, keep)
+            run = []
+        run.append(x)
+    for s in sections:  # câu móc và câu nhắc lại nó: thở cùng chỗ thì nét vẫn giống nhau
+        pair = [line.slots[:line.motif - 1] for line in s["lines"] if line.motif]
+        for same in zip(*pair):
+            for x in same:
+                x.d = min(y.d for y in same)
     return at
