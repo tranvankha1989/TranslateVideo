@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "3.28.0",
+  "version": "3.28.1",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
