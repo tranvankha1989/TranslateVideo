@@ -45,7 +45,7 @@ ACTIONS = {"enter": "Vào", "leave": "Rời đi", "fight": "Đánh", "shoot": "B
 DOING_WORDS = {_fold(n): k for k, (n, _, _) in doings.DOINGS.items()} | {w: k for k, (_, ws, _) in doings.DOINGS.items() for w in ws.split("|")}
 ACTION_WORDS = {w: "act" for w in DOING_WORDS} | {_fold(v): k for k, v in ACTIONS.items()} | {
     "vao canh": "enter", "buoc vao": "enter", "xuat hien": "enter", "ra": "leave", "roi canh": "leave", "roi di": "leave", "danh nhau": "fight", "giao dau": "fight", "tan cong": "fight", "ban ten": "shoot", "phong": "shoot",
-    "tung chuong": "special", "ra chieu": "special", "ket lieu": "finish", "nga xuong": "fall", "guc xuong": "fall", "guc": "fall", "dung len": "get_up", "quy xuong": "kneel", "chua lanh": "heal",
+    "tung chuong": "special", "ra chieu": "special", "ket lieu": "finish", "mo duong": "train", "pha vat can": "train", "pha cua": "train", "pha tran": "train", "nga xuong": "fall", "guc xuong": "fall", "guc": "fall", "dung len": "get_up", "quy xuong": "kneel", "chua lanh": "heal",
     "cat vu khi": "get_weapon", "doi vu khi": "get_weapon", "doi hinh thai": "awaken", "dua": "give", "trao": "give", "trao do": "give", "dua vat": "give", "trao tay": "give", "khoang lang": "wait", "lang": "wait", "nghi": "wait"}
 FIELDS = {"ten tap": "title", "tua de": "title", "tieu de": "title", "noi chon": "place", "boi canh": "place", "dia diem": "place", "thoi gian": "hour", "gio": "hour", "buoi": "hour", "dung tu trai sang phai": "row", "cho dung": "row", "vi tri dung": "row", "tieng nen": "ambient", "am thanh nen": "ambient", "thoi tiet": "weather", "khong khi": "weather", "hieu ung": "weather", "nhac": "music", "nhac nen": "music",
           "ngu canh": "context", "mo ta": "context", "chu hien": "caption", "chu hien dau canh": "caption", "chu hien tren man hinh": "caption", "ke": "narrate", "loi ke": "narrate", "nguoi ke": "narrate",
@@ -58,6 +58,11 @@ DODGE = re.compile(r"(?<!\w)(?:né|tránh|đỡ được|đỡ lấy|chặn|hoá
 MASTER = re.compile(r"sư phụ|sư tổ|sư bá|thầy|trưởng lão|chưởng môn", re.I)
 HEADING = re.compile(r"^(?:phân\s+)?cảnh\s*(?:số\s*)?\d+\s*(?:[:.\-–—]\s*(.*))?$", re.I)
 TONES = "\u0300\u0301\u0303\u0309\u0323"
+
+
+# "Luyện tập" vào vật gì: (vỡ, không vỡ), chữ để nhận ra khi đọc lại
+BROKEN = {"rock": ("đá vỡ", "đá trơ ra"), "door": ("cửa đá vỡ", "cửa đá không vỡ"), "trees": ("cây chắn đường gãy", "cây chắn đường không gãy"), "fog": ("màn sương tan", "màn sương không tan")}
+BLOCKING = {"door": "cua da|canh cua|cua hang|cong da|loi vao|da lap", "trees": "cay chan|cay do|than cay|hang cay|truc do", "fog": "man suong|suong|me tran", "rock": "tang da|da vo|da tro"}
 
 
 # ── Tạo mẫu để chép ─────────────────────────────────────────────────────────
@@ -82,7 +87,7 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
     elif b.type == "special":
         more = [f"chiêu {form(b)}"] * bool(form(b)) + (["bị đỡ được"] if b.result == "block" else [f"{name(b.shield)} đỡ thay"] if b.shield else ["trúng cả nhóm"] if b.area else [])
     elif b.type == "train":
-        more = ["đá trơ ra" if b.result == "block" else "đá vỡ"] + [f"chiêu {form(b)}"] * bool(form(b))
+        more = [BROKEN[b.obstacle or "rock"][b.result == "block"]] + [f"chiêu {form(b)}"] * bool(form(b))
     elif b.type == "get_weapon":
         more = [arms.ARMS[b.weapon].name if b.weapon in arms.ARMS else "súng" if b.weapon == "guns" else "tay không"]
     elif b.type == "give":
@@ -94,7 +99,7 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
     elif b.type == "wait":
         return [f"[Im lặng] {b.seconds:g} giây" + (f", {NOISES[b.sound]}" if b.sound else "")]
     pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish", "give") or b.type == "act" and target else who
-    return [f"[{doings.DOINGS[b.doing or 'look'][0] if b.type == 'act' else ACTIONS[b.type]}] {', '.join([pair, *more])}"]
+    return [f"[{doings.DOINGS[b.doing or 'look'][0] if b.type == 'act' else 'Mở đường' if b.type == 'train' and b.obstacle not in (None, 'rock') else ACTIONS[b.type]}] {', '.join([pair, *more])}"]
 
 
 def scene_text(project: FilmProject, scene: FilmScene, number: int) -> str:
@@ -165,6 +170,7 @@ CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không
 - Câu đầu cảnh sau bắt vào câu cuối cảnh trước. Đổi nơi chốn hay nhảy thời gian thì có dòng Chữ hiện hoặc một câu Kể nói rõ bao lâu, ở đâu, vì sao tới đó.
 - Ai làm gì cũng có lý do người xem hiểu được. Kẻ địch tới vì muốn một thứ cụ thể, biết chỗ nhờ đâu cũng phải rõ.
 - Biến cố lớn có điềm báo ở cuối cảnh trước. Thứ tự: điềm báo, phản ứng của nhân vật, kẻ địch xuất hiện, nói điều hắn muốn, bị từ chối, rồi mới đánh.
+- Đồng đội bị thương ở yên phía sau, người còn khoẻ bước lên chắn rồi mới đánh. Quỳ trước ai mà người đó lộ mặt giả hay là kẻ địch thì viết [Đứng dậy] ngay. Nói tới sương, mê trận, đi vòng thì Không khí phải có sương và có dòng [Đi tiếp].
 - Đánh nhau phải làm đổi tình thế và có hậu quả. Bị thương thì mang vết thương tới khi có [Hồi phục]. Ai bị đánh gục thì cho biết sau đó ra sao. Không quá 2 hành động đánh liền nhau.
 - Chi tiết quan trọng phải gài trước, dùng lại sau. Điều một người chưa được biết thì người đó không nói ra như đã biết.
 - Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
@@ -241,6 +247,7 @@ BẢNG CHỌN:
   [Đòn quyết định] {a} → {b} (người sau ngã hẳn)
   [Bị thương] {a} / [Hồi phục] {a} / [Ngã] {a} / [Đứng dậy] {a} / [Quỳ] {a}
   [Luyện tập] {a}, đá vỡ, chiêu tên chiêu (hoặc đá trơ ra; đánh vào đồ vật, tập phép một mình cũng dùng dòng này)
+  [Mở đường] {a}, {BROKEN["door"][0]}, chiêu tên chiêu (hoặc {BROKEN["trees"][0]} / {BROKEN["fog"][0]}: phá đúng thứ ĐANG CHẮN LỐI, đã được nhắc tới trước đó; không dùng tảng đá luyện công)
   [Thức tỉnh] {a}, tên hình thái / [Hết thức tỉnh] {a}
   [Nhận vũ khí] {a}, tên vũ khí / [Gãy kiếm] {a}
   [Đưa đồ] {a} → {friend}, tên món (chọn trong: {', '.join(v[0].lower() for v in props.ITEMS.values())}). Lời thoại có chuyện đưa, trao, "cầm lấy" thì PHẢI có dòng này ngay trước câu nói đó
@@ -351,7 +358,8 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
         else:
             b["sure"] = has("trung", "bi thuong", "trong thuong")
     elif kind == "train":
-        b |= {"form": r.form(b["who"] or "", rest), "result": "block" if has("da tro", "tro ra", "khong vo", "that bai", "doi lai") else "hit"}
+        b |= {"form": r.form(b["who"] or "", rest), "result": "block" if has("da tro", "tro ra", "khong vo", "khong gay", "khong tan", "that bai", "doi lai") else "hit"}
+        b["obstacle"] = _pick(BLOCKING, re.split(r"\bchieu\b", v)[0])
     elif kind == "get_weapon":
         b["weapon"] = "none" if _fold(label) == "cat vu khi" else arms.find(re.sub(r"^[^,:→-]*[,:→-]+", "", rest, count=1)) or arms.find(rest) or "?"
     elif kind == "give":

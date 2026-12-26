@@ -120,6 +120,7 @@ DANG = {
     "salute": ((-6, 156), 6, 8, (44, -20), (40, -24), (24, 13, 0), (-24, 5, 0)),  # ôm quyền trước ngực
     "salute_low": ((-14, 152), 26, 30, (52, -14), (48, -18), (24, 13, 0), (-24, 5, 0)),  # cúi chào
     "search": ((-4, 84), 34, 26, (58, -74), (34, -54), (48, 11, 0), (-78, 14, -62)),  # một gối chạm đất, chúi xuống nhìn sát mặt đất
+    "dip": ((4, 70), 52, 30, (60, -74), (34, -54), (48, 11, 0), (-78, 14, -62)),  # một gối chạm đất, chúi hẳn người để tay chạm mặt nước
     "press": ((16, 134), 19, 4, (58, -30), (52, -40), (62, 12, 0), (-62, 8, -10)),  # ghì binh khí, dồn cả người tới trước
     "hit": ((-14, 148), -26, -34, (62, 8), (48, -18), (44, 18, 12), (-20, 8, 6)),  # trúng đòn, ngửa người
     "thrown": ((0, 112), -74, -52, (52, 44), (30, 62), (118, 176, 60), (134, 128, 48)),  # văng ngửa trên không, tay chân kéo theo sau
@@ -186,6 +187,9 @@ def between(keys, d):
         d -= n
         a = b
     return shape(a)
+
+
+SPIN = 5.5  # nửa số khung để xoay người sang phía kia
 
 
 class Actor:
@@ -323,8 +327,8 @@ class Actor:
     def turn(s, t):
         """1 hoặc -1 khi nhìn hẳn một phía; ở giữa là đang xoay người."""
         for T, f in s.face:
-            if T > 1 and abs(t - T) < 3.5 and s.f(T - .01) != f:
-                c = np.sin(np.pi / 2 * (t - T) / 3.5) * f
+            if T > 1 and abs(t - T) < SPIN and s.f(T - .01) != f:
+                c = np.sin(np.pi / 2 * (t - T) / SPIN) * f
                 return c if abs(c) > .2 else .2 * s.f(t)
         return s.f(t)
 

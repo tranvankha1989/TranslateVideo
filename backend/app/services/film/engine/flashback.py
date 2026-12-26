@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .director import FOE, ORDER, POSE, WOUND, Director
+from .director import FOE, HONOR, ORDER, POSE, TEAM, WOUND, Director
 from .motion import WALK_CYCLE
 from .draw import TALL, bgr, circ, line, poly
 
@@ -133,14 +133,19 @@ def _grave(f, fx, v, q, i):
 def make(sign: str, who, target, place: str, key: str, chars: dict, weapons: dict, files: Path, cache, genre, length: int):
     """(cảnh nhỏ, khung bắt đầu chiếu, các tiếng động đã đổi mốc tính từ lúc bắt đầu chiếu)."""
     beats, best = ACTS[sign]
-    state = {k: v for k, v in weapons.items() if not k.endswith((POSE, WOUND)) and k != ORDER}
+    state = {k: v for k, v in weapons.items() if not k.endswith((POSE, WOUND, HONOR)) and k not in (ORDER, TEAM)}
+    team = [x for x in weapons.get(TEAM) or [] if x in chars] if sign not in ("wounded", "mourn") else []
+    if who not in chars and target not in chars and team:  # không gọi tên ai thì đó là nhóm nhân vật của phim, không phải người lạ
+        who = team[0]
+        if sign in ("journey", "stand") and len(team) > 1:
+            target = team[1]
     if who not in chars:
         who = DEVIL if sign in PAIR and target in chars and target + FOE not in weapons else HERO
     if sign in PAIR and (target not in chars or target == who):
         target = HERO if who + FOE in weapons or who == DEVIL else DEVIL
     people = [who] + [target] * bool(target and (target in chars or sign in PAIR) and target != who and sign not in ("power", "train", "wounded", "mourn"))
     if sign == "heroes":
-        people = (people + [x for x in (HERO, HERO + "2", HERO + "3") if x not in people])[:3]
+        people = (people + [x for x in team if x not in people])[:4] if team else (people + [x for x in (HERO, HERO + "2", HERO + "3") if x not in people])[:3]
     cast = []
     for p in people:
         if p in chars:

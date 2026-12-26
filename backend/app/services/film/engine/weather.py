@@ -56,6 +56,31 @@ def level(S, q) -> float:
     return low + (1 - low) * k * k * (3 - 2 * k)
 
 
+def mist(S, q) -> float:
+    """Sương dày tới đâu lúc này; chuyện đang nói về màn sương thì không loãng đi khi có người nói."""
+    k = max(.9, level(S, q)) * S.thick
+    for t, left in S.thin:
+        k *= 1 - (1 - left) * float(np.clip((q - t) / 40, 0, 1))
+    return k
+
+
+def behind(S, f, i):
+    """Lớp sương sau lưng nhân vật: cảnh vật phía xa chìm hẳn, người vẫn rõ."""
+    if "fog" not in S.air or not S.thick:
+        return f
+    dark = is_dark(S.nen) or S.rain
+    return _haze(f, i, (118, 104, 98) if dark else (240, 236, 230), (.72 if dark else .92) * mist(S, S.CLK[min(i, len(S.CLK) - 1)]), .22 * (1 + 2.2 * S.wind), -.55, .55)
+
+
+def _veil(S, f, i, q, dark):
+    """Sương tràn kín khung hình rồi rút đi."""
+    k = max([min(1., max(0., (q - a) / 22), max(0., (b - q) / 26)) * n for a, b, n in S.veil if a < q < b], default=0.)
+    if k <= 0:
+        return f
+    a = np.clip(_band(i * 1.6, Ht) * .55 - .30 + 1.05 * k * k * (3 - 2 * k), 0, 1)
+    return D.over(f, (112, 98, 92) if dark else (238, 234, 228), (a * 244).astype(np.uint8))
+
+
 def give(scene, kinds):
     """Đặt hiệu ứng cho cảnh."""
     scene.rain, scene.prop = "rain" in kinds, "burning_temple" if "temple" in kinds else "none"
@@ -79,6 +104,8 @@ def setup(S, scene: dict):
         S.air = [k for k in pick([*S.air, *(["rain"] if scene.get("rain") else [])]) if k != "rain"]
     if base(S.nen) in INSIDE:  # trong nhà, trong hang thì trời mưa gió cũng không tới
         S.air, S.rain = [k for k in S.air if k in ("embers", "fireflies", "fog")], 0
+    told = " ".join([scene.get("context") or "", scene.get("title") or "", *(b.get("text") or "" for b in scene.get("beats") or [])])
+    S.thick = "fog" in S.air and .72 + .28 * bool(re.search(r"sương|mê trận|khói mù|mù mịt|lạc (?:đường|lối)", unicodedata.normalize("NFC", told).lower()))
     S.wind = .5 if {"wind", "dust"} & set(S.air) else 0.0
     S.bolts = []
     if S.wind:
@@ -135,17 +162,18 @@ def _cloud():
     return np.hstack([out, out[:, ::-1]])
 
 
-def _band(shift, high, flip=False):
+def _band(shift, high, flip=False, wide=W):
     M = np.roll(_cloud()[::-1] if flip else _cloud(), int(shift), 1)[:, :320]
-    return cv2.resize(M, (W, high), interpolation=cv2.INTER_LINEAR)
+    return cv2.resize(M, (wide, high), interpolation=cv2.INTER_LINEAR)
 
 
-def _haze(f, i, col, strong, speed, low):
-    """Màn sương hoặc bụi, đặc dần về phía mặt đất."""
-    a = _band(i * speed, Ht) * .65 + _band(-i * speed * .6 + 90, Ht, True) * .35
-    y = np.linspace(0, 1, Ht, dtype=np.float32)[:, None]
-    a = np.clip(a * 1.5 - .25, 0, 1) * np.clip((y - low) / (.95 - low), 0, 1) ** .8 * strong
-    return D.over(f, col, (a * 255).astype(np.uint8))
+def _haze(f, i, col, strong, speed, low, solid=0.):
+    """Màn sương hoặc bụi, đặc dần về phía mặt đất. solid: phần sương đều khắp, không theo mảng."""
+    h, w = Ht // 4, W // 4  # sương mềm sẵn nên tính ở khổ nhỏ rồi phóng lên, nhanh gấp nhiều lần
+    a = _band(i * speed, h, wide=w) * .65 + _band(-i * speed * .6 + 90, h, True, w) * .35
+    y = np.linspace(0, 1, h, dtype=np.float32)[:, None]
+    a = (np.clip(a * 1.5 - .25, 0, 1) * (1 - solid) + solid) * np.clip((y - low) / (.95 - low), 0, 1) ** .8 * strong
+    return D.over(f, col, cv2.resize((a * 255).astype(np.uint8), (W, Ht), interpolation=cv2.INTER_LINEAR))
 
 
 def _gust(f, i, al):
@@ -173,7 +201,8 @@ def draw(S, f, i, v):
     push = 1 + 2.2 * S.wind
     L = level(S, S.CLK[min(i, len(S.CLK) - 1)])
     if "fog" in S.air:
-        f = _haze(f, i, (112, 98, 92) if dark else (238, 232, 226), (.5 if dark else .7) * (.35 + .65 * L), .28 * push, .12)
+        f = _haze(f, i, (112, 98, 92) if dark else (238, 232, 226), (.42 if dark else .56) * mist(S, S.CLK[min(i, len(S.CLK) - 1)]), .28 * push, .12)
+        f = _veil(S, f, i, S.CLK[min(i, len(S.CLK) - 1)], dark)
     if "dust" in S.air:
         f = _haze(f, i, bgr(120, 92, 66) if dark else bgr(206, 170, 122), .5 * L, 1.5, .2)
         _fly(f, i, 34 * L, 900, 18, 1.2, 14, 3.4, lambda f, c, z, a, s: circ(f, c, z * .8, bgr(150, 116, 82) if dark else bgr(188, 148, 102)))

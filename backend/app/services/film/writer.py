@@ -12,7 +12,7 @@ from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
 from . import diction, flow, pace, pictures
-from .engine import arms
+from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
 from .engine.elements import move_of
@@ -59,8 +59,9 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"heal","who"}  được chữa lành, hết vết thương, đứng dậy
 - {"type":"fall","who"}  kiệt sức hoặc ngất đi, gục tại chỗ (KHÔNG dùng ngay sau khi bị special, finish đánh trúng vì lúc đó đã ngã rồi)
 - {"type":"get_up","who"}  đứng dậy; {"type":"kneel","who"}  quỳ xuống
-- {"type":"train","who","result":"block|hit","form"}  luyện tập với tảng đá: block = đá trơ ra, bị dội lại; hit = đá vỡ. Có form thì dùng chiêu đó.
-  Tập kiếm, chém đá, thị phạm chiêu thức thì dùng bước này, đừng cho đồng đội đánh nhau.
+- {"type":"train","who","result":"block|hit","form","obstacle":"rock|door|trees|fog"}  ra đòn vào một vật chứ không vào người: hit = vỡ, tan; block = trơ ra, bị dội lại. Có form thì dùng chiêu đó.
+  Tập kiếm, chém đá, thị phạm chiêu thức thì dùng bước này với rock, đừng cho đồng đội đánh nhau. "Mở đường", phá vây thì chọn đúng vật ĐANG CHẮN LỐI đã được nhắc tới trước đó:
+  door = cửa đá, đá lấp lối vào; trees = cây đổ chắn đường; fog = màn sương trận. Không dùng tảng đá luyện công cho việc mở đường.
 - {"type":"give","who","target","item":"@DO@"}  who bước tới lấy món đồ ra đưa tận tay target, target đón lấy rồi cất đi.
   Lời thoại có chuyện đưa, trao, "cầm lấy" thì PHẢI có bước này ngay trước câu nói đó, không thì người xem chẳng thấy đưa gì.
 @VIEC@
@@ -90,6 +91,9 @@ QUY TẮC VIẾT:
     không tự nhiên khoẻ lại đánh tiếp: phải có lý do (đồng đội che chở, thức tỉnh, được chữa) và lời thoại cho thấy họ đang gắng gượng.
   + Trúng đòn thì có bên chịu hậu quả ngay trong cảnh đó. Chiêu lớn mà không ai hề hấn gì thì đừng dùng.
   + Mỗi câu "target" phải là đúng người đang được nói tới: doạ kẻ địch thì target là kẻ địch, hỏi han sư phụ thì target là sư phụ.
+  + Quỳ trước sư phụ, bề trên là để tỏ lòng kính: máy cho người quỳ quay mặt về người đó. Người đó bị lộ là giả hay thành kẻ địch thì người quỳ phải "get_up" ngay.
+  + Đồng đội bị thương thì ở yên phía sau, người còn khoẻ bước lên chắn trước mặt rồi mới đánh. Đòn của ai người nấy ra: không để người khác chạy tới thi triển chiêu của bạn mình.
+  + Lời thoại nhắc tới sương, mê trận, đi vòng thì cảnh đó phải có "fog" trong "air" và có bước walk để thấy cả nhóm đi rồi quay lại chỗ cũ. Nhúng tay xuống suối thì phải có act soak.
   + Che chở ai thì người đó phải đang gặp nguy trước mắt người xem. Kẻ địch nói xong câu đe doạ thì phải ra tay hoặc bị chặn lại.
   + Người có mặt ở cảnh trước, cùng nơi chốn, thì cảnh sau vẫn còn đó trừ khi đã "leave". Ai vào cảnh, ai rời cảnh đều phải thấy.
   + Thức tỉnh xong là lúc mạnh nhất: phải ra đòn thắng thế ngay. Muốn kiệt sức gục xuống thì để sau trận, có lời thoại báo trước là đang đuối sức.
@@ -114,6 +118,8 @@ SENSE = """ĐÚNG LÚC, ĐÚNG TÂM TRẠNG (quan trọng hơn mọi mẹo làm 
 - Trước mỗi câu, tự hỏi: người này đang ở đâu, đau hay sợ tới mức nào, lúc này cần gì nhất. Câu nói phải là điều một người bình thường sẽ nói trong đúng tình cảnh đó.
 - Có người bị thương, bị sốt, có người chết hay nguy hiểm sát bên thì mọi người lo chuyện đó trước: hỏi han, dìu đi, tìm chỗ trú, cảnh giác. Không cãi nhau chuyện ăn uống, không đùa, không nói lạc sang chuyện vặt.
 - Tính "hài hước", "ham ăn", "hay càu nhàu" chỉ là gia vị: cả tập nhiều nhất 2–3 câu đùa, đặt ở lúc đã an toàn, và câu đùa phải nảy ra từ chuyện đang xảy ra.
+- Đau hay kiệt sức thì để hình và hành động nói thay (khuỵu xuống, chống kiếm, thở dốc). Lời thoại lúc đó nói về quyết định và cái giá, giữ khí phách; KHÔNG kể bệnh, không gọi tên chỗ đau như đi khám.
+  Dở: "Sườn tôi đau lắm, chỉ đủ sức mở đường một lần thôi."  Được: "Chút sức cuối này, có lẽ chỉ đủ cho một đòn. Ta mở đường, các ngươi đi trước."
 - Người bạn thân thì quan tâm nhau thật lòng. Càu nhàu cũng phải lộ ra là đang lo cho bạn.
 - Đồ vật hay chi tiết riêng muốn dùng lại về sau thì lần đầu phải cho người xem hiểu nó là gì và vì sao quý với nhân vật, không ném ra đột ngột.
 - Người lạ gặp nhau phải có dè chừng, hỏi han, rồi mới tin. Tin dữ thì người nghe phải có phản ứng trước khi hỏi sang chuyện khác.
@@ -218,8 +224,8 @@ def _script(scenes: list[FilmScene]) -> str:
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
                 "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing", "way"), "awaken": ("who", "form"),
-                "train": ("who", "result", "form")}
-        d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area")}} for b in d["beats"]]
+                "train": ("who", "result", "form", "obstacle")}
+        d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area", "obstacle")}} for b in d["beats"]]
         for b in d["beats"]:
             if "pics" in b:
                 b["pics"] = [{k: v for k, v in p.items() if v and k in ("place", "sign", "who", "target")} for p in b["pics"]]
@@ -291,6 +297,8 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
                 b["seconds"] = min(float(b.get("seconds") or 1), pace.longest(project.genre, bool(b.get("sound"))))
             except (TypeError, ValueError):
                 b["seconds"] = 1.0
+        if kind != "train" or b.get("obstacle") not in barriers.KINDS:
+            b.pop("obstacle", None)
         if kind == "get_weapon":
             b["weapon"] = arms.find(b.get("weapon")) or "none"
         else:

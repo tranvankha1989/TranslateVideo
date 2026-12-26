@@ -53,6 +53,10 @@ def _load_scene(job, stills=False):
         hop = SR // 30
         rms = np.sqrt([(x[i:i + hop] ** 2).mean() for i in range(0, max(1, len(x)), hop)])
         voices[b["id"]] = (len(x) / SR, None if b["type"] == "narrate" else np.clip(rms / (np.percentile(rms, 92) + 1e-6), 0, 1))
+    told = (job.get("voices") or {}).get("caption")  # giọng người kể đọc dòng chữ hiện trên hình
+    if told and (scene.get("caption") or "").strip():
+        voices["caption"] = (len(read_mono(told)) / SR, None)
+        files_by_beat["caption"] = told
     d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True), job["cache_dir"], job.get("genre"), job.get("sub_size", 100), job.get("sub_pos", 0))
     d.closing = job.get("closing")
     return d.build(), files_by_beat, d.marks
@@ -62,7 +66,7 @@ def render_stills(job):
     """Khung truyện tranh: mỗi bước một hình, kèm vị trí đầu người nói để đặt bong bóng."""
     from .draw import Ht, W
     from .motion import HEAD
-    from .stage import V2, frame, last
+    from .stage import frame, last, view
 
     S, _, marks = _load_scene(job, stills=True)
     S.bar, S.fin, S.fout, S.phude = [(0, 0)], 0, 0, False
@@ -76,8 +80,7 @@ def render_stills(job):
         img = cv2.resize(frame(S, i), (W * 2 // 3, Ht * 2 // 3), interpolation=cv2.INTER_AREA)
         ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 86])
         (out / f"{beat}.jpg").write_bytes(buf.tobytes())
-        dx, dy = S.shake(i)
-        v = V2(*S.CAM[i], dx, dy)
+        v = view(S, i)
         info[beat] = {c.id: [round(k, 3) for k in (np.array(v.p(*c.at(q)[HEAD])) / (W, Ht)).tolist()] for c in S.nv if last(c.vis, q)}
         print("PANEL", beat, flush=True)
     (out / "panels.json").write_text(json.dumps(info), encoding="utf-8")

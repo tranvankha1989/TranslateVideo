@@ -20,15 +20,15 @@ from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmPr
 
 from . import flow, joins, timing
 from .engine.backgrounds import VIEWS, place_key
-from .engine.director import AWAKE, EXTRA, FOE, HEADING, ICE, MARKS, ORDER, PLACE, POSE, SIDE, SORE, STAGE, VIEW, WOUND, infer_foes, line_up, next_weapons, plan, present, rested, settle
+from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD, ORDER, PLACE, POSE, SIDE, SORE, STAGE, TEAM, VIEW, WOUND, infer_foes, line_up, next_weapons, plan, present, rested, settle
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "7"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
+ENGINE_VERSION = "8"  # tăng khi đổi cách vẽ: tranh tự vẽ lại, video cũ vẫn dùng được tới khi người dùng muốn dựng lại
 OUTRO_VERSION = 1
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("7", "6", "5", "4", "3", "2", "1")
 MUSIC_VERSION = "nhạc 2"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 _places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
@@ -203,7 +203,7 @@ def scene_content(scene: FilmScene) -> dict:
         if not data[k]:
             data.pop(k)
     for b in data["beats"]:
-        for k in ("shield", "area", "item", "doing"):
+        for k in ("shield", "area", "item", "doing", "obstacle"):
             if not b[k]:
                 b.pop(k)
         pics = [{k: v for k, v in p.items() if v is not None} for p in b.pop("pics")]
@@ -257,14 +257,38 @@ def keep_approval(old: FilmScene, new: FilmScene) -> None:
         new.approved_hash = approval_hash(new)
 
 
+STRANGERS = re.compile(r"cao thủ|môn phái|chiến binh|binh (?:sĩ|lính)|anh hùng|dũng sĩ|tiền bối|cường giả|vị thần|thiên hạ|giang hồ|năm xưa|ngày xưa|thuở|(?:nghìn|ngàn|trăm|vạn) năm|thế hệ|tổ tiên|truyền thuyết|đệ tử|môn đồ|dân làng|kẻ lạ")
+TEAMED = ("heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "stand")
+
+
+def team(project: FilmProject, scenes: list[FilmScene], k: int) -> list[str]:
+    """Lời kể có hình diễn mà không gọi tên ai: đó là nhóm nhân vật đang có mặt quanh cảnh này, không phải người lạ."""
+    pics = [p for b in scenes[k].beats if b.type == "narrate" and not STRANGERS.search(b.text.lower()) for p in b.pics]
+    if not any(p.sign in TEAMED and not p.image and not p.who for p in pics):
+        return []
+    foes, order = {c.id for c in project.characters if is_foe(c.role)}, [c.id for c in project.characters]
+    for j in (k, k + 1, k - 1, k + 2):
+        if 0 <= j < len(scenes):
+            here = {*cast_ids(scenes[j]), *scenes[j].row} - foes
+            if len(here) > 1 or here and j == k:
+                return sorted(here & set(order), key=order.index)[:4]
+    return [c.id for c in project.characters if c.role in ("main", "ally")][:4]
+
+
 def start_weapons(project: FilmProject, episode_id: str) -> dict[str, dict[str, str]]:
+    """Sổ đầu mỗi cảnh. Kèm theo sổ ghi như bản 3.27 để video dựng từ các bản trước vẫn được nhận ra."""
+    out, past = _book(project, episode_id, False), _book(project, episode_id, True)
+    return {k: v | {OLD: past[k]} for k, v in out.items()}
+
+
+def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[str, str]]:
     """Vũ khí mỗi người đang cầm khi bắt đầu từng cảnh của tập (nối từ tập 1 tới đây)."""
-    now = {c.id: c.weapon for c in project.characters} | {c.id + FOE: 1 for c in project.characters if is_foe(c.role)}
+    now = ({OLD: 1} if old else {}) | {c.id: c.weapon for c in project.characters} | {c.id + FOE: 1 for c in project.characters if is_foe(c.role)}
     out: dict[str, dict[str, str]] = {}
     names, seen = {c.name: c.id for c in project.characters}, Counter()
     for e in project.episodes:
         now, heading = rested(now), 1
-        for s in e.scenes:
+        for n, s in enumerate(e.scenes):
             heading = flow.heading(s, heading)
             spot = now.get(PLACE)
             now = settle(now, s.model_dump())
@@ -273,14 +297,18 @@ def start_weapons(project: FilmProject, episode_id: str) -> dict[str, dict[str, 
             place = joins.place(s)[0]
             for who, how in flow.postures(s.context, names).items():  # lời tả nói rõ thì theo lời tả, đừng giữ dáng của cảnh trước
                 now.pop(who + POSE, None)
+                if how != "kneel":
+                    now.pop(who + HONOR, None)
                 if how != "stand" and who not in ice:
                     now[who + POSE] = how
             now |= {k: v for k, v in ((EXTRA, here), (SIDE, side), (VIEW, 0 if s.background_image else seen[place] % VIEWS)) if v} | {i + ICE: 1 for i in ice}
+            if not old and (group := team(project, e.scenes, n)):
+                now[TEAM] = group
             if any(b.doing == "walk" for b in s.beats if b.type == "act"):
                 now[HEADING] = heading
             heading = next(({"left": -1, "right": 1}[b.way] for b in reversed(s.beats) if b.type == "act" and b.way), heading)
             if e.id == episode_id:
-                out[s.id] = dict(now)
+                out[s.id] = {k: v for k, v in now.items() if k != OLD}
             seen[place] += 1
             now = next_weapons(now, s.model_dump())
         if e.id == episode_id:
@@ -339,7 +367,15 @@ def is_foe(role: str) -> bool:
 def cast_ids(scene: FilmScene, weapons: Optional[dict] = None) -> list[str]:
     """Người có mặt trong cảnh; đưa thêm sổ vũ khí thì tính cả người bị thương nằm lại từ cảnh trước."""
     ids = {w for b in scene.beats for w in (b.who, b.target, b.shield, *(x for p in b.pics for x in (p.who, p.target))) if w}
-    return sorted(ids | {k[:-1] for k in weapons or {} if k.endswith(POSE)} | {*((weapons or {}).get(EXTRA) or [])})
+    weapons = weapons or {}
+    down = {k[:-1] for k in weapons if k.endswith(POSE) and (not scene.row or k[:-1] in scene.row or OLD not in weapons)}  # sổ kiểu cũ không kèm sổ cũ hơn
+    return sorted(ids | down | {*(weapons.get(EXTRA) or []), *(weapons.get(TEAM) or [])})
+
+
+def lines(project: FilmProject, scene: FilmScene) -> list[tuple]:
+    """Mọi câu phải đọc của một cảnh: (mã, chữ, giọng, cảm xúc, lần đọc). Dòng chữ hiện đầu cảnh do người kể đọc."""
+    out = [("caption", scene.caption.strip(), project.narrator, "calm", 0)] if scene.caption.strip() else []
+    return out + [(b.id, b.text, speaker(project, b), b.emotion, b.take) for b in spoken(scene)]
 
 
 def speaker(project: FilmProject, beat):
@@ -390,8 +426,9 @@ def panels_dir(project: FilmProject, scene: FilmScene, weapons: dict) -> Path:
 
 def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[str, str]:
     """Khung lời kể có hình riêng không phụ thuộc khung bên cạnh: khoá chưa đổi thì dùng lại hình đã vẽ, dù khung đã dời chỗ."""
+    group = weapons.get(TEAM) or []
     weapons = bare(weapons)
-    data, ids = scene_content(scene), cast_ids(scene, weapons)
+    data, ids = scene_content(scene), sorted({*cast_ids(scene, weapons), *group})
     beats = data.pop("beats")
     for k in ("title", "context", "caption", "music"):
         data.pop(k)
@@ -399,7 +436,7 @@ def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[
     for n, (b, now) in enumerate(zip(scene.beats, beats)):
         if b.type == "narrate" and b.text.strip() and any(p.place or p.sign or p.image for p in b.pics):
             state = next_weapons(weapons, {"beats": [x.model_dump() for x in scene.beats[:n]]})
-            out[b.id] = digest(ENGINE_VERSION, data, {**now, "text": True, "take": 0}, look, _carried(state, ids, seats=False), *shape(project))
+            out[b.id] = digest(ENGINE_VERSION, group, data, {**now, "text": True, "take": 0}, look, _carried(state, ids, seats=False), *shape(project))
     return out
 
 
@@ -430,7 +467,9 @@ def shape(project: FilmProject) -> list:
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
-    seated = version in (ENGINE_VERSION, "6")  # từ bản 6 mới nhớ chỗ đứng
+    if version != ENGINE_VERSION:
+        weapons = weapons.get(OLD, weapons)
+    seated = version in (ENGINE_VERSION, "7", "6")  # từ bản 6 mới nhớ chỗ đứng
     if version == "6":  # bản 6 chưa nhớ hướng đi của cả chuyến
         weapons = {k: v for k, v in weapons.items() if k != HEADING}
     elif not seated:
@@ -441,7 +480,8 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
     old = version == "1"  # bản trước chưa nhớ vết thương và phe
     ids = cast_ids(scene, None if old else weapons)
     one = project.voice_mode == "narration"  # một giọng: đổi giọng nhân vật không ảnh hưởng gì
-    narrator = project.narrator.model_dump() if any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
+    told = version == ENGINE_VERSION and bool(scene.caption.strip())  # từ bản 8 người kể đọc cả dòng chữ hiện trên hình
+    narrator = project.narrator.model_dump() if told or any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
     return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS, seated), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
 
 
@@ -467,9 +507,9 @@ def url(path: Path) -> str:
 
 def seats(scene: FilmScene, weapons: dict) -> list[str]:
     """Những người đứng sẵn lúc mở cảnh, từ trái sang phải."""
-    beats, known = plan([b.model_dump() for b in scene.beats]), set(cast_ids(scene, weapons))
+    beats, known = plan([b.model_dump() for b in scene.beats], weapons, scene.model_dump(exclude={"beats"})), set(cast_ids(scene, weapons))
     foes = {k[:-1] for k in weapons if k.endswith(FOE)} & known or infer_foes(beats, known, weapons.get(ORDER) or [])
-    return line_up(present(beats, known, weapons), beats, weapons, foes, known, scene.row)
+    return line_up(present(beats, known, weapons, (), scene.row), beats, weapons, foes, known, scene.row)
 
 
 def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:

@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import arms, closing, elements, gear, genres, weather, wounds
+from . import arms, closing, elements, gear, genres, hands, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, _reach, mix_limb, ss, swing
 from .puppet import build, draw_fist, draw_head, draw_puppet, measure
@@ -64,6 +64,8 @@ class NV(Actor):
         s.drawn = []  # [lúc tuốt kiếm, lúc tra lại vào vỏ, True nếu có sẵn trên tay nên không diễn động tác rút]
         s.vis = [(0, 1)]
         s.off = None
+        s.air = []  # (từ, tới): đang ở trên không, hai chân co lại
+        s.palms = []  # (từ, tới, tay nào, đặt lên đâu): bàn tay vẽ riêng từng ngón, xem hands.py
         s.flame = [(0, 1.0)]
         s.fists = [(0, 0)]
         s.awake = [(0, None)]  # hình thái đang mang (xem elements.py), None là dạng thường
@@ -173,6 +175,13 @@ class NV(Actor):
             p[:, 1] *= k
         if s.off:
             p = p + np.array(s.off(t))
+        for t0, t1 in s.air:
+            if t0 < t < t1:
+                w, f = float(ss((t - t0) / 6) * ss((t1 - t) / 6)), s.f(t)
+                sway = 4 * np.sin(t / 5)
+                for group, spots in (((LK, LF, LT), ((-22, -58), (-78, -84 + sway), (-104, -100 + sway))), ((RK, RF, RT), ((46, -34), (28, -92 - sway), (54, -104 - sway)))):
+                    for j, (dx, dy) in zip(group, spots):
+                        p[j] = p[j] * (1 - w) + (p[HIP] + np.array([dx * f, dy]) * k) * w
         hurt = s.weak(t)
         if hurt > 0:  # gập người về trước, thở nặng
             d = p - p[HIP]
@@ -334,6 +343,10 @@ class Canh:
         s.rain = 0
         s.air, s.wind, s.bolts = [], 0.0, []  # không khí của cảnh, xem weather.py
         s.dim = []
+        s.hill = None  # độ cao mặt đất theo x, xem terrain.py; None là đất phẳng
+        s.thick = 0.  # chuyện nói về màn sương: sương phải dày thật
+        s.veil = []  # (từ, tới, mức): sương tràn kín khung hình
+        s.thin = []  # (lúc, còn mấy phần): sương bị đánh tan
         s.gusts = []  # những đoạn cao trào: mưa gió mạnh lên
         s.fin = 8
         s.fout = 0
@@ -613,11 +626,11 @@ def expression(c, i, q0, mouth):
 
 def gripping(c, q):
     """Tay nào đang nắm chuôi vũ khí ("a" tay thuận, "b" tay kia); pháp bảo, cung và ám khí thì tay vẫn xoè."""
-    kd = last(c.wpn, q)
+    kd, busy = last(c.wpn, q), hands.busy(c, q) if c.look.get("body_image") else ""
     arm = arms.ARMS.get(kd)
     if c.riding(q) or not arm or arm.use not in ("blade", "pole") or not c.out(q) or not c.look.get("body_image") or (c.calm(q) > .5 and last(c.hold, q) == "back"):
-        return ""  # giấu sau lưng thì vũ khí nằm sau người, không thấy nắm tay
-    return "ab" if arm.dual else "a"
+        return busy  # giấu sau lưng thì vũ khí nằm sau người, không thấy nắm tay
+    return "ab" if arm.dual else "a" + busy
 
 
 def scabbards(im, v, c, p, q0, mono=None):
@@ -642,11 +655,11 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     fx = c.f(q0)
     H = last(c.hats, q0)
     worn = bool(c.look.get("gear")) or c.look.get("cape_style") == "royal"
-    yaw = max(.74, abs(c.turn(q0)))  # đang xoay người thì đầu và thân hẹp lại
+    yaw = min(1., (abs(c.turn(q0)) - .2) / .8)  # 1 = nhìn nghiêng, 0 = đang xoay ngang qua, quay thẳng mặt ra trước
     A = None
     if worn:
         A = gear.anchors(v, c, p, i, fx, *(measure(v, p, k, fx, c.look) if c.look.get("body_image") else ()))
-        A.ht = A.ht * yaw
+        A.ht = A.ht * (.86 + .14 * yaw)
         gear.draw(im, A, "back", mono, c.rim)
     if c.cape is not None:
         draw_cape(im, v, c, i, mono)
@@ -729,7 +742,7 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
         limb(im, q[NECK], q[near[0][0]], q[near[0][1]], c.c, w * 0.95)
         wear("front")
         return
-    e = h + t * 13 * z + u * (1 if H else 4) * z
+    e = h + t * 13 * yaw * z + u * (1 if H else 4) * z
     ey = last(c.eye, q0)
     bl = (i % 97) < 3 or ey == "closed"
     wt = (255, 255, 255)
@@ -799,11 +812,11 @@ def weapon(im, fx, v, c, p, q0, E):
             float_ = np.array(v.p(*(p[NECK] + np.array([-74 * side, 34 + 8 * np.sin(q0 / 8)]) * c.k)))
             a = float_ * (1 - calm) + a * calm
             b = a + U(np.array([.35 * side, -.94])) * 40 * z
-        floor = v.p(0, 0)[1]
+        floor = v.p(p[RH][0], 0)[1]
         back = max(16.0, (floor - a[1]) / (-d[1] * z)) if kd in ("staff", "magic_staff", "moon_staff") and d[1] < -.1 and a[1] - d[1] * 165 * z > floor else None
         nock = v.p(*p[LH]) if arm.use == "bow" and kd != "crossbow" and any(h == "L" and x + 4 < q0 < y for x, y, h, *_ in c.aims) else None
         arms.draw(im, fx, kd, a, b, z, side, q0, E, calm > .5, form["col"] if form else gem(c) if kd in arms.MAGIC else None, back, nock, top)
-        if gripping(c, q0):
+        if gripping(c, q0) and not (hands.busy(c, q0) and "a" in hands.busy(c, q0)):
             draw_fist(im, v, c, p[RH], d, c.look)
             if arm.dual:
                 draw_fist(im, v, c, p[LH], [g[0], -g[1]], c.look, True)
@@ -868,6 +881,9 @@ def nen(key, v, A, sky=None):
         I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REFLECT_101 if TALL and k == "gnd" else cv2.BORDER_REPLICATE)
         if a is None:
             f = sky(I) if sky else I
+            continue
+        if k == "gnd" and v.hill:
+            f = D.over(f, *D.rolling(v, c, a, M))
             continue
         # Khổ dọc nhìn xuống dưới hết lớp đất: kéo dài mép đất, không để lộ lớp nền phía sau
         f = D.over(f, I, cv2.warpAffine(a, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE if TALL and k == "gnd" else cv2.BORDER_CONSTANT))
@@ -980,11 +996,16 @@ def _picture(S, i):
     return f
 
 
+def view(S, i):
+    """Máy quay ở khung i; đất nhấp nhô thì máy cũng lên xuống theo."""
+    cx, cy, z = S.CAM[i]
+    return V2(cx, cy + (S.hill(cx) if S.hill else 0), z, *S.shake(i), S.hill)
+
+
 def _world(S, i):
     q = S.CLK[i]
-    cx, cy, z = S.CAM[i]
-    dx, dy = S.shake(i)
-    v = V2(cx, cy, z, dx, dy)
+    z = S.CAM[i][2]
+    v = view(S, i)
     who, amp = S.talk(i)
     if S.nen:
         f = nen(S.nen, v, S.art)
@@ -999,7 +1020,8 @@ def _world(S, i):
         weather.strike(S, f, fx, i)
     for h in S.pre:
         f = h(f, fx, v, q, i) if True else f
-    vis = [c for c in S.nv if last(c.vis, q)]
+    f = weather.behind(S, f, i)
+    vis = sorted((c for c in S.nv if last(c.vis, q)), key=lambda c: any(t0 <= q < t1 for t0, t1, *_ in c.palms))  # người đặt tay lên vai bạn thì vẽ sau
     Ps = {id(c): c.at(q) for c in vis}
     for c in vis:
         if c.off is None:
@@ -1049,6 +1071,8 @@ def _world(S, i):
         if last(c.fists, q):
             for j, sd in ((LH, 4), (RH, 5)):
                 D.flame(f, fx, v, q, lambda t, j=j, c=c: c.at(t)[j], 1.6, 25, sd, 7, glow=0.22)
+    for c in vis:
+        hands.draw(f, v, c, Ps[id(c)], q)
     wounds.spray(f, v, q, S.blood, False)
     for h in S.post:
         f = h(f, fx, v, q, i)

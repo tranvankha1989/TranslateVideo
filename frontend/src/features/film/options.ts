@@ -1,4 +1,4 @@
-import type { Ambient, Act, Air, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, SceneInto, Sign, Sound, Weapon } from "./types";
+import type { Ambient, Act, Air, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -396,7 +396,7 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   get_up: { label: "Đứng dậy", icon: "arrow_upward" },
   hurt: { label: "Bị thương", icon: "personal_injury" },
   heal: { label: "Hồi phục", icon: "healing" },
-  train: { label: "Luyện tập với tảng đá", icon: "fitness_center" },
+  train: { label: "Luyện tập, phá vật cản", icon: "fitness_center" },
   kneel: { label: "Quỳ xuống", icon: "airline_seat_recline_normal" },
   break_weapon: { label: "Gãy kiếm", icon: "content_cut" },
   get_weapon: { label: "Nhận / cất vũ khí", icon: "back_hand" },
@@ -411,13 +411,21 @@ export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "fi
 export const DOINGS: Record<Doing, { label: string; say: (a: string, v: string) => string }> = {
   look: { label: "Nhìn quanh, cảnh giác", say: (a) => `${a} nhìn quanh` },
   search: { label: "Cúi xem dấu vết", say: (a) => `${a} cúi xem dấu vết` },
-  tend: { label: "Băng bó cho người kia", say: (a, v) => `${a} băng bó cho ${v}` },
+  tend: { label: "Chữa thương cho người kia", say: (a, v) => `${a} chữa thương cho ${v}` },
   lift: { label: "Đỡ người kia đứng dậy", say: (a, v) => `${a} đỡ ${v} dậy` },
   ready: { label: "Rút vũ khí, thủ thế", say: (a) => `${a} thủ thế` },
   bow: { label: "Ôm quyền cúi chào", say: (a, v) => (v ? `${a} cúi chào ${v}` : `${a} cúi chào`) },
   walk: { label: "Cả nhóm đi tiếp", say: (a) => `${a} cùng mọi người đi tiếp` },
   shield: { label: "Đứng chắn trước người kia", say: (a, v) => `${a} đứng chắn trước ${v}` },
-  touch: { label: "Vỗ vai, trấn an", say: (a, v) => `${a} đặt tay lên vai ${v}` },
+  touch: { label: "Đặt tay lên vai, trấn an", say: (a, v) => `${a} đặt tay lên vai ${v}` },
+  soak: { label: "Nhúng tay xuống nước", say: (a) => `${a} quỳ bên mép nước, nhúng tay xuống` },
+};
+/** Bước "Luyện tập, phá vật cản": đánh vào gì, vỡ thì sao, không vỡ thì sao. */
+export const OBSTACLES: Record<Obstacle, { label: string; hit: string; block: string }> = {
+  rock: { label: "Tảng đá (luyện tập)", hit: "Đá vỡ tan", block: "Đá trơ ra, bị dội lại" },
+  door: { label: "Cửa đá, đá lấp lối vào", hit: "Cửa đá vỡ, lối mở ra", block: "Cửa đá không vỡ, bị dội lại" },
+  trees: { label: "Cây đổ chắn đường", hit: "Cây gãy, đường thông", block: "Cây không gãy, bị dội lại" },
+  fog: { label: "Màn sương trận", hit: "Màn sương tan, lối mở ra", block: "Màn sương khép lại" },
 };
 export const PAIRED: Doing[] = ["tend", "lift", "shield", "touch"];
 export const ITEMS: Record<Item, string> = {
@@ -477,7 +485,7 @@ const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g,
 export function newBeat(type: BeatType, who: string | null, target: string | null): FilmBeat {
   return {
     id: newId("b"), type, text: "", emotion: "normal", side: "left", run: false, shots: 5, length: "short", seconds: 1.2, sound: null, form: null, take: 0,
-    how: null, item: type === "give" ? "pouch" : null, doing: type === "act" ? "look" : null, way: null, shield: null, area: false, pics: [],
+    how: null, item: type === "give" ? "pouch" : null, doing: type === "act" ? "look" : null, way: null, shield: null, obstacle: null, area: false, pics: [],
     who: NO_ACTOR.includes(type) ? null : who,
     target: NEEDS_TARGET.includes(type) && type !== "act" ? target : null,
     weapon: type === "get_weapon" ? "sword" : "none",
@@ -538,7 +546,11 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     case "get_up": return `${a} đứng dậy`;
     case "hurt": return `${a} bị thương, ho ra máu`;
     case "heal": return `${a} hồi phục, vết thương lành lại`;
-    case "train": return `${a} luyện${b.form ? skill : ""} với tảng đá, ${b.result === "block" ? "đá trơ ra" : "đá vỡ"}`;
+    case "train": {
+      const o = OBSTACLES[b.obstacle ?? "rock"], end = b.result === "block" ? o.block : o.hit;
+      if (!b.obstacle) return `${a} ra đòn${b.form ? skill : ""}, ${b.result === "block" ? "không phá được" : "phá được"} vật trước mặt`;
+      return `${a} ${b.obstacle === "rock" ? "luyện" : "phá đường,"}${b.form ? skill : ""}: ${end.charAt(0).toLowerCase()}${end.slice(1)}`;
+    }
     case "kneel": return `${a} quỳ xuống`;
     case "break_weapon": return `Kiếm của ${a} bị gãy`;
     case "get_weapon": return b.weapon === "none" ? `${a} cất vũ khí` : `${a} cầm ${WEAPONS[b.weapon].toLowerCase()}`;

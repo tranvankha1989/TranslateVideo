@@ -165,7 +165,7 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
 - Khung **Người kể chuyện** có tối đa 4 hình minh hoạ, chiếu lần lượt trong lúc đọc: tranh (làng quê, đại quân, phong ấn, rồng, điềm báo…), cảnh diễn (đối đầu, tung chiêu, lên đường…) hoặc ảnh của bạn. Bấm **Chọn theo câu kể** để app tự chọn, hoặc **Thêm hình** để tự chọn. Phim làm từ bản cũ thì bấm **Dàn dựng hình ảnh** một lần để có hình cho cả tập.
 - Khung **Bước vào / Rời đi** có cách xuất hiện: đi bộ, chạy, ngự kiếm, từ trời lao xuống, hoá khói, khinh công.
 - Khung **Tung chưởng** chọn được **Người lao ra đỡ thay** và **Trúng cả nhóm đứng cạnh**.
-- Khung **Bị thương**, **Hồi phục**, **Luyện tập với tảng đá**: vết thương được nhớ qua các cảnh, tới khi có khung Hồi phục. Bị nhẹ có một vết xước; bị nặng có vết chém ở ngực, rỉ máu khoé miệng và ôm vết thương. Phim hài và cổ tích không có máu.
+- Khung **Bị thương**, **Hồi phục**, **Luyện tập, phá vật cản**: vết thương được nhớ qua các cảnh, tới khi có khung Hồi phục. Bị nhẹ có một vết xước; bị nặng có vết chém ở ngực, rỉ máu khoé miệng và ôm vết thương. Phim hài và cổ tích không có máu.
 - Nhờ AI sửa ngay tại khung: bấm **AI sửa** dưới khung tranh, chọn **Chỉ khung này** hoặc **Cả phân cảnh**, rồi gõ yêu cầu. Sửa xong mà không ưng thì bấm **Lấy lại bản cũ** ở thông báo vừa hiện.
 - Muốn cảnh diễn ra khác đi: bấm **Tả lại cảnh này**, gõ mong muốn, AI viết lại riêng cảnh đó.
 
@@ -182,6 +182,16 @@ Nên làm lần lượt từ Tập 1 để tập sau nối đúng chuyện tập
    Lời vừa sửa thì app hỏi **Soát lời** trước khi dựng: AI tìm chữ sai chính tả, nhân vật chưa giới thiệu, lời hứa bị bỏ quên, tiếng động còn thiếu, kèm câu thay thế. Bỏ dấu chọn chỗ nào muốn giữ nguyên. Muốn soát lúc khác thì bấm **Soát lời** ở thanh dưới cùng. Máy chủ AI bận thì app chờ tối đa hai phút rưỡi rồi báo; bấm **Dừng soát** để thôi chờ.
 3. Phụ đề: chọn tiếng Anh, tiếng Việt hoặc không phụ đề ở thanh dưới cùng. Chọn tiếng Anh thì AI dịch, giọng đọc vẫn là tiếng Việt; sửa từng câu ở ô ngay dưới khung tranh. Đổi phụ đề thì các cảnh đã dựng phải dựng lại. Bấm **Chỉnh phụ đề** để chỉnh chữ to nhỏ và kéo dòng chữ lên xuống ngay trên khung tranh; cỡ và vị trí được giữ cho các tập tạo sau. Bước **Đi tiếp** tự giữ một hướng cho cả chuyến đi; lúc nhân vật quay về thì chọn **Sang trái (quay về)** ở ô **Đi về hướng**. Câu ngạc nhiên hay sợ hãi có dấu **!** thì nhân vật mới giật mình trợn mắt, không có thì chỉ lộ vẻ lo lắng. Bấm **Đoạn kết** để chọn cách khép tập: sau câu cuối, hình ở lại với nhân vật một nhịp, nhạc dâng lên rồi cả hai tắt dần, kèm chữ **Còn tiếp** (đổi thành chữ khác hoặc để trống đều được). Đổi đoạn kết chỉ cần ghép lại tập. Muốn mời người xem bấm thích và đăng ký thì vào trang phim, bật **Mời thích và đăng ký ở cuối phim**: lời mời chỉ hiện sau cảnh cuối, chỉ cần ghép lại tập.
 4. Đủ cảnh rồi bấm **Ghép phim và nhạc nền**, sau đó **Tải phim**.
+
+**App tự dàn cảnh cho hợp lời kịch bản:**
+
+- Dòng chữ đầu cảnh được người kể chuyện đọc thành tiếng. Hình minh hoạ lời kể dùng đúng nhân vật của phim.
+- Người quỳ quay mặt về người mình kính trọng, và đứng dậy khi người đó lộ mặt giả.
+- Người bảo vệ chạy lên trước đồng đội bị thương rồi mới đánh. Truyện kiếm hiệp, cổ tích có đoạn giao đấu trên không.
+- Lời thoại nói tới sương, mê trận, đi vòng thì sương dày lên; bước **Cả nhóm đi tiếp** cho thấy cả nhóm quay lại đúng chỗ cũ.
+- **Chữa thương** trong truyện kiếm hiệp, cổ tích là truyền chân khí. Thoại có nói băng, thuốc thì mới là băng bó.
+- **Nhúng tay xuống nước** dùng ở nơi có suối, sông.
+- Khung **Luyện tập, phá vật cản** có ô **Đánh vào**: tảng đá, cửa đá, cây đổ hoặc màn sương. Để **App tự hiểu** thì app chọn theo lời thoại.
 
 **Chuyển cảnh:** app tự chọn cách nối hai cảnh. Đổi bối cảnh thì thêm 2–4 giây cho thấy trời đất chuyển dần (tới trời đỏ, ma vực, giông bão thì mây đen kéo tới trước); có chữ như "Mười năm sau" thì tối dần qua đen; cùng một chỗ thì hoà nhẹ.
 Muốn tự chọn, mở **Bối cảnh** ở cảnh đó, mục **Chuyển từ cảnh trước sang**. Đổi xong chỉ cần ghép lại tập, không phải dựng lại cảnh.

@@ -1,0 +1,98 @@
+"""Bàn tay có đốt ngón: đặt lên vai, nắm chuôi binh khí. Vẽ sau cùng để tay nằm đúng trên thứ đang chạm."""
+import cv2
+import numpy as np
+
+from .motion import LE, LH, NECK, RE, RH, ss
+
+
+def shoulder(c, q, side):
+    """Đỉnh bờ vai phía người kia đang đứng. side: người kia nhìn sang phía nào (1 phải, -1 trái)."""
+    p = c.at(q, False)
+    return p[NECK] + np.array([-side * 6, -25]) * c.k
+
+
+def skin(c, far=False):
+    """(bán kính nắm tay, màu tay, màu viền) theo hình vẽ của nhân vật."""
+    if c.look.get("body_image"):
+        from .puppet import _strips
+
+        joints = tuple(sorted((a, tuple(b)) for a, b in (c.look.get("joints") or {}).items()))
+        S, size = _strips(c.look["body_image"], joints, c.look.get("cape"))
+        r, tone, ink = S["fist"]["b" if far else "a"]
+        return r * 335 / size, np.array(tone, float) * (.84 if far else 1), np.array(ink, float)
+    tone = np.array(c.c2 if far else c.c, float)
+    return 10., tone, tone * .45 if tone.sum() > 240 else np.minimum(255, tone * .5 + 90)
+
+
+_dot = lambda q: tuple(int(round(float(k) * 16)) for k in q)
+
+
+def finger(im, pts, wide, tone, ink, pen):
+    """Một ngón: các đốt nối nhau, có viền và nếp gấp ở mỗi khớp."""
+    for w, col in ((wide + 2 * pen, ink), (wide, tone)):
+        for a, b in zip(pts, pts[1:]):
+            cv2.line(im, _dot(a), _dot(b), tuple(map(float, col)), max(1, int(round(w))), cv2.LINE_AA, 4)
+        cv2.circle(im, _dot(pts[-1]), int(w * 8), tuple(map(float, col)), -1, cv2.LINE_AA, 4)
+    soft = tuple(map(float, tone * .5 + ink * .5))
+    for a, b in zip(pts, pts[1:-1]):  # nếp ở khớp
+        d = (np.asarray(b) - a) / (np.linalg.norm(np.asarray(b) - a) + 1e-6)
+        n = np.array([-d[1], d[0]]) * wide * .38
+        cv2.line(im, _dot(b - n), _dot(b + n), soft, max(1, int(round(pen * .7))), cv2.LINE_AA, 4)
+
+
+def _palm(im, o, d, long, wide, tone, ink, pen):
+    ang = float(np.degrees(np.arctan2(d[1], d[0])))
+    for g, col in ((pen, ink), (0, tone)):
+        cv2.ellipse(im, _dot(o), _dot((long + g, wide + g)), ang, 0, 360, tuple(map(float, col)), -1, cv2.LINE_AA, 4)
+
+
+def rest(im, v, c, p, hand, spot, q, t0):
+    """Bàn tay úp trên bờ vai: lòng bàn tay áp đỉnh vai, bốn ngón khum xuống phía trước, ngón cái ở sau."""
+    far = hand == "L"
+    r, tone, ink = skin(c, far)
+    z = c.k * v.z
+    r, pen = r * z * .95, max(1.2, 2.2 * z)
+    wrist, s = np.array(v.p(*p[LH if far else RH])), np.array(v.p(*spot))
+    d = np.array([np.sign(s[0] - wrist[0]) or 1., .18])
+    d /= np.linalg.norm(d)
+    down = np.array([d[0] * .16, 1.])
+    press = .10 * np.sin(min(np.pi, max(0, (q - t0 - 14) / 16 * np.pi)))  # bóp nhẹ một cái
+    o = s + np.array([-d[0] * r * .30, -r * .42])
+    fore = np.array(v.p(*p[LE if far else RE]))
+    way = (wrist - fore) / (np.linalg.norm(wrist - fore) + 1e-6)
+    finger(im, [wrist - way * r * .4, o], r * 1.05, tone, ink, pen)  # cổ tay
+    thumb = o + np.array([-d[0] * r * .35, r * .15])
+    finger(im, [thumb, thumb + np.array([-d[0] * r * .20, r * .62]), thumb + np.array([d[0] * r * .02, r * 1.05])], r * .40, tone, ink, pen)
+    for n in range(3, -1, -1):
+        base = o + d * r * (-.42 + .46 * n)
+        long = r * (.74, .84, .82, .66)[n]
+        a = base + down * long * .62 + d * r * .16
+        b = a + np.array([-d[0] * r * (.10 + press), long * .60])
+        finger(im, [base, a, b], r * .40, tone, ink, pen)
+    _palm(im, o, d, r * .88, r * .40, tone, ink, pen * .8)
+    soft = tuple(map(float, tone * .55 + ink * .45))
+    for n in range(4):  # khớp gốc ngón
+        k = o + d * r * (-.42 + .46 * n) + np.array([0, r * .20])
+        cv2.ellipse(im, _dot(k), _dot((r * .15, r * .10)), 0, 180, 360, soft, max(1, int(round(pen * .6))), cv2.LINE_AA, 4)
+
+
+def fist(im, o, d, r, tone, ink, pen):
+    """Bốn ngón quặp quanh chuôi, mỗi ngón hai đốt; ngón cái khoá lại phía trên. d: hướng chuôi trên màn hình."""
+    n = np.array([-d[1], d[0]])
+    _palm(im, o - n * r * .12, d, r * 1.02, r * .86, tone, ink, pen)
+    for u in (-.68, -.24, .20, .62):
+        a = o + d * r * u - n * r * .42
+        finger(im, [a, a + n * r * .62 + d * r * .03, a + n * r * 1.18], r * .36, tone, ink, pen * .75)
+    a = o + d * r * .80 - n * r * .55
+    finger(im, [a, a + n * r * .55 + d * r * .12, a + n * r * 1.0 - d * r * .10], r * .34, tone, ink, pen * .75)
+
+
+def draw(im, v, c, p, q):
+    for t0, t1, hand, spot in c.palms:
+        if t0 <= q < t1:
+            rest(im, v, c, p, hand, spot(q), q, t0)
+
+
+def busy(c, q) -> str:
+    """Tay nào đang vẽ riêng nên bỏ các ngón có sẵn trong hình: "a" gần, "b" xa."""
+    return "".join("b" if h == "L" else "a" for t0, t1, h, _ in c.palms if t0 <= q < t1)
