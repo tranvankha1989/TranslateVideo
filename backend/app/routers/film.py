@@ -93,7 +93,7 @@ def _overview(p: FilmProject) -> dict:
         out = e.output and (store.project_dir(p.id) / e.output.file)
         episodes.append({"id": e.id, "title": e.title, "idea": e.idea, "summary": e.summary, "scenes": len(e.scenes),
                          "approved": sum(s["approved"] for s in states), "rendered": sum(bool(s["video_url"]) for s in states),
-                         "has_source": bool(e.source.strip()),
+                         "has_source": bool(e.source.strip()), "minutes": e.minutes,
                          "output_url": store.url(out) if out and out.is_file() else None})
     seen = {c.id: [k + 1 for k, e in enumerate(p.episodes) if any(c.id in store.cast_ids(s) for s in e.scenes)] for c in p.characters}
     return {**p.model_dump(exclude={"episodes"}), "episodes": episodes, "seen": seen, "progress": folders.progress(p)["text"], **_place(p.id)}
@@ -449,7 +449,7 @@ async def read_text(pid: str, req: ReadLineRequest):
 
 # ── Nhập kịch bản từ file ───────────────────────────────────────────────────
 @router.post("/projects/{pid}/import")
-async def import_script(pid: str, file: Optional[UploadFile] = File(None), text: str = Form(""), minutes: float = Form(3, ge=.5, le=8),
+async def import_script(pid: str, file: Optional[UploadFile] = File(None), text: str = Form(""), minutes: float = Form(5, ge=.5, le=8),
                         mode: Literal["full", "short"] = Form("full"), use_headings: bool = Form(True), api_key: str = Form("")):
     """Đọc file .txt (hoặc chữ dán vào) rồi nhờ AI chia thành từng tập."""
     with friendly():
@@ -496,7 +496,7 @@ def create_episode(pid: str, req: CreateEpisodeRequest):
             last = p.episodes[-1] if p.episodes else None
             if last:
                 episode.subtitles, episode.sub_lang, episode.sub_size, episode.sub_pos = last.subtitles, last.sub_lang, last.sub_size, last.sub_pos
-                episode.soft_end = last.soft_end
+                episode.soft_end, episode.minutes = last.soft_end, last.minutes  # tập mới theo độ dài đã chọn ở tập trước
             else:
                 episode.sub_size = store.NEW_SUB_SIZE
                 if req.can_translate or gemini_keys.resolve(None):

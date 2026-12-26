@@ -196,6 +196,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
         view={view}
         job={aiJob}
         onSource={(source) => api.setMeta({ source })}
+        onLength={(minutes) => void api.setMeta({ minutes })}
         onWrite={(instruction, minutes) => start(() => filmApi.ai(projectId, episodeId, "write", { instruction, minutes }))}
         onReview={() => start(() => filmApi.ai(projectId, episodeId, "review"))}
         onFix={() => start(() => filmApi.ai(projectId, episodeId, "fix"))}

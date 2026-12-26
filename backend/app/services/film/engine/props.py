@@ -78,12 +78,17 @@ def gesture(text: str):
 
 
 # ── Dấu vết trên đất ────────────────────────────────────────────────────────
+TREE = re.compile(r"cây[^.;]{0,30}vết (kiếm|chém|đao)|vết (kiếm|chém|đao)[^.;]{0,30}(thân|gốc) (cây|trúc|tùng)")
+
+
 def traces(scene: dict) -> list[str]:
     text = norm(" ".join([scene.get("context") or "", *(b.get("text") or "" for b in scene.get("beats") or [] if b.get("type") == "say")]))
+    if TREE.search(text):
+        return ["tree"]
     return [k for k, rule in (("feet", r"dấu chân"), ("scar", r"vết (kiếm|chém)[^.;]{0,30}(đất|nền|đá|mới)")) if re.search(rule, text)]
 
 
-SPOT = {"feet": -52, "scar": -49, "scorch": -46}  # máy quay nhìn vào đâu khi cận cảnh
+SPOT = {"feet": -52, "scar": -49, "scorch": -46, "tree": 172}  # máy quay nhìn vào đâu khi cận cảnh
 
 
 def feet(x0, x1):
@@ -98,6 +103,42 @@ def feet(x0, x1):
                 c = v.p(x + dx, y - ry * .7)
                 cv2.ellipse(top, ip(c), (int(rx * v.z * 16), int(ry * .45 * v.z * 16)), 0, 0, 180, (120, 132, 140), max(1, int(1.2 * v.z)), cv2.LINE_AA, 4)
         return cv2.addWeighted(top, .62, f, .38, 0)
+    return fx_
+
+
+def tree(x, dark):
+    """Thân cây lớn sau lưng nhân vật, trên thân có một vết kiếm mảnh, nhựa còn rỉ."""
+    tone = lambda r, g, b: bgr(int(r * .38), int(g * .44), int(b * .66)) if dark else bgr(r, g, b)
+    bark, lit, shade, ink = tone(112, 82, 60), tone(140, 106, 78), tone(82, 58, 44), tone(48, 34, 28)
+    wide = lambda y: 58 + 34 * np.exp(-max(0, y + 20) / 46) - 10 * min(1, max(0, y) / 900)
+
+    def fx_(f, fx, v, q, i):
+        ys = np.array([-34, -20, 0, 24, 60, 120, 240, 500, 900, 1500.])
+        edge = lambda s, k=1.: [v.p(x + s * wide(y) * k, y) for y in ys]
+        poly(f, [*edge(-1), *edge(1)[::-1]], bark)
+        poly(f, [*edge(-1, .98), *edge(-1, .52)[::-1]], lit)
+        poly(f, [*edge(1, .98), *edge(1, .42)[::-1]], shade)
+        for s in (-1, 1):
+            for a, b in zip(edge(s), edge(s)[1:]):
+                line(f, a, b, ink, 4 * v.z)
+        for n in range(26):  # thớ vỏ cây
+            r = RR[n * 23 + 41]
+            y, dx, long = 20 + 900 * r[0], (r[1] - .5) * 88, 26 + 50 * r[2]
+            if not 110 < y + long / 2 < 240:
+                line(f, v.p(x + dx, y), v.p(x + dx + 5 * (r[3] - .5), y + long), shade if n % 3 else ink, 2.4 * v.z)
+        a, b = np.array([x - 40, 200.]), np.array([x + 42, 150.])
+        d = (b - a) / np.linalg.norm(b - a)
+        n_ = np.array([-d[1], d[0]])
+        us = np.linspace(0, 1, 9)
+        blade = lambda w: [v.p(*(a + (b - a) * u + n_ * w * s * np.sin(np.pi * u))) for s, row in ((1, us), (-1, us[::-1])) for u in row]
+        poly(f, blade(6.5), ink)
+        poly(f, blade(3.6), bgr(150, 168, 176) if dark else bgr(244, 214, 160))
+        for k, (u, long) in enumerate(((.3, 20), (.56, 30), (.78, 14))):  # nhựa rỉ thành giọt
+            p = a + (b - a) * u - [0, 4]
+            low = p - [0, long + 5 * np.sin(q * .03 + k)]
+            line(f, v.p(*p), v.p(*low), tone(214, 150, 60), 3 * v.z)
+            circ(f, v.p(*low), 3.6 * v.z, tone(236, 178, 84))
+        return f
     return fx_
 
 

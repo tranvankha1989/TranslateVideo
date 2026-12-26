@@ -292,7 +292,7 @@ def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[st
             heading = flow.heading(s, heading)
             spot = now.get(PLACE)
             now = settle(now, s.model_dump())
-            now = {k: v for k, v in now.items() if k not in STAGE and not k.endswith(ICE)}
+            now = {k: v for k, v in now.items() if k not in STAGE and not k.endswith(ICE) and v != "sleep"}  # ngủ thì chỉ tính trong cảnh đó
             here, ice, side = flow.staging(s, names, now.get(ORDER) or [], now.get(PLACE) != spot or bool(s.caption.strip()))
             place = joins.place(s)[0]
             for who, how in flow.postures(s.context, names).items():  # lời tả nói rõ thì theo lời tả, đừng giữ dáng của cảnh trước

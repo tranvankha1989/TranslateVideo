@@ -76,6 +76,16 @@ def related(text: str, most: int = 3) -> dict:
     return {"places": unique(said + [RULES[k][2] for _, k in hits]), "signs": unique([RULES[k][1] for _, k in hits])}
 
 
+SKY = ("night", "storm", "red", "sunset", "dawn")  # lúc nào, trời ra sao, chứ không phải ở đâu
+
+
+def spots(text: str) -> list[str]:
+    """Các nơi chốn được gọi thẳng trong câu, theo thứ tự nhắc tới."""
+    low = unicodedata.normalize("NFC", text).lower()
+    hits = [(m.start(), p) for rx, p in PLACE_RULES if p not in SKY and (m := rx.search(low))]
+    return list(dict.fromkeys(p for _, p in sorted(hits)))
+
+
 def named(text: str, project: FilmProject) -> list[str]:
     """Các nhân vật được gọi tên trong câu, theo thứ tự xuất hiện."""
     low = unicodedata.normalize("NFC", text).lower()
@@ -94,6 +104,7 @@ def guess(text: str, project: FilmProject, most: int = 3) -> list[Picture]:
     out: list[Picture] = []
     for _, k in hits[:most]:
         _, sign, place = RULES[k]
+        place = spots(text)[0] if sign in ACTED and spots(text) else place
         who = target = None
         if sign in ("faceoff", "duel"):
             who, target = (good + bad + [None])[0], (bad or good[1:] or [None])[0]
@@ -101,7 +112,7 @@ def guess(text: str, project: FilmProject, most: int = 3) -> list[Picture]:
             who, target = (good + bad + [None])[0], (good[1:] + [None])[0] if sign in PAIR else None
         out.append(Picture(place=place, sign=sign, who=who, target=target if target != who else None))
     if not out and people:
-        out.append(Picture(place="sunset", sign="faceoff" if good and bad else "heroes" if len(people) > 1 else "journey", who=(good + bad)[0], target=(bad if good and bad else people[1:] or [None])[0]))
+        out.append(Picture(place=(spots(text) or [None])[0], sign="faceoff" if good and bad else "heroes" if len(people) > 1 else "journey", who=(good + bad)[0], target=(bad if good and bad else people[1:] or [None])[0]))
     return out
 
 

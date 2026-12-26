@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useDraft } from "@/hooks/useDraft";
 import { cn } from "@/lib/utils";
-import { EPISODE_LENGTHS, formatSeconds } from "../options";
+import { formatSeconds, lengthOptions } from "../options";
 import type { EpisodeView, FilmJob, ScriptDraft } from "../types";
 import { OutsideWriter } from "./OutsideWriter";
 import { Btn, Confirm, Field, Icon, inputClass, Progress, Select } from "./ui";
@@ -10,6 +10,7 @@ interface ScriptBoxProps {
   view: EpisodeView;
   job: FilmJob | null;
   onSource: (source: string) => Promise<void>;
+  onLength: (minutes: number) => void;
   onWrite: (idea: string, minutes: number) => void;
   onReview: () => void;
   onFix: () => void;
@@ -30,7 +31,7 @@ const WAYS = [
 const empty = (view: EpisodeView) => !view.episode.scenes.length;
 
 /** Bước 1: viết kịch bản và nghe người kiểm duyệt AI góp ý. */
-export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene, onUseDraft, onWrapUp }: ScriptBoxProps) {
+export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene, onUseDraft, onWrapUp }: ScriptBoxProps) {
   const { episode, project } = view;
   const [idea, setIdea] = useDraft(`film_idea_${episode.id}`, episode.idea);
   const [minutes, setMinutes] = useState(String(episode.minutes));
@@ -43,7 +44,11 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
   const short = !empty(view) && long < goal * 0.88;
   const hasSource = !!episode.source.trim();
   const none = empty(view);
-  const lengths = EPISODE_LENGTHS.some((o) => o.value === minutes) ? EPISODE_LENGTHS : [...EPISODE_LENGTHS, { value: minutes, label: `Khoảng ${minutes.replace(".", ",")} phút` }];
+  const lengths = lengthOptions(minutes);
+  const pickLength = (value: string) => {
+    setMinutes(value);
+    onLength(Number(value));
+  };
   const review = episode.review;
   const general = review?.notes.filter((n) => !n.scene_id) ?? [];
 
@@ -104,7 +109,7 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
             />
           </Field>
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Độ dài"><Select value={minutes} options={lengths} onChange={setMinutes} /></Field>
+            <Field label="Độ dài"><Select value={minutes} options={lengths} onChange={pickLength} /></Field>
             {!outside && <Btn tone="primary" icon="auto_awesome" disabled={!project.characters.length} onClick={() => (none ? onWrite(idea, Number(minutes)) : setConfirming(true))}>Viết kịch bản</Btn>}
             {none ? <Btn icon="edit" disabled={!project.characters.length} onClick={onAddScene}>Tự viết tay</Btn> : <Btn onClick={() => setRewriting(false)}>Thôi</Btn>}
           </div>
@@ -145,7 +150,7 @@ export function ScriptBox({ view, job, onSource, onWrite, onReview, onFix, onPol
             <p className={cn("text-sm flex-1 min-w-56", short ? "text-amber-100" : "text-on-surface")}>
               Phim dài khoảng {formatSeconds(long)}, bạn chọn {formatSeconds(goal)}.{short && " Kịch bản đang ngắn hơn, bấm Viết thêm để AI thêm cảnh và diễn biến, phần đã có giữ nguyên."}
             </p>
-            <Select label="Độ dài mong muốn" className="w-auto" value={minutes} options={lengths} onChange={setMinutes} />
+            <Select label="Độ dài mong muốn" className="w-auto" value={minutes} options={lengths} onChange={pickLength} />
             {short && <Btn tone="primary" icon="playlist_add" disabled={!!job} onClick={() => onExtend(Number(minutes))}>Viết thêm cho đủ</Btn>}
           </div>
           <ul className="flex flex-col gap-1 text-xs text-on-surface-variant max-w-prose">

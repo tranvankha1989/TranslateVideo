@@ -137,6 +137,14 @@ Tiểu Lôi (buồn) nói với Bạch Dao: Ta về rồi.
 
 Muốn AI ngoài sửa kịch bản đang có: bấm **Viết lại cả tập**, chọn **Nhờ AI ngoài, dán vào**, đánh dấu **Kèm kịch bản hiện tại**, ghi điều muốn sửa vào ô ý tưởng rồi chép. Cảnh nào AI chép lại y nguyên thì giữ hình và dấu duyệt.
 
+### Vài điều app tự hiểu khi dựng
+
+- **Độ dài:** tập đầu mặc định 5 phút; tập sau lấy theo độ dài bạn đã chọn ở tập trước.
+- **Hình cho lời kể:** không ghi nơi chốn thì app theo nơi được nhắc trong câu kể, không có thì theo nơi chốn của cảnh.
+- **Ngữ cảnh:** ghi "Bạch Dao đã ngủ" thì Bạch Dao nằm nhắm mắt. Người vắng mặt thì ghi rõ "đã đi", "chỗ nằm đã trống".
+- **Vết kiếm trên thân cây:** ghi "gốc cây có vết kiếm" rồi dùng [Xem dấu vết], máy quay sẽ cho thấy vết chém.
+- **Rời đi:** kẻ địch chắn bên đó thì nhân vật tự lùi về phía sau lưng.
+
 ### Để các tập liền mạch
 
 App nhớ sau mỗi tập: tóm tắt, tình trạng từng người, chuyện còn dang dở. Tập sau được viết dựa vào đó, dù dùng AI trong app hay AI ngoài.

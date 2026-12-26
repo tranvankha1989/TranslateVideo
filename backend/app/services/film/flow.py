@@ -83,8 +83,8 @@ def jumps(scenes: list[FilmScene]) -> dict[str, str]:
 
 
 # ── Ai đang đứng ở đâu, đọc từ lời tả của cảnh ──────────────────────────────
-HERE = r"đứng|ngồi|quỳ|nằm|dựa|ở giữa|bên trái|bên phải|sau lưng|phía sau|phía trước|đi sau|bước|ôm|cầm|giơ|đặt tay|kéo|đỡ|cõng|canh|đang"
-AWAY = r"sắp|chưa|vắng|hình dáng|giả dạng|thật ra|nhớ|đã chết|đã đi|bỏ đi|rời|không còn|nơi khác|mất tích|biến mất|từng|kể về|đi tìm|chờ|đợi"
+HERE = r"đứng|ngồi|quỳ|nằm|dựa|ở giữa|bên trái|bên phải|sau lưng|phía sau|phía trước|đi sau|bước|ôm|cầm|giơ|đặt tay|kéo|đỡ|cõng|canh|đang|ngủ"
+AWAY = r"sắp|chưa|vắng|hình dáng|giả dạng|thật ra|nhớ|đã chết|đã đi|bỏ đi|rời|không còn|nơi khác|mất tích|biến mất|từng|kể về|đi tìm|chờ|đợi|(đã|còn|bỏ|để) trống|trống (không|trơn|rỗng|hoác)"
 FROZEN = r"băng[^.;]{0,40}(leo|phủ|bọc|khoá|khóa|bám|trói|đóng|kín)|(đóng|hoá|hóa|kẹt trong|chôn trong|phủ) băng|đông cứng"
 THAWED = r"(kéo|cứu)[^.;]{0,24}ra|thoát|băng[^.;]{0,20}(tan|vỡ|rã)|sắp|suýt"
 SIDES = {"bên trái": -1, "phía trái": -1, "bên phải": 1, "phía phải": 1, "ở giữa": 0, "đứng giữa": 0}
@@ -123,25 +123,31 @@ def roles(text: str, names: dict[str, str]) -> tuple[list[str], list[str], dict[
 
 
 def postures(text: str, names: dict[str, str]) -> dict[str, str]:
-    """Lời tả nói rõ ai đang đứng, ngồi hay nằm lúc mở cảnh: mã nhân vật -> "stand", "kneel", "down"."""
+    """Lời tả nói rõ ai đang đứng, ngồi hay nằm lúc mở cảnh: mã nhân vật -> "stand", "kneel", "down", "sleep"."""
     names = {unicodedata.normalize("NFC", n).lower(): i for n, i in names.items() if n.strip()}
     if not names:
         return {}
     who = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
-    word = re.compile(rf"\b((?:{who})(?:(?: và | cùng | với |, )(?:{who}))*)\b|\b(đứng dậy|đứng|bước|đi sau|đi trước|chạy)\b|\b(quỳ|ngồi|khuỵu)\b|\b(nằm|bất tỉnh|ngất)\b")
+    word = re.compile(rf"\b((?:{who})(?:(?: và | cùng | với |, )(?:{who}))*)\b|\b(đứng dậy|đứng|bước|đi sau|đi trước|chạy)\b|\b(quỳ|ngồi|khuỵu)\b|\b(nằm|bất tỉnh|ngất)\b|\b(ngủ)\b|\b((?:hai|ba|bốn|mấy|những|các) (?:người|bạn|đồng đội|kẻ)|người (?:kia|khác|còn lại)|mọi người|đồng đội)\b")
     out = {}
     for line in re.split(r"[.;!?\n]+", unicodedata.normalize("NFC", text).lower()):
         if re.search(AWAY, line):
             continue
         group: list[str] = []
+        others = False  # "hai người kia đã ngủ": người ngủ không phải những người vừa gọi tên
         for m in word.finditer(line):
-            if m.group(1):
+            if m.group(6):
+                others = True
+            elif m.group(5) and others:
+                continue
+            elif m.group(1):
+                others = False
                 group = re.findall(rf"\b({who})\b", m.group(1))
                 if ", " in m.group(1) and " và " not in m.group(1):  # "xem tay cho A, B ngồi cạnh": chỉ B ngồi
                     group = group[-1:]
-            elif not re.search(r"\b(không|chưa|khỏi|đừng)( chịu| thể| thèm)? $", line[:m.start()]):
+            elif not re.search(r"\b(không|chưa|khỏi|đừng|mất|khó|giả vờ|tỉnh)( chịu| thể| thèm| dám)? $", line[:m.start()]):
                 for i in group:
-                    out[names[i]] = "stand" if m.group(2) else "kneel" if m.group(3) else "down"
+                    out[names[i]] = "stand" if m.group(2) else "kneel" if m.group(3) else "down" if m.group(4) else "sleep"
     return out
 
 
