@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { isJobActive, useFilmStore } from "@/store/useFilmStore";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { EPISODE_LENGTHS } from "../options";
+import { DEFAULT_MINUTES, lengthOptions } from "../options";
 import type { FilmOverview, ImportPlan } from "../types";
 import { Btn, Confirm, Field, Icon, inputClass, Modal, Progress, Select } from "./ui";
 
@@ -60,7 +60,7 @@ export function ImportScript({ film, onDone }: ImportScriptProps) {
           <Btn tone="primary" icon="checklist" onClick={() => setOpen("review")}>Xem bản chia tập</Btn>
         </div>
       )}
-      {open === "form" && <ImportForm projectId={film.id} onClose={() => setOpen(null)} />}
+      {open === "form" && <ImportForm projectId={film.id} length={film.episodes.at(-1)?.minutes ?? DEFAULT_MINUTES} onClose={() => setOpen(null)} />}
       {open === "review" && plan && (
         <ImportReview
           film={film}
@@ -74,10 +74,10 @@ export function ImportScript({ film, onDone }: ImportScriptProps) {
   );
 }
 
-function ImportForm({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+function ImportForm({ projectId, length, onClose }: { projectId: string; length: number; onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
-  const [minutes, setMinutes] = useState("3");
+  const [minutes, setMinutes] = useState(String(length));
   const [mode, setMode] = useState<keyof typeof MODES>("full");
   const [split, setSplit] = useState<keyof typeof SPLITS>("auto");
   const [over, setOver] = useState(false);
@@ -136,7 +136,7 @@ function ImportForm({ projectId, onClose }: { projectId: string; onClose: () => 
           </Field>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Độ dài mỗi tập"><Select value={minutes} options={EPISODE_LENGTHS} onChange={setMinutes} /></Field>
+          <Field label="Độ dài mỗi tập"><Select value={minutes} options={lengthOptions(minutes)} onChange={setMinutes} /></Field>
           <Field label="Mức bám sát"><Select value={mode} options={MODES} onChange={setMode} /></Field>
         </div>
         <Field label="Cách chia tập" hint={split === "auto" ? "File không có mục nào thì AI tự chia theo độ dài và mức bám sát ở trên." : "AI cắt ở chỗ chuyển cảnh, theo độ dài và mức bám sát ở trên."}>

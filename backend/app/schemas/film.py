@@ -277,7 +277,7 @@ class FilmEpisode(_Model):
     source: str = Field(default="", max_length=MAX_SOURCE)  # nguyên văn kịch bản nhập từ file
     memory: Optional[EpisodeMemory] = None  # tình trạng sau tập này
     start: Optional[EpisodeMemory] = None   # tình trạng ngay trước khi ghi nhớ tập này lần đầu, để viết lại tập không bị lẫn chuyện về sau
-    minutes: float = Field(default=2, ge=.5, le=8)
+    minutes: float = Field(default=5, ge=.5, le=8)
     title_card: bool = True
     soft_end: bool = True  # hết câu cuối còn ở lại với nhân vật một nhịp rồi mới tối dần
     end_text: str = Field(default="Còn tiếp", max_length=40)  # chữ hiện lúc khép tập, trống là không hiện

@@ -193,6 +193,7 @@ LỜI KỂ:
 GIỚI HẠN CỦA APP:
 - Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh; ai vào sau thì có dòng [Vào] trước khi nói. Đã [Rời đi] thì không nói nữa. Đã [Ngã] thì có [Đứng dậy] mới làm tiếp.
 - HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại, lúc đó viết [Đi tiếp] Tên, sang trái và có câu nói rõ là đang quay về.
+- Ngữ cảnh chỉ tả người đang có mặt. Đừng nhắc tên người vắng mặt ở đó. Vỗ vai, đưa đồ thì hai người đứng cạnh nhau. Người bị thương rời đi thì lùi về phía sau lưng đồng đội, không đi về phía kẻ địch.
 - Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối theo đúng phần KẾT TẬP.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
@@ -237,7 +238,7 @@ BẢNG CHỌN:
 - Không khí và Chữ hiện: không cần thì bỏ dòng đó. Nhạc: {', '.join(TUNES.values())}.
 - Chữ hiện chỉ có một dòng, hiện ở đầu cảnh. Không viết "Hết tập", app tự có thẻ tên tập.
 - Cảm xúc trong ngoặc: {', '.join(MOODS.values())}.
-- Hình (dưới mỗi dòng Kể, 1–3 hình theo đúng ý câu kể, cách nhau dấu chấm phẩy, CHỈ dùng các hình này, không tự nghĩ hình khác): {', '.join(SIGNS.values())}. Thêm tên người ở các hình có nhân vật, thêm "ở" và nơi chốn nếu muốn.
+- Hình (dưới mỗi dòng Kể, 1–3 hình theo đúng ý câu kể, cách nhau dấu chấm phẩy, CHỈ dùng các hình này, không tự nghĩ hình khác): {', '.join(SIGNS.values())}. Thêm tên người ở các hình có nhân vật, luôn thêm "ở" và nơi chốn đúng chỗ câu kể đang nói tới (kể chuyện trong rừng trúc thì hình ở rừng trúc).
 - Hành động, mỗi hành động một dòng:
   [Vào] {a}, cách tới (đi bộ, chạy, {', '.join(ARRIVE.values())}), bên trái hoặc bên phải
   [Rời đi] {a}, cách đi như trên
@@ -413,11 +414,11 @@ def _settle(r: Reader, scenes: list[dict], status: Optional[dict]) -> list[str]:
     blocked: dict[str, int] = {}
     for n, s in enumerate(scenes, 1):
         name = f"Cảnh «{s['title']}»" if s.get("title") else f"Cảnh {n}"
-        real = any(b["type"] == "say" for b in s["beats"])  # cảnh chỉ có lời kể là đoạn dẫn: hình giữ nơi hợp với nó
+        real = any(b["type"] == "say" for b in s["beats"])  # cảnh chỉ có lời kể là đoạn dẫn: hình theo nơi mà câu kể nhắc tới
         for i, b in enumerate(s["beats"]):
             for p in b.get("pics") or []:
-                if p.pop("here", False) and (real or not p["place"]):
-                    p["place"] = s.get("background", "sunset") if real else "sunset"
+                if p.pop("here", False):  # không ghi nơi thì theo nơi được nhắc trong câu kể, rồi tới nơi chốn của cảnh
+                    p["place"] = (not real and pictures.spots(b.get("text") or "") or [s.get("background", "sunset")])[0]
                 if p.get("sign") in ("faceoff", "duel", "spell") and p["who"] and not p["target"]:  # đối thủ là người phe kia có mặt trong cảnh
                     called = [c for x in s["beats"] if x.get("who") == p["who"] and x.get("text") for _, c in r.who(x["text"])]  # người được gọi tên thì đúng hơn
                     p["target"] = next((c for c in [*called, *(x.get("who") for x in s["beats"])] if c and (c in foes) != (p["who"] in foes)), None)

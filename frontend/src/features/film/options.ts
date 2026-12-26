@@ -71,6 +71,10 @@ export const EPISODE_LENGTHS = [
   { value: "5", label: "Khoảng 5 phút" },
   { value: "8", label: "Khoảng 8 phút" },
 ];
+export const DEFAULT_MINUTES = 5;
+/** Độ dài đang chọn không có sẵn trong danh sách thì thêm vào cuối. */
+export const lengthOptions = (value: string) =>
+  EPISODE_LENGTHS.some((o) => o.value === value) ? EPISODE_LENGTHS : [...EPISODE_LENGTHS, { value, label: `Khoảng ${value.replace(".", ",")} phút` }];
 
 /** Không khí của cảnh; mưa và chùa cháy lưu riêng như bản cũ. */
 export const AIR: Record<Air | "rain" | "temple", { label: string; icon: string }> = {

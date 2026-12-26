@@ -368,6 +368,7 @@ export interface EpisodeCard {
   title: string;
   idea: string;
   summary: string;
+  minutes: number;
   scenes: number;
   approved: number;
   rendered: number;
