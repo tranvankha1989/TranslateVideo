@@ -83,7 +83,7 @@ def traces(scene: dict) -> list[str]:
     return [k for k, rule in (("feet", r"dấu chân"), ("scar", r"vết (kiếm|chém)[^.;]{0,30}(đất|nền|đá|mới)")) if re.search(rule, text)]
 
 
-SPOT = {"feet": -52, "scar": -49}  # máy quay nhìn vào đâu khi cận cảnh
+SPOT = {"feet": -52, "scar": -49, "scorch": -46}  # máy quay nhìn vào đâu khi cận cảnh
 
 
 def feet(x0, x1):
@@ -98,6 +98,24 @@ def feet(x0, x1):
                 c = v.p(x + dx, y - ry * .7)
                 cv2.ellipse(top, ip(c), (int(rx * v.z * 16), int(ry * .45 * v.z * 16)), 0, 0, 180, (120, 132, 140), max(1, int(1.2 * v.z)), cv2.LINE_AA, 4)
         return cv2.addWeighted(top, .62, f, .38, 0)
+    return fx_
+
+
+def scorch(x):
+    """Vết cháy sém trên đất: dấu để nhận ra mình vừa đi vòng về chỗ cũ."""
+    def fx_(f, fx, v, q, i):
+        top = f.copy()
+        for wide, high, col in ((96, 22, (30, 34, 44)), (66, 14, (16, 18, 24)), (30, 6, (54, 60, 76))):
+            pts = [v.p(x + wide * np.cos(a) * (1 + .16 * np.sin(5 * a + wide)), -42 + high * np.sin(a) * (1 + .2 * np.sin(4 * a))) for a in np.linspace(0, 6.28, 30)[:-1]]
+            poly(top, pts, col)
+        f = cv2.addWeighted(top, .85, f, .15, 0)
+        for n in range(9):  # tàn đỏ còn âm ỉ
+            r = RR[n * 29 + 11]
+            on = max(0., np.sin(q * .1 + n * 1.7))
+            c = v.p(x + (r[0] - .5) * 120, -42 + (r[1] - .5) * 20)
+            circ(f, c, 2.6 * v.z, bgr(255, int(90 + 90 * on), 40))
+            circ(fx, np.array(c) / 2, 5 * v.z * on, (.04, .22, .7))
+        return f
     return fx_
 
 

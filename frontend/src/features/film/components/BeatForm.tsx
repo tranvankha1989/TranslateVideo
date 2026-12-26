@@ -1,5 +1,5 @@
-import { ARRIVALS, CONDITIONS, conditionOf, BEATS, DOINGS, EMOTIONS, formName, ITEMS, NEEDS_TARGET, NO_ACTOR, PAIRED, newBeat, SOUNDS } from "../options";
-import type { Arrival, BeatType, Doing, FilmBase, FilmBeat } from "../types";
+import { ARRIVALS, CONDITIONS, conditionOf, BEATS, DOINGS, EMOTIONS, formName, ITEMS, NEEDS_TARGET, NO_ACTOR, OBSTACLES, PAIRED, newBeat, SOUNDS } from "../options";
+import type { Arrival, BeatType, Doing, FilmBase, FilmBeat, Obstacle } from "../types";
 import { toast } from "sonner";
 import { playSound } from "../api";
 import { Pictures } from "./Pictures";
@@ -14,6 +14,7 @@ interface BeatFormProps {
 
 const TYPES = Object.fromEntries(Object.entries(BEATS).map(([k, v]) => [k, v.label])) as Record<BeatType, string>;
 
+const OBSTACLE_LABELS = Object.fromEntries(Object.entries(OBSTACLES).map(([k, o]) => [k, o.label])) as Record<Obstacle, string>;
 const DOING_LABELS = Object.fromEntries(Object.entries(DOINGS).map(([k, d]) => [k, d.label])) as Record<Doing, string>;
 
 export function BeatForm({ beat, project, onChange }: BeatFormProps) {
@@ -131,8 +132,15 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
               />
             </Field>
           )}
+          <Field label="Đánh vào">
+            <Select
+              value={beat.obstacle ?? "auto"}
+              options={{ auto: "App tự hiểu theo lời thoại", ...OBSTACLE_LABELS }}
+              onChange={(obstacle) => onChange({ obstacle: obstacle === "auto" ? null : obstacle })}
+            />
+          </Field>
           <Field label="Kết quả">
-            <Select value={beat.result === "block" ? "block" : "hit"} options={{ hit: "Đá vỡ tan", block: "Đá trơ ra, bị dội lại" }} onChange={(result) => onChange({ result })} />
+            <Select value={beat.result === "block" ? "block" : "hit"} options={beat.obstacle ? { hit: OBSTACLES[beat.obstacle].hit, block: OBSTACLES[beat.obstacle].block } : { hit: "Phá được", block: "Không phá được, bị dội lại" }} onChange={(result) => onChange({ result })} />
           </Field>
         </>
       )}

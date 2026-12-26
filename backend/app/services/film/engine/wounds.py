@@ -36,7 +36,8 @@ def paint(f, v, c, p, q, level, since):
     `since` là lúc bị thương gần nhất, để máu chảy dài dần."""
     cols, z = color(c.look), v.z * c.k
     side = c.f(q)
-    drip = min(1., max(0., (q - since) / 45))
+    old = q - since
+    drip = min(1., max(0., old / 30)) * min(1., max(0., (110 - old) / 30)) if since > 0 else 0.  # máu chỉ chảy một lúc sau khi trúng đòn, rồi khô
     pt = lambda o: np.array(v.p(*o))
     along = lambda a, b, u, off: pt(p[a] + (p[b] - p[a]) * u) + np.array(off) * z
     if level < 2:
@@ -48,6 +49,8 @@ def paint(f, v, c, p, q, level, since):
     if level > 2:
         leg = along(HIP, RK, .55, (0, 0))
         _cut(f, leg + [-7 * z, 4 * z], leg + [7 * z, -3 * z], 2.8 * z, cols)
+    if drip <= 0:
+        return
     up = pt(p[HEAD]) - pt(p[NECK])
     up = up / max(1e-6, np.hypot(*up))
     fore = np.array([-up[1], up[0]]) * side

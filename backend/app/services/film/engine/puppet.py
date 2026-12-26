@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import hands
 from .draw import Ht, W
 from .motion import HEAD, HIP, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT
 from .weather import blow
@@ -406,6 +407,12 @@ def _strips(src, joints: tuple, cape=None):
         S.tex = S.tex.copy()
         e = S.u - S.n1 - S.n2
         S.tex[..., 3] = (S.tex[..., 3] * np.clip(1 - e / 2, 0, 1)[:, None]).astype(np.uint8)
+        L, R = _runs(S.tex[..., 3], S.half)
+        calm, tip = (e > -S.n2 * .55) & (e < -S.n2 * .25), e > -S.n2 * .25
+        if calm.any():  # ngón cái chìa ra cạnh cổ tay cũng bỏ
+            across = np.arange(-S.half, S.half + 1)
+            lo, hi = float(np.median(L[calm])) * 1.12 + 1, float(np.median(R[calm])) * 1.12 + 1
+            S.tex[tip, :, 3] = (S.tex[tip, :, 3] * np.clip(np.minimum(across + lo, hi - across) + .5, 0, 1)[None]).astype(np.uint8)
         out[f"arm_{x}_nam"] = S.done()
     # Thân: bỏ tay, giữ váy và áo
     N, H = J["neck"], J["hip"]
@@ -578,7 +585,8 @@ def _windy(which, face, path, joints, cape, facing, i):
 
 
 def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None, yaw=1.):
-    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân. yaw < 1 = đang xoay người, thấy hẹp lại."""
+    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân. yaw < 1 = đang xoay người: mặt và ngực trượt về phía người xem, hai vai dang ra."""
+    turned = 1 - yaw
     joints = tuple(sorted((a, tuple(b)) for a, b in (joints or {}).items()))
     pieces, size = _pieces(path, joints, cape)
     S = _strips(path, joints, cape)[0]
@@ -592,10 +600,18 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
     FAR = .84  # tay chân phía xa sẫm hơn để tách khỏi phía gần
 
     def arm(x, e, h, side, shade):
-        _bend(im, S[f"arm_{x}" + ("_nam" if x in grips else "")], sh + ahead * side * z, q[e], q[h], g, facing, flat, shade=shade)
+        q_ = q
+        if turned > .02:  # quay mặt ra trước thì hai vai và hai tay dang sang hai bên thân
+            out = ahead * (side * 1.7 * turned) * z
+            q_ = q.copy()
+            q_[e] = q[e] + out * 1.25
+            if x not in grips:
+                q_[h] = q[h] + out * 1.35
+            side = side * (1 + 1.1 * turned)
+        _bend(im, S[f"arm_{x}" + ("_nam" if x in grips else "")], sh + ahead * side * z, q_[e], q_[h], g, facing, flat, shade=shade)
 
     # hông mỗi chân nằm về phía bàn chân của nó, để đứng yên hai chân không bắt chéo nhau
-    apart = 5 * np.tanh((p[LF, 0] - p[RF, 0]) * facing / (12 * k))
+    apart = 5 * np.tanh((p[LF, 0] - p[RF, 0]) * facing / (12 * k)) + 3 * turned
 
     def leg(x, kn, an, toe, side, shade):
         knee = q[kn]
@@ -621,7 +637,12 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
     arm("b", LE, LH, 7, FAR)
     leg("b", LK, LF, LT, apart, FAR)
     leg("a", RK, RF, RT, -apart, 1.)
-    _bend(im, S["body"], q[NECK], (q[NECK] + q[HIP]) / 2, q[HIP], g, facing / yaw, flat, halves=False)
+    chest = S["body"]
+    if turned > .02:
+        chest = copy.copy(chest)
+        chest.tex = rounded(chest.tex, chest.half, max(4., chest.half * .62), turned * .8)
+        chest.small = cv2.GaussianBlur(chest.tex, (0, 0), .8)
+    _bend(im, chest, q[NECK], (q[NECK] + q[HIP]) / 2, q[HIP], g, facing, flat, halves=False)
     if wear:
         wear("body")
     if "head" in pieces:
@@ -629,9 +650,10 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
         ue = (b - a) / (np.linalg.norm(b - a) + 1e-6)
         uf = q[HEAD] - q[NECK]
         uf = uf / (np.linalg.norm(uf) + 1e-6)
-        ne, nf = np.array([-ue[1], ue[0]]), np.array([-uf[1], uf[0]]) * facing * yaw
+        ne, nf = np.array([-ue[1], ue[0]]), np.array([-uf[1], uf[0]]) * facing
         L = (np.outer(uf, ue) + np.outer(nf, ne)) * g
         M = np.column_stack([L, q[NECK] - L @ a])
+        spin = (lambda img, c, r: rounded(img, float(c[0]), float(r), turned, float(c[1]))) if turned > .02 else lambda img, c, r: img
         if flat is not None:
             piece = piece.copy()
             piece[..., :3] = flat
@@ -643,11 +665,13 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
                 piece, room = _windy("face", face, path, joints, cape, facing, wind)
                 M = M @ put @ room
             else:
-                paste(im, piece, M)
-                piece, M = img, M @ put
+                paste(im, spin(piece, *_skull_of(path, joints, cape)), M)
+                piece, M = spin(img, *_skull(img)) if turned > .02 else img, M @ put
         elif wind is not None:
             piece, room = _windy("head", None, path, joints, cape, facing, wind)
             M = M @ room
+        if turned > .02 and not (face and wind is None and flat is None):
+            piece = spin(piece, *_skull(piece))
         paste(im, piece, M)
     if wear:
         wear("head")
@@ -688,16 +712,23 @@ def draw_fist(im, v, c, hand, grip, look, far=False):
     g = 335 * c.k * v.z / size
     r, tone = r * g, tone * (.84 if far else 1)
     o, d = np.array(v.p(*hand)), np.asarray(grip, float) / (np.linalg.norm(grip) + 1e-6)
-    n = np.array([-d[1], d[0]])
-    pen = max(1.2, 3.4 * g)
-    dot = lambda q: tuple(int(round(k * 16)) for k in q)
-    ang = float(np.degrees(np.arctan2(d[1], d[0])))
-    cv2.ellipse(im, dot(o), dot((r * 1.08, r * .98)), ang, 0, 360, tuple(map(float, ink)), -1, cv2.LINE_AA, 4)
-    cv2.ellipse(im, dot(o), dot((r * 1.08 - pen, r * .98 - pen)), ang, 0, 360, tuple(map(float, tone)), -1, cv2.LINE_AA, 4)
-    line = tuple(map(float, tone * .45 + ink * .55))
-    for u in (-.36, .02, .40):  # kẽ ngón tay vắt ngang chuôi
-        a = o + d * r * u
-        cv2.line(im, dot(a - n * r * .10), dot(a + n * r * .62), line, max(1, int(round(pen * .6))), cv2.LINE_AA, 4)
+    hands.fist(im, o, d, r, np.asarray(tone, float), np.asarray(ink, float), max(1.2, 3.4 * g))
+
+
+def rounded(img, cx, r, turned, cy=None):
+    """Xoay hình quanh trục đứng như xoay một khối tròn: nét ở mặt trước trượt dần vào giữa, phần nhô ra ngoài (tóc, vạt áo) khuất dần sau lưng.
+
+    turned: 0 = nhìn nghiêng như hình gốc, 1 = quay thẳng mặt về phía người xem. cy: tâm hộp sọ, để phần cằm thon dần thì trượt ít dần."""
+    h, w = img.shape[:2]
+    y = np.arange(h, dtype=np.float32)[:, None]
+    d = np.arange(w, dtype=np.float32)[None] - cx
+    if cy is not None:
+        r = r * np.sqrt(np.clip(1 - (np.maximum(0, y - cy) / r) ** 2, .09, 1))
+    u = np.clip(d / r, -1, 1)
+    inner = d + .5 * r * turned * (1 - u * u) ** 2  # sát mép thì giữ nguyên để nét viền không bị kéo dày
+    outer = np.sign(d) * (r + (np.abs(d) - r) / (1 - .45 * turned))
+    mx = np.broadcast_to(np.where(np.abs(d) <= r, inner, outer) + cx, (h, w)).astype(np.float32)
+    return cv2.remap(img, mx, np.broadcast_to(y, (h, w)).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
 
 @lru_cache(maxsize=16)

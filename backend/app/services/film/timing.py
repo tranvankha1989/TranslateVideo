@@ -9,7 +9,7 @@ from . import joins
 WORDS = 3.6  # tiếng mỗi giây ở tốc độ đọc 1,0
 FIXED = {"enter": 2.1, "leave": 1.7, "special": 5.3, "finish": 4.0, "awaken": 3.9, "fall": 2.4, "get_up": 1.8, "kneel": 1.2,
          "break_weapon": 2.5, "get_weapon": 1.6, "calm_down": 1.4, "hurt": 1.8, "heal": 2.0, "train": 3.9, "give": 3.0}
-DOING = {"look": 2.2, "search": 3.0, "tend": 3.4, "lift": 2.8, "ready": 1.6, "bow": 1.8, "walk": 3.2, "shield": 1.8, "touch": 2.3}
+DOING = {"look": 2.2, "search": 3.0, "tend": 3.4, "lift": 2.8, "ready": 1.6, "bow": 1.8, "walk": 3.2, "shield": 1.8, "touch": 2.6, "soak": 3.4}
 SCENE = 1.0
 
 
@@ -24,7 +24,7 @@ def beat_seconds(b, speeds: dict[str, float], narrator: float) -> float:
         speed = narrator if b.type == "narrate" else speeds.get(b.who or "", 1.0)
         return n / (WORDS * speed) + .75 if n else 0
     if b.type == "fight":
-        return 11.0 if b.length == "long" else 6.6
+        return 13.4 if b.length == "long" else 7.6
     if b.type == "shoot":
         return 3.4 + .47 * b.shots
     if b.type == "wait":
@@ -36,7 +36,8 @@ def beat_seconds(b, speeds: dict[str, float], narrator: float) -> float:
 
 def scene_seconds(project: FilmProject, scene: FilmScene) -> float:
     speeds = {c.id: project.narrator.speed if project.voice_mode == "narration" else c.voice.speed for c in project.characters}
-    return SCENE + sum(beat_seconds(b, speeds, project.narrator.speed) for b in scene.beats)
+    told = max(0, len(scene.caption.split()) / (WORDS * project.narrator.speed) - .7) if scene.caption.strip() else 0  # người kể đọc dòng chữ hiện
+    return SCENE + told + sum(beat_seconds(b, speeds, project.narrator.speed) for b in scene.beats)
 
 
 def episode_seconds(project: FilmProject, episode: FilmEpisode) -> float:

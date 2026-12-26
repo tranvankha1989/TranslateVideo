@@ -8,8 +8,8 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
-from .draw import RR, Ht, W, circ, line
-from .motion import LF, RE, RF, RH
+from .draw import RR, Ht, W, bgr, circ, line, poly
+from .motion import CHEST, LF, LH, NECK, RE, RF, RH, ss
 
 Q = 3  # vẽ mật độ ở một phần ba cỡ hình rồi phóng lên, vừa mềm vừa nhanh
 TILE = 512
@@ -393,7 +393,7 @@ def bleed(a, t0, col, blood=True, wrap=0):
         band = band * (1 - rim) + ink_ * rim
         cloth = cloth[..., None]
         f[y0:y1, x0:x1] = np.clip(part * (1 - cloth) + band * cloth, 0, 255).astype(np.uint8)
-        if not blood or s < 14:
+        if not blood or s < 14 or t0 <= 0 or s > 130:  # máu nhỏ giọt một lúc rồi cầm; vết thương từ cảnh trước chỉ còn lớp băng
             return
 
         # dòng máu mảnh bám theo mép dưới cánh tay, tới chỗ thấp thì đọng giọt và rơi
@@ -440,3 +440,97 @@ def _drop(f, c, r, tail, fresh, dark):
     circ(f, c - [r * .08, r * .12], r * .82, tuple(fresh))
     if r > 2.5:
         circ(f, c - [r * .32, r * .30], r * .18, (190, 190, 214))
+
+
+def mend(a, v, t0, t1, col):
+    """Vận công chữa thương: chân khí từ hai lòng bàn tay chảy thành dải sáng, xoáy vào chỗ đau rồi lan khắp cánh tay người kia."""
+    pale = tuple(int(c + (255 - c) * .38) for c in col)
+    glow = tuple(c / 255 for c in col)
+
+    def fx_(f, fx, w, q, i):
+        if not t0 <= q < t1 + 12:
+            return f
+        g = float(ss((q - t0) / 12) * (1 - ss((q - t1) / 12)))
+        p, o, z = a.at(q), v.at(q), w.z * a.k
+        spot = o[RE] * .4 + o[RH] * .6
+        from .stage import quang
+
+        c = np.array(w.p(*spot))
+        quang(fx, c / 2, 96 * z * (.9 + .1 * np.sin(q * .3)), tuple(.26 * g * x for x in glow))
+        ov = f.copy()
+        for side, j in ((1, LH), (-1, RH)):
+            h = p[j]
+            quang(fx, np.array(w.p(*h)) / 2, 40 * z, tuple(.20 * g * x for x in glow))
+            for n in range(3):  # mỗi tay ba sợi chân khí
+                r = RR[(n * 31 + 7 + (0 if side > 0 else 200)) % 6000]
+                pts = []
+                for u in np.linspace(0, 1, 15):
+                    s = u * (1 - .25 * r[0])
+                    bow = np.sin(np.pi * u) * (8 + 20 * r[1]) * side + 5 * np.sin(u * 9 - q * .35 + n * 2)
+                    d = spot - h
+                    m = np.array([-d[1], d[0]]) / (np.linalg.norm(d) + 1e-6)
+                    pts.append(w.p(*(h + d * u + m * bow * a.k)))
+                for k, (x, y) in enumerate(zip(pts, pts[1:])):
+                    run = .35 + .65 * max(0., np.sin(k * .55 - q * .42 + n)) ** 2
+                    line(ov, x, y, pale, (.5 + 1.5 * run) * z * g)
+                    line(fx, np.array(x) / 2, np.array(y) / 2, tuple(.06 * run * g * c_ for c_ in glow), 4 * z)
+        for n in range(2):  # vòng khí xoáy quanh chỗ đau
+            r = (13 + 9 * n) * z * (1 + .06 * np.sin(q * .3 + n))
+            turn = np.degrees(q * (.14 + .03 * n) * (1 if n % 2 else -1))
+            cv2.ellipse(ov, tuple(int(k) for k in c), (int(r * 1.35), int(max(1, r * .62))), turn * .2, turn, turn + 230, pale, max(1, int(1.1 * z)), cv2.LINE_AA)
+        for n in range(26):  # đốm sáng dâng lên
+            r = RR[(n * 53 + 90) % 6000]
+            u = (q * .016 * (.7 + r[1]) + r[0]) % 1
+            e = w.p(spot[0] + (r[2] - .5) * 130 * a.k + 8 * np.sin(q * .15 + n), spot[1] - 34 + 150 * u)
+            circ(ov, e, (.9 + 1.7 * r[3]) * (1 - u) * z * g, pale)
+            circ(fx, np.array(e) / 2, 2.6 * z * g * (1 - u), tuple(.2 * x for x in glow))
+        return cv2.addWeighted(ov, .3 + .5 * g, f, .7 - .5 * g, 0)
+
+    return fx_
+
+
+def pool(x, t0, k, dip, shade=1.):
+    """Vũng nước ở mép suối ngay trước mặt người quỳ. Trả về (phần vẽ sau người, phần nước phủ lên bàn tay đang nhúng)."""
+    wide, high = 172 * k, 34 * k
+    deep, mid, foam = (tuple(int(c * shade) for c in x_) for x_ in (bgr(38, 92, 116), bgr(86, 158, 176), bgr(214, 240, 244)))
+
+    def shape(w, dx, dy, grow=1., a0=0., a1=2 * np.pi, n=44):
+        return [w.p(x + np.cos(a) * wide * grow * (1 + .05 * np.sin(3 * a + 1)) + dx, -16 * k + np.sin(a) * high * grow + dy) for a in np.linspace(a0, a1, n)]
+
+    def back(f, fx, w, q, i):
+        poly(f, shape(w, 0, -3 * k, 1.08), bgr(92, 84, 78))
+        poly(f, shape(w, 0, 0), deep)
+        poly(f, shape(w, 0, -5 * k, .86), mid)
+        for n in range(9):  # vệt sáng trôi trên mặt nước
+            r = RR[(n * 17 + 3) % 6000]
+            u = (r[0] + q * .0022 * (1 + r[1])) % 1
+            c, y = x + (u - .5) * 1.5 * wide, -16 * k + (r[2] - .5) * high * 1.1
+            long = 26 * k * np.sin(np.pi * u)
+            line(f, w.p(c - long, y), w.p(c + long, y), foam, 1.8 * w.z * k)
+        return f
+
+    def front(f, fx, w, q, i):
+        on = float(ss((q - t0 + 4) / 8)) * (1 - float(ss((q - dip[1]) / 8)) if dip[1] < 1e8 else 1.)
+        if on <= 0:
+            return f
+        hx = dip[3](min(q, dip[1]))[0]
+        top = f.copy()
+        surface = [w.p(hx + u * 46 * k, 11 * k + 1.6 * np.sin(u * 7 + q * .25) * k) for u in np.linspace(-1, 1, 15)]
+        poly(top, surface + [w.p(hx + u * 46 * k, 11 * k - 26 * k * np.sqrt(max(0, 1 - u * u))) for u in np.linspace(1, -1, 15)], mid)
+        f = cv2.addWeighted(top, .74 * on, f, 1 - .74 * on, 0)
+        c = np.array(w.p(hx, 9 * k))
+        for n in range(4):  # gợn sóng lan ra từ cổ tay
+            u = ((q - t0) / 46 + n / 4) % 1
+            g = (1 - u) * on
+            cv2.ellipse(f, tuple(int(v_) for v_ in c), (int((16 + 92 * u) * k * w.z), int((4 + 18 * u) * k * w.z)), 0, 0, 360, tuple(int(b_ * g + m_ * (1 - g)) for b_, m_ in zip(foam, mid)), max(1, int(2.6 * g * k * w.z)), cv2.LINE_AA)
+        s = q - t0
+        if 0 <= s < 24:  # nước bắn lên lúc nhúng tay
+            for n in range(14):
+                r = RR[(n * 41 + 9) % 6000]
+                vx, vy = (r[0] - .5) * 7, 4 + 6 * r[1]
+                y = 9 * k + vy * s - .8 * s * s
+                if y > 4 * k:
+                    circ(f, w.p(hx + vx * s, y), (1.6 + 2 * r[2]) * w.z * k, foam)
+        return f
+
+    return back, front

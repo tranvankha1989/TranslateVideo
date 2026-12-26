@@ -304,6 +304,7 @@ class FilmManager:
 
     def _spec(self, project: FilmProject, episode, scene, weapons: dict, **more) -> dict:
         cast = set(store.cast_ids(scene, weapons))
+        weapons = {k: v for k, v in weapons.items() if k != store.OLD}
         return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
                 "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "sub_pos": episode.sub_pos, "tall": project.aspect == "portrait", "genre": project.genre, **more}
@@ -477,14 +478,12 @@ class FilmManager:
         folder = scene_dir(project_id, scene_id) / f"phim-{store.video_hash(project, episode, scene, weapons)}"
         if (folder / "scene.mp4").is_file():
             return
-        voices, people = {}, {c.id for c in project.characters}
-        lines = [b for b in scene.beats if b.type in ("say", "narrate") and b.text.strip()]
-        for k, b in enumerate(lines):
+        voices, people, lines = {}, {c.id for c in project.characters}, store.lines(project, scene)
+        if any(b.type == "say" and b.who not in people for b in store.spoken(scene)) or any(voice is None for _, _, voice, *_ in lines):
+            raise FilmError("Có câu thoại chưa chọn người nói.")
+        for k, (key, text, voice, emotion, take) in enumerate(lines):
             job.report(f"{name}: đọc thoại {k + 1}/{len(lines)}", span(.25 * k / len(lines)))
-            voice = store.speaker(project, b)
-            if voice is None or b.type == "say" and b.who not in people:
-                raise FilmError("Có câu thoại chưa chọn người nói.")
-            voices[b.id] = str(await asyncio.to_thread(read_line, project_id, b.text, voice, b.emotion, b.take))
+            voices[key] = str(await asyncio.to_thread(read_line, project_id, text, voice, emotion, take))
             if job.cancel.is_set():
                 raise Cancelled
         spec = self._spec(project, episode, scene, weapons, voices=voices)
@@ -592,8 +591,7 @@ class FilmManager:
                 spec = {"seconds": timing.closing_seconds(episode.end_text), "text": episode.end_text.strip()}
                 folder = scene_dir(project_id, f"ket_{episode_id}") / f"phim-{digest(store.ENGINE_VERSION, store.CLOSING_VERSION, before.name, spec, *store.shape(project))}"
                 if not (folder / "scene.mp4").is_file():
-                    voices = {b.id: str(await asyncio.to_thread(read_line, project_id, b.text, store.speaker(project, b), b.emotion, b.take))
-                              for b in end.beats if b.type in ("say", "narrate") and b.text.strip()}
+                    voices = {key: str(await asyncio.to_thread(read_line, project_id, *rest)) for key, *rest in store.lines(project, end)}
                     await self._film(job, self._spec(project, episode, end, weapons[end.id], voices=voices, closing=spec), folder, "Đoạn khép tập", lambda a: .5 * a)
                 folders.append((folder, end))
                 now = store.video_hash(project, episode, end, weapons[end.id])
@@ -640,11 +638,9 @@ class FilmManager:
         """Cảnh dựng từ bản cũ chưa có mốc nhạc: tính bù. Không tính được thì nhạc chạy đều như trước."""
         if (folder / "cues.json").is_file() or not scene.music_follow:
             return
-        voices = {}
-        for b in scene.beats:
-            voice = store.speaker(project, b)
-            if voice and b.text.strip():
-                voices[b.id] = str(line_path(project.id, b.text, voice, b.emotion, b.take))
+        voices = {key: str(line_path(project.id, text, voice, *rest)) for key, text, voice, *rest in store.lines(project, scene) if voice}
+        if folder.name != f"phim-{store.video_hash(project, episode, scene, weapons)}":  # cảnh dựng từ bản cũ chưa có câu đọc dòng chữ
+            voices.pop("caption", None)
         if not all(Path(v).is_file() for v in voices.values()):
             return
         tmp = self._fresh(folder.with_name(f"moc-{uuid4().hex[:8]}"))

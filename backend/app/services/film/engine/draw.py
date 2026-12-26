@@ -39,10 +39,12 @@ def font(size):
 class View:
     """Máy quay: đổi toạ độ thế giới sang điểm ảnh."""
 
-    def __init__(s, cx, cy, z, dx=0, dy=0):
-        s.cx, s.cy, s.z, s.dx, s.dy = cx, cy, z, dx, dy
+    def __init__(s, cx, cy, z, dx=0, dy=0, hill=None):
+        s.cx, s.cy, s.z, s.dx, s.dy, s.hill = cx, cy, z, dx, dy, hill
 
     def p(s, x, y):
+        if s.hill:  # mọi thứ đứng trên đất đều nâng lên theo mặt đất
+            y = y + s.hill(x)
         return (OX + (x - s.cx) * s.z + s.dx, OY - (y - s.cy) * s.z + s.dy)
 
 
@@ -109,6 +111,19 @@ def over(f, top, alpha):
     return f
 
 
+def rolling(v, c, a, M):
+    """Lớp đất uốn theo độ cao mặt đất: mỗi cột ảnh nâng lên đúng bằng chỗ chân người đứng."""
+    X = np.arange(W, dtype=np.float32)
+    lift = v.hill(v.cx + (X - OX - v.dx) / v.z) * v.z
+    mx = np.broadcast_to(((X - M[0, 2]) / M[0, 0]).astype(np.float32), (Ht, W)).copy()
+    my = ((np.arange(Ht, dtype=np.float32)[:, None] + lift[None] - M[1, 2]) / M[1, 1]).astype(np.float32)
+    edge = cv2.BORDER_REFLECT_101 if TALL else cv2.BORDER_REPLICATE
+    top = my < 0  # trên mép lớp đất thì trong suốt, dưới mép thì kéo dài
+    al = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    al[top] = 0
+    return cv2.remap(c, mx, my, cv2.INTER_LINEAR, borderMode=edge), al
+
+
 def bg(v, art):
     f, HZ = None, float(OY)
     for k in ("sky", "mt1", "sea", "mt2", "gnd"):
@@ -123,6 +138,9 @@ def bg(v, art):
         if k == "sky":
             HZ = OY - (190 - 170) * 1 - (170 - v.cy) * 0.35 + py * 0.5 - (v.z - 1) * 60
             M[1, 2] = HZ - oy * zl
+        if k == "gnd" and v.hill:
+            f = over(f, *rolling(v, c, a, M))
+            continue
         I = cv2.warpAffine(c, M, (W, Ht), borderMode=cv2.BORDER_REPLICATE)
         if f is None:
             f = I
@@ -295,13 +313,20 @@ def beam(im, fx, v, p0, p1, R, cols, s, seed):
 def text(f, t, al, y=985, size=46, color=(255, 255, 255), centred=TALL):
     ft = font(size)
     if ft.getlength(t) > W - 110:  # chữ dài thì xuống dòng, cân đều các dòng
-        count = int(ft.getlength(t) // (W - 110)) + 1
-        rows, words = [""], t.split()
-        for w in words:
-            if rows[-1] and (ft.getlength(rows[-1]) >= ft.getlength(t) / count or ft.getlength(f"{rows[-1]} {w}") > W - 90) and len(words) > 1:
-                rows.append(w)
-            else:
-                rows[-1] = f"{rows[-1]} {w}".strip()
+        def wrap(wide):
+            rows = [""]
+            for w in t.split():
+                if rows[-1] and ft.getlength(f"{rows[-1]} {w}") > wide:
+                    rows.append(w)
+                else:
+                    rows[-1] = f"{rows[-1]} {w}".strip()
+            return rows
+
+        rows = wrap(W - 110)
+        for wide in range(int(ft.getlength(t) / len(rows)), W - 110, 20):  # hẹp nhất mà không thêm dòng: dòng cuối khỏi lẻ một chữ
+            if len(even := wrap(wide)) == len(rows):
+                rows = even
+                break
         if len(rows) > 1:
             if not centred:  # khổ ngang: chữ sát đáy hình, thêm dòng thì đẩy lên trên
                 y -= (len(rows) - 1) * size * .64

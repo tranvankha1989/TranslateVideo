@@ -147,7 +147,7 @@ Ambient = Literal["birds", "insects", "frogs", "stream", "falls", "sea", "leaves
 
 Item = Literal["shard", "letter", "scroll", "book", "medicine", "token", "stone", "key", "food", "water", "coin", "box", "pouch"]  # xem engine/props.py
 
-Doing = Literal["look", "search", "tend", "lift", "ready", "bow", "walk", "shield", "touch"]  # việc nhỏ không phải đánh nhau, xem engine/doings.py
+Doing = Literal["look", "search", "tend", "lift", "ready", "bow", "walk", "shield", "touch", "soak"]  # việc nhỏ không phải đánh nhau, xem engine/doings.py
 
 
 class FilmBeat(_Model):
@@ -171,6 +171,7 @@ class FilmBeat(_Model):
     item: Optional[Item] = None  # món đồ đưa tận tay khi "give"
     doing: Optional[Doing] = None  # làm việc gì khi "act"
     way: Optional[Literal["left", "right"]] = None  # "walk": đi về phía nào; trống là theo hướng của cả chuyến đi
+    obstacle: Optional[Literal["rock", "door", "trees", "fog"]] = None  # "train": đánh vào vật gì; trống thì app tự hiểu theo lời thoại
     shield: Optional[str] = Field(default=None, max_length=40)  # chiêu "special": ai lao ra đỡ thay cho target
     area: bool = False  # chiêu "special": đánh trúng cả nhóm đứng quanh target
     pics: list[Picture] = Field(default_factory=list, max_length=MAX_PICS)  # hình chiếu lần lượt trong lời kể; trống thì giữ nguyên cảnh đang có

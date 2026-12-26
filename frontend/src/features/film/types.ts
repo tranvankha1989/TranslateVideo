@@ -6,7 +6,9 @@ export type BeatType =
   | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait"
   | "hurt" | "heal" | "train" | "give" | "act";
 /** Việc nhỏ nhân vật làm ngoài đánh nhau. */
-export type Doing = "look" | "search" | "tend" | "lift" | "ready" | "bow" | "walk" | "shield" | "touch";
+export type Doing = "look" | "search" | "tend" | "lift" | "ready" | "bow" | "walk" | "shield" | "touch" | "soak";
+/** Bước "Luyện tập, phá vật cản": đánh vào vật gì. */
+export type Obstacle = "rock" | "door" | "trees" | "fog";
 /** Món đồ đưa tận tay. */
 export type Item = "shard" | "letter" | "scroll" | "book" | "medicine" | "token" | "stone" | "key" | "food" | "water" | "coin" | "box" | "pouch";
 export type Background = "sunset" | "dawn" | "night" | "harbor" | "bamboo" | "snow" | "red" | "abyss" | "ruins" | "storm" | "forest" | "village" | "street" | "camp" | "hall" | "cave" | "peak" | "river" | "desert";
@@ -209,6 +211,8 @@ export interface FilmBeat {
   way: "left" | "right" | null;
   /** Tung chưởng: ai lao ra đỡ thay cho đối thủ. */
   shield: string | null;
+  /** Đánh vào vật gì; null là app tự hiểu theo lời thoại. */
+  obstacle: Obstacle | null;
   /** Tung chưởng: trúng cả nhóm đứng quanh đối thủ. */
   area: boolean;
   /** Các hình chiếu lần lượt trong lời kể; trống thì giữ cảnh đang có. */
