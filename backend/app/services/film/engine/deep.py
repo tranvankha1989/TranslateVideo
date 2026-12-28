@@ -19,6 +19,7 @@ SCALE = 1.45      # mỗi hàng điểm (ở cỡ phân tích) bằng bao nhiêu
 STAND = .71       # người đứng ở hàng này của tranh: câu lệnh vẽ dặn chừa trống 40% phía dưới
 PAD = .34         # khung phim dọc cao hơn tranh: nối thêm trời phía trên
 CLOSE = 1.4 if Ht > W else 1.15  # máy quay gần ít nhất chừng này để không nhìn ra ngoài mép tranh
+LIFT = min(250., (Ht - OY) * .62)  # nâng máy nhiều nhất chừng này: chân nhân vật còn trong khung, và quá 250 thì cảnh chìm chậm hơn người (xem draw)
 MODEL = "depth-anything/Depth-Anything-V2-Small-hf"
 
 
@@ -312,6 +313,11 @@ class Deep:
             fit[i:i + 3] = min(close, .43 * W / max(1., *off, 1.))
         fit = cv2.GaussianBlur(cv2.erode(fit[:, None], np.ones((41, 1), np.uint8)), (1, 0), 10)[:, 0] if len(C) > 3 else fit
         C[:, 2] = np.maximum(C[:, 2], fit)
+        # máy hạ thấp thì chân khung hình nhìn quá mép dưới của tranh: nâng máy lên vừa đủ
+        z, q, low = C[:, 2], max(.5, float(np.median(s.layers[0][2][-3:]))), (s.h - s.hz) * s.k
+        lens = np.ones(len(z)) if s.kind == "room" else np.maximum(1., z / 2)
+        m = lens / np.maximum(.04, 1 - (1 - lens / z) * q) if s.kind == "room" else np.maximum(lens * np.minimum(1 / np.maximum(.25, 1 - (1 - lens / z) * q), z / lens * 1.5), np.minimum(z, 1.))
+        C[:, 1] = np.maximum(C[:, 1], np.minimum(((Ht - OY) / m - low) / q + s.eye, LIFT / np.maximum(1., z)))
 
     def draw(s, v):
         room = s.kind == "room"
