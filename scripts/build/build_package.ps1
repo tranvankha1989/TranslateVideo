@@ -116,7 +116,7 @@ if (-not $iscc) {
     throw "Khong tim thay Inno Setup Compiler (ISCC.exe). Vui long cai dat Inno Setup 7 tu https://jrsoftware.org/isdl.php"
 }
 
-$vName = "3.28.1"
+$vName = "3.29.0"
 $vJsonFile = "$Root\version.json"
 if (Test-Path $vJsonFile) {
     try {

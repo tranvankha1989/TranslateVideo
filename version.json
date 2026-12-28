@@ -1,6 +1,6 @@
 {
-  "version": "3.28.1",
+  "version": "3.29.0",
   "name": "VideoTranslate AI",
-  "release_date": "2026-12-26",
-  "description": "Lam phim: het nguoi vang mat lot vao canh, nguoi ngu nam nham mat, rut kiem truoc khi ra chieu, hinh loi ke dung noi, do dai theo tap truoc"
+  "release_date": "2026-12-28",
+  "description": "Nhac AI: soan hop am va giai dieu cho loi, doc anh to nhac, nghe thu va sua truoc khi hat, nang ha tone"
 }
