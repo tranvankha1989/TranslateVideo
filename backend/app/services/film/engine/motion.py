@@ -47,7 +47,7 @@ def pose(c, f):
 
 def fit(p, build):
     """Đổi tỉ lệ thân, chân của bộ xương theo hình vẽ (build = hệ số thân, hệ số chân); bàn chân đang chống đất đứng nguyên chỗ."""
-    torso, leg = build
+    torso, leg, arms = build
     o = p.copy()
     up = p[NECK] - p[HIP]
     long = np.linalg.norm(up) + 1e-6
@@ -56,6 +56,18 @@ def fit(p, build):
     for j in (HEAD, LE, LH, RE, RH):
         o[j] = p[j] - p[NECK] + neck
     o[CHEST] = o[NECK] = neck
+    low = up / (np.linalg.norm(up) + 1e-6) * -1
+    fore = np.array([-low[1], low[0]])
+    for e, h, x in ((LE, LH, "b"), (RE, RH, "a")):  # tay mọc từ bờ vai của hình vẽ chứ không từ cổ
+        d = fore * arms[x][0] + low * arms[x][1]
+        w = ss((o[h, 1] - 14) / 40)  # tay đang chống đất thì ở nguyên chỗ
+        E, H = o[e] + d, o[h] + d * w
+        if w < 1:
+            root = neck + d
+            la, lb = np.hypot(*(o[e] - neck)), np.hypot(*(o[h] - o[e]))
+            a, b = o[e] - neck, o[h] - neck
+            E, H = _reach(root, H, max(la, 1), max(lb, 1), 1 if b[0] * a[1] - b[1] * a[0] > 0 else -1)
+        o[e], o[h] = E, H
     for a, b, c in ((LK, LF, LT), (RK, RF, RT)):
         o[a] = p[HIP] + (p[a] - p[HIP]) * leg
         o[b] = o[a] + (p[b] - p[a]) * leg
@@ -108,7 +120,7 @@ def swing(p, j, ang, *kids):
 # ── Dáng thiết kế riêng: hai chân đặt vững trên đất, chuyển từ dáng này sang dáng kia mà bàn chân chống đất không trượt ──
 # hông; thân, đầu nghiêng về trước bao nhiêu độ; tay L, tay R (tính từ cổ); chân L, chân R (x, cao, mũi chân ngẩng bao nhiêu độ). L ở xa người xem, R ở gần
 DANG = {
-    "stand": ((0, 161), 1, 4, (30, -88), (-24, -90), (29, 13, 0), (-29, 5, 0)),
+    "stand": ((0, 167), 1, 4, (30, -88), (-24, -90), (29, 13, 0), (-29, 5, 0)),
     "guard": ((-2, 149), 7, 2, (62, -34), (34, -52), (46, 13, 0), (-42, 5, 0)),
     "sag": ((2, 122), 24, 34, (36, -70), (18, -82), (34, 13, 0), (-36, 6, 0)),  # khuỵu
     "kneel": ((-10, 86), 13, 22, (56, -44), (50, -50), (44, 11, 0), (-84, 14, -62)),  # một gối chạm đất, tay tì lên gối kia
@@ -122,6 +134,13 @@ DANG = {
     "search": ((-4, 84), 34, 26, (58, -74), (34, -54), (48, 11, 0), (-78, 14, -62)),  # một gối chạm đất, chúi xuống nhìn sát mặt đất
     "dip": ((4, 70), 52, 30, (60, -74), (34, -54), (48, 11, 0), (-78, 14, -62)),  # một gối chạm đất, chúi hẳn người để tay chạm mặt nước
     "press": ((16, 134), 19, 4, (58, -30), (52, -40), (62, 12, 0), (-62, 8, -10)),  # ghì binh khí, dồn cả người tới trước
+    "lunge": ((30, 112), 26, 6, (60, -34), (56, -36), (98, 12, 0), (-84, 10, -20)),  # cung bộ: chân trước gập, chân sau đạp thẳng
+    "coil": ((-28, 126), -4, 6, (54, -34), (10, -50), (44, 13, 0), (-66, 5, 0)),  # hư bộ: dồn sức vào chân sau
+    "low": ((-8, 78), 38, 14, (56, -36), (50, -46), (104, 10, 0), (-62, 10, -24)),  # phốc bộ: hạ thấp, một chân duỗi dài
+    "tall": ((-4, 164), -4, 4, (26, 52), (6, 60), (40, 74, -24), (-14, 5, 0)),  # rướn người, co gối trước
+    "crane": ((0, 156), 5, 3, (-64, 26), (62, -14), (34, 96, -52), (2, 5, 0)),  # kim kê độc lập: đứng một chân trên ngọn trúc, mỏm đá
+    "perch": ((-4, 106), 26, 10, (54, -28), (40, -46), (24, 8, 0), (-18, 5, 0)),  # hai chân chụm, nhún người lấy đà
+    "kick": ((8, 158), -26, 0, (58, -30), (30, -46), (-8, 5, 0), (132, 178, 74)),  # đạp thẳng vào ngực
     "hit": ((-14, 148), -26, -34, (62, 8), (48, -18), (44, 18, 12), (-20, 8, 6)),  # trúng đòn, ngửa người
     "thrown": ((0, 112), -74, -52, (52, 44), (30, 62), (118, 176, 60), (134, 128, 48)),  # văng ngửa trên không, tay chân kéo theo sau
     "land": ((0, 20), -84, -58, (-10, 74), (30, 58), (138, 78, 66), (150, 40, 60)),
@@ -189,7 +208,8 @@ def between(keys, d):
     return shape(a)
 
 
-SPIN = 5.5  # nửa số khung để xoay người sang phía kia
+SPIN = 8.5  # nửa số khung để xoay người sang phía kia
+EDGE = .1  # lúc quay thẳng mặt ra trước, tay chân còn dang tới lui bao nhiêu
 
 
 class Actor:
@@ -328,8 +348,9 @@ class Actor:
         """1 hoặc -1 khi nhìn hẳn một phía; ở giữa là đang xoay người."""
         for T, f in s.face:
             if T > 1 and abs(t - T) < SPIN and s.f(T - .01) != f:
-                c = np.sin(np.pi / 2 * (t - T) / SPIN) * f
-                return c if abs(c) > .2 else .2 * s.f(t)
+                u = (t - T) / SPIN
+                c = (.45 * u + .55 * np.sin(np.pi / 2 * u)) * f  # đi đều qua hướng chính diện, không giật ở giữa
+                return c if abs(c) > EDGE else EDGE * s.f(t)
         return s.f(t)
 
     def at(s, t):

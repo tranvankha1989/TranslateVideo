@@ -130,15 +130,12 @@ def _mix(d, *parts):
 
 @lru_cache(maxsize=96)
 def cast(el, d=1.55):
-    """Tụ lực: chất liệu dày dần lên, cao độ kéo lên, hụt hơi ngay trước khi bung."""
+    """Tụ lực: chất liệu dày dần lên, hụt hơi ngay trước khi bung."""
     rng = np.random.default_rng(ELEMENTS.index(el) * 7 + 1)
     t = _t(d)
     u = t / d
     x = _norm(_tex(el, d, rng, .8)) * u ** 1.4
-    base = {"dark": (38, 74), "earth": (34, 62), "fire": (60, 190), "poison": (70, 150), "water": (90, 260), "wind": (160, 620),
-            "lightning": (90, 720), "ice": (420, 1250), "light": (220, 660), "custom": (110, 520)}[el]
-    tone = _sweep(lambda k: base[0] + (base[1] - base[0]) * k ** 2, d) * u ** 1.6
-    x = x + tone * (.42 if base[1] < 300 else .16) + _norm(_lp(rng.standard_normal(len(t)), 120)) * u ** 2 * (.5 if el in ("earth", "dark", "fire") else .2)
+    x = x + _norm(_lp(rng.standard_normal(len(t)), 120)) * u ** 2 * (.5 if el in ("earth", "dark", "fire") else .2)
     x[-int(.05 * SR):] *= np.linspace(1, 0, int(.05 * SR))
     return _norm(x)
 

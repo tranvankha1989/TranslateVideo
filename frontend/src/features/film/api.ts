@@ -3,7 +3,7 @@ import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
   Related,
-  AiAction, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
+  AiAction, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, SceneryPlace, ScenerySlot, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -77,6 +77,9 @@ export const filmApi = {
     request<FilmOverview>(`/projects/${pid}/characters/import`, "POST", { characters }),
   previewCharacter: (pid: string, character: FilmCharacter, form: string, act = false) =>
     request<{ url: string }>(`/projects/${pid}/character-preview`, "POST", { character, form, act }),
+  /** Nhân vật ở vài tư thế theo các khớp đang kéo, kèm khớp app thật sự dùng. */
+  poses: (pid: string, image: string, joints: Record<string, Point>, cape: string | null) =>
+    request<{ joints: Record<string, Point>; poses: { label: string; image: string }[] }>(`/projects/${pid}/poses`, "POST", { image, joints, cape }),
   joints: () => request<Record<string, Point>>("/joints"),
   upload: (pid: string, kind: "head" | "body" | "icon" | "logo" | "background", file: File, keep = false) => {
     const form = new FormData();
@@ -85,6 +88,14 @@ export const filmApi = {
     form.append("file", file);
     return request<{ file: string }>(`/projects/${pid}/images`, "POST", form);
   },
+  places: (pid: string) => request<{ places: SceneryPlace[] }>(`/projects/${pid}/places`),
+  putPlaceImage: (pid: string, place: string, hour: ScenerySlot["hour"], file: File) => {
+    const form = new FormData();
+    form.append("hour", hour);
+    form.append("file", file);
+    return request<{ places: SceneryPlace[] }>(`/projects/${pid}/places/${place}/image`, "POST", form);
+  },
+  dropPlaceImage: (pid: string, place: string, hour: ScenerySlot["hour"]) => request<{ places: SceneryPlace[] }>(`/projects/${pid}/places/${place}/image?hour=${hour}`, "DELETE"),
   cutSheet: (pid: string, file: File) => {
     const form = new FormData();
     form.append("file", file);
@@ -121,7 +132,7 @@ export const filmApi = {
   createEpisode: (pid: string, title: string, idea: string) =>
     request<EpisodeView>(`/projects/${pid}/episodes`, "POST", { title, idea, can_translate: !!getGeminiKey() }),
   episode: (pid: string, eid: string) => request<EpisodeView>(ep(pid, eid)),
-  updateEpisode: (pid: string, eid: string, body: Partial<Omit<FilmEpisode, "id" | "review" | "output">> & { memory?: EpisodeMemory }) =>
+  updateEpisode: (pid: string, eid: string, body: Partial<Omit<FilmEpisode, "id" | "review" | "output">> & { memory?: EpisodeMemory; places?: ScriptDraft["places"] }) =>
     request<EpisodeView>(ep(pid, eid), "PUT", body),
   /** Câu lệnh kèm mẫu kịch bản để dán vào ChatGPT, Gemini... */
   scriptForm: (pid: string, eid: string, body: { idea: string; minutes: number; revise: boolean }) =>

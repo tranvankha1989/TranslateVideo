@@ -86,6 +86,7 @@ ARMS = {
 SWING = tuple(k for k, a in ARMS.items() if a.use in ("blade", "pole"))
 # Kiếm một lưỡi cầm một tay thì mới gãy được thành "broken"
 BREAKABLE = tuple(k for k, a in ARMS.items() if a.group == "kiem" and not a.dual)
+LIMP = ("whip", "nunchaku", "soft_sword")
 MAGIC = tuple(k for k, a in ARMS.items() if a.group == "phapsu")
 SHOOTS = tuple(k for k, a in ARMS.items() if a.use in ("throw", "bow", "palm"))
 
@@ -114,6 +115,8 @@ SHEATH = {
 
 class Pen:
     """Vẽ theo toạ độ của vũ khí: u dọc từ tay ra mũi, w ngang (dương là phía lưỡi)."""
+    long = 1.  # quét ngang quanh người thì cán ngắn lại theo phối cảnh; gậy như ý thì dài ra
+    lag = None  # phần mềm (roi, nhị khúc, kiếm mềm) đang trễ về hướng nào
     top = None  # đang nằm trong vỏ: không vẽ gì quá miệng vỏ
 
     def __init__(s, im, fx, a, d, z, flip, q, E):
@@ -123,7 +126,15 @@ class Pen:
     def p(s, u, w=0.0):
         if s.top is not None and u > s.top:
             u, w = s.top, max(-6.0, min(6.0, w))
-        return s.a + (s.d * u + s.n * w) * s.z
+        return s.a + (s.d * u * s.long + s.n * w) * s.z
+
+    def trailing(s, u0, u1, n, gain):
+        """Đường cong của phần mềm: càng ra xa tay càng trễ lại phía sau."""
+        pts, step = [(u0, 0.)], (u1 - u0) / (n - 1)
+        for i in range(1, n):
+            g = np.clip(s.lag * gain * (i / n) ** 1.3, -2.6, 2.6)
+            pts.append((pts[-1][0] + step * np.cos(g), pts[-1][1] + step * np.sin(g)))
+        return pts
 
     def rod(s, u0, u1, w, col, shine=None):
         line(s.im, s.p(u0), s.p(u1), col, w * s.z)
@@ -183,7 +194,7 @@ def _great(p):
 
 def _soft(p):
     t = np.linspace(0, 1, 14)
-    mid = [(12 + 174 * k, 17 * k * np.sin(k * 6.5 - p.q / 4)) for k in t]
+    mid = [(12 + 174 * k, 17 * k * np.sin(k * 6.5 - p.q / 4)) for k in t] if p.lag is None else p.trailing(12, 186, 14, .8)
     p.grip(20, bgr(84, 60, 110), bgr(210, 214, 226), 9)
     for (a, b), k in zip(zip(mid, mid[1:]), t):
         line(p.im, p.p(*a), p.p(*b), STEEL, (7.5 - 5 * k) * p.z)
@@ -394,11 +405,13 @@ def _ruyi(p):
 
 def _nunchaku(p):
     p.rod(-14, 52, 10, bgr(60, 34, 30), bgr(150, 90, 60))
-    w = 10 * np.sin(p.q / 3)
-    p.stroke([(54, 0), (60, w * .5), (66, w)], 3, bgr(200, 206, 220))
-    p.shape([(66, w - 5), (126, w * 2.4 - 5), (128, w * 2.4 + 5), (66, w + 5)], bgr(60, 34, 30))
-    for u, y in ((50, 0), (70, w)):
-        p.stroke([(u, y - 6), (u, y + 6)], 5, GOLD)
+    g = np.array([np.cos(p.lag or 0), np.sin(p.lag or 0)])  # khúc ngoài văng theo sau khúc trong tay
+    n, w = np.array([-g[1], g[0]]), 0 if p.lag is not None else 10 * np.sin(p.q / 3)
+    at = lambda u, y=0: tuple(np.array([54., 0]) + g * (u - 54) + n * (y + w * (u - 54) / 40))
+    p.stroke([(54, 0), at(60), at(68)], 3, bgr(200, 206, 220))
+    p.shape([at(68, -5), at(128, -5), at(128, 5), at(68, 5)], bgr(60, 34, 30))
+    p.stroke([(50, -6), (50, 6)], 5, GOLD)
+    p.stroke([at(72, -6), at(72, 6)], 5, GOLD)
 
 
 def _monk(p):
@@ -414,20 +427,15 @@ def _monk(p):
 
 
 def _knives(p):
-    for k in (-1, 0, 1):
-        f = Pen(p.im, p.fx, p.p(0), U(p.d + p.n * .38 * k), p.z, 1, p.q, p.E)
-        missile(f, "knives", 26)
+    missile(p, "knives", 32)  # ám khí chỉ kẹp một món, phóng đi rồi mới rút món khác
 
 
 def _stars(p):
     missile(p, "stars", 14)
-    missile(Pen(p.im, p.fx, p.p(8, 18), p.d, p.z * .8, 1, p.q, p.E), "stars", 8)
 
 
 def _needles(p):
-    for k in range(-2, 3):
-        f = Pen(p.im, p.fx, p.p(0), U(p.d + p.n * .22 * k), p.z, 1, p.q, p.E)
-        missile(f, "needles", 26)
+    missile(p, "needles", 34)
 
 
 def _rings(p):
@@ -506,7 +514,7 @@ def _whip(p, calm=False):
             p.ball(16, 14, r, bgr(120, 60, 40), 5)
         return
     t = np.linspace(0, 1, 20)
-    pts = [(14 + 200 * k, 26 * k * np.sin(k * 8 - p.q / 2.2)) for k in t]
+    pts = [(14 + 200 * k, 26 * k * np.sin(k * 8 - p.q / 2.2)) for k in t] if p.lag is None else p.trailing(14, 214, 20, 1.6)
     for (a, b), k in zip(zip(pts, pts[1:]), t):
         line(p.im, p.p(*a), p.p(*b), bgr(120, 60, 40), (8 - 5 * k) * p.z)
     for a in pts[1:-2:2]:
@@ -736,11 +744,13 @@ DRAW = {
 }
 
 
-def draw(im, fx, kind, a, b, z, side, q, E=0.0, calm=False, edge=None, back=None, nock=None, top=None):
+def draw(im, fx, kind, a, b, z, side, q, E=0.0, calm=False, edge=None, back=None, nock=None, top=None, long=1., lag=None):
     """a = bàn tay, b = mũi (điểm trên màn hình); side = 1 khi người cầm quay sang phải."""
     p = Pen(im, fx, a, U(np.array(b, float) - np.array(a, float)), z, side, q, E)
     p.calm, p.edge, p.back = calm, edge, back or 150
-    p.top = top
+    p.top, p.long = top, long
+    if lag is not None:
+        p.lag = float(np.clip(np.arctan2(lag @ p.n, lag @ p.d), -1.9, 1.9))
     p.side, p.nock = side, None if nock is None else np.array(nock, float)
     if kind == "sword":
         _sword(p, edge or EDGE)

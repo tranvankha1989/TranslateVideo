@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Optional
 from uuid import uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from typing_extensions import TypedDict
 
 
 def _weapon(value: str) -> str:
@@ -32,6 +33,7 @@ Air = Literal["wind", "snow", "leaves", "petals", "fog", "thunder", "embers", "f
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
 Face = Literal["normal", "talk", "closed", "angry", "angry_talk", "sad", "sad_talk", "scared", "surprised"]
 Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash"]
+Thing = Literal["table", "stool", "crate", "jar"]
 Gender = Literal["", "male", "female"]
 Condition = Literal["", "alive", "hurt", "dead", "missing"]
 HEX = r"^#[0-9a-fA-F]{6}$"
@@ -97,6 +99,8 @@ class FilmLook(_Model):
     scarf: Optional[str] = Field(default=None, pattern=HEX)
     head_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     body_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
+    arm_image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # tấm năm góc nhìn của vũ khí, xem weapon_art.py
+    arm_kind: Optional[str] = Field(default=None, max_length=24)  # tấm đó vẽ món nào trong kho
     cape: Optional[str] = Field(default=None, pattern=HEX)            # màu áo choàng app tự vẽ
     cape_style: Optional[Literal["plain", "royal", "feather", "split", "bat", "flame", "star", "short"]] = None  # trống là gấu rách như bản cũ
     cape_trim: Optional[str] = Field(default=None, pattern=HEX)       # màu viền, hoa văn
@@ -193,6 +197,25 @@ class SceneMusic(_Model):
     music_follow: bool = True  # dồn lên khi đánh, lặng trước đòn quyết định rồi bùng lại
 
 
+class Spot(TypedDict, total=False):
+    floor: Literal["ground", "water"]
+    things: list[Thing]
+    pics: dict[Background, str]  # tranh dùng cho hình minh hoạ lời kể
+
+
+class FilmPlace(_Model):
+    """Một nơi của phim, thường do AI viết kịch bản tự thiết kế, có tranh riêng."""
+    id: str = Field(max_length=40, pattern=r"^[A-Za-z0-9_]+$")
+    name: str = Field(min_length=1, max_length=60)
+    base: Background = "forest"  # nơi có sẵn giống nhất: cho tiếng nền, ánh sáng, và để vẽ tạm khi chưa có tranh
+    inside: bool = False
+    water: bool = False  # nhân vật đứng trên mặt nước
+    things: list[Thing] = Field(default_factory=list, max_length=4)  # đồ đạc đánh trúng thì vỡ
+    text: str = Field(default="", max_length=600)
+    prompt: str = Field(default="", max_length=1500)  # lời tả cho AI vẽ, tiếng Anh
+    images: dict[Literal["any", "day", "dusk", "night"], Annotated[str, Field(pattern=FILE_NAME)]] = Field(default_factory=dict)
+
+
 class FilmScene(SceneMusic):
     id: str = Field(default_factory=lambda: new_id("c"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
     title: str = Field(default="", max_length=120)
@@ -200,6 +223,8 @@ class FilmScene(SceneMusic):
     background: Background = "sunset"
     background_image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     background_frame: Optional[ImageFrame] = None
+    place: Optional[str] = Field(default=None, max_length=40)  # nơi riêng của phim (FilmProject.places); trống thì là nơi có sẵn ghi ở background
+    spot: Optional[Spot] = None  # app tự điền khi nơi này đã có tranh, xem places.py
     hour: Optional[Hour] = None  # giờ trong ngày; trống thì theo bức vẽ gốc của nơi chốn
     row: list[str] = Field(default_factory=list, max_length=5)  # người dùng tự xếp chỗ đứng đầu cảnh, từ trái sang phải; trống thì app xếp
     extras: Optional[list[str]] = Field(default=None, max_length=5)  # người có mặt mà không làm gì; trống thì app đọc trong lời tả
@@ -277,7 +302,7 @@ class FilmEpisode(_Model):
     source: str = Field(default="", max_length=MAX_SOURCE)  # nguyên văn kịch bản nhập từ file
     memory: Optional[EpisodeMemory] = None  # tình trạng sau tập này
     start: Optional[EpisodeMemory] = None   # tình trạng ngay trước khi ghi nhớ tập này lần đầu, để viết lại tập không bị lẫn chuyện về sau
-    minutes: float = Field(default=5, ge=.5, le=8)
+    minutes: float = Field(default=5, ge=.5, le=12)
     title_card: bool = True
     soft_end: bool = True  # hết câu cuối còn ở lại với nhân vật một nhịp rồi mới tối dần
     end_text: str = Field(default="Còn tiếp", max_length=40)  # chữ hiện lúc khép tập, trống là không hiện
@@ -332,6 +357,7 @@ class FilmProject(_Model):
     outro: Optional[FilmOutro] = None
     songs: list[FilmSong] = Field(default_factory=list, max_length=60)
     characters: list[FilmCharacter] = Field(default_factory=list, max_length=20)
+    places: list[FilmPlace] = Field(default_factory=list, max_length=60)
     episodes: list[FilmEpisode] = Field(default_factory=list, max_length=100)
     created_at: str = ""
     updated_at: str = ""
@@ -378,9 +404,10 @@ class UpdateEpisodeRequest(_Model):
     sub_size: Optional[int] = Field(default=None, ge=40, le=130)
     sub_pos: Optional[int] = Field(default=None, ge=0, le=100)
     english: Optional[dict[str, str]] = None  # chỉ gửi các câu vừa sửa
-    minutes: Optional[float] = Field(default=None, ge=.5, le=8)
+    minutes: Optional[float] = Field(default=None, ge=.5, le=12)
     memory: Optional[EpisodeMemory] = None
     scenes: Optional[list[FilmScene]] = Field(default=None, max_length=30)
+    places: Optional[list[FilmPlace]] = Field(default=None, max_length=20)  # nơi kịch bản mới khai
 
 
 class CreateEpisodeRequest(_Model):
@@ -453,7 +480,7 @@ class SaveWeaponsRequest(_Model):
 
 class ScriptFormRequest(_Model):
     idea: str = Field(default="", max_length=3000)
-    minutes: float = Field(default=2, ge=.5, le=8)
+    minutes: float = Field(default=2, ge=.5, le=12)
     revise: bool = False  # chép kèm kịch bản hiện tại để AI sửa lại
 
 
@@ -468,7 +495,7 @@ class PicturesRequest(_Model):
 
 class ImportPlan(_Model):
     """Cách AI chia file kịch bản, chờ người dùng xem lại."""
-    minutes: float = Field(default=2, ge=.5, le=8)
+    minutes: float = Field(default=2, ge=.5, le=12)
     by_headings: bool = False
     story: str = Field(default="", max_length=3000)
     episodes: list[ImportEpisode]
@@ -501,12 +528,19 @@ class AiRequest(_Model):
     instruction: str = Field(default="", max_length=3000)
     scene_id: Optional[str] = None
     beat_id: Optional[str] = None  # khung người dùng đang chỉ vào (rewrite_beat bắt buộc, rewrite_scene thì tuỳ)
-    minutes: float = Field(default=2, ge=.5, le=8)
+    minutes: float = Field(default=2, ge=.5, le=12)
     api_key: Optional[str] = None
 
 
 class ProofApplyRequest(_Model):
     beat_ids: list[str] = Field(max_length=100)  # những chỗ người dùng đồng ý sửa
+
+
+class PosesRequest(_Model):
+    """Xem thử vài tư thế theo các khớp đang kéo."""
+    image: str = Field(pattern=FILE_NAME)
+    joints: dict[str, tuple[Annotated[float, Field(ge=0, le=1)], Annotated[float, Field(ge=0, le=1)]]] = Field(default_factory=dict, max_length=20)
+    cape: Optional[str] = Field(default=None, pattern=HEX)
 
 
 class CharacterPreviewRequest(_Model):

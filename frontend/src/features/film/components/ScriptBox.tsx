@@ -3,6 +3,7 @@ import { useDraft } from "@/hooks/useDraft";
 import { cn } from "@/lib/utils";
 import { formatSeconds, lengthOptions } from "../options";
 import type { EpisodeView, FilmJob, ScriptDraft } from "../types";
+import { SceneryButton } from "./FilmScenery";
 import { OutsideWriter } from "./OutsideWriter";
 import { Btn, Confirm, Field, Icon, inputClass, Progress, Select } from "./ui";
 
@@ -21,6 +22,7 @@ interface ScriptBoxProps {
   onAddScene: () => void;
   onUseDraft: (draft: ScriptDraft, idea: string, minutes: number) => Promise<boolean>;
   onWrapUp: () => void;
+  onScenery: () => void;
 }
 
 const WAYS = [
@@ -31,7 +33,7 @@ const WAYS = [
 const empty = (view: EpisodeView) => !view.episode.scenes.length;
 
 /** Bước 1: viết kịch bản và nghe người kiểm duyệt AI góp ý. */
-export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene, onUseDraft, onWrapUp }: ScriptBoxProps) {
+export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, onFix, onPolish, onIllustrate, onExtend, onCancel, onAddScene, onUseDraft, onWrapUp, onScenery }: ScriptBoxProps) {
   const { episode, project } = view;
   const [idea, setIdea] = useDraft(`film_idea_${episode.id}`, episode.idea);
   const [minutes, setMinutes] = useState(String(episode.minutes));
@@ -139,6 +141,7 @@ export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, on
             )}
             <div className="flex flex-wrap gap-2 ml-auto">
               {!!review?.notes.length && <Btn tone="primary" icon="auto_fix_high" disabled={!!job} onClick={onFix}>Sửa theo góp ý</Btn>}
+              <SceneryButton projectId={project.id} aspect={project.aspect} onChanged={onScenery} />
               <Btn icon="record_voice_over" disabled={!!job} onClick={onPolish}>Trau chuốt lời thoại</Btn>
               <Btn icon="movie_edit" disabled={!!job} onClick={onIllustrate}>Dàn dựng hình ảnh</Btn>
               <Btn icon="rate_review" disabled={!!job} onClick={onReview}>{review ? "Kiểm duyệt lại" : "Nhờ AI kiểm duyệt"}</Btn>

@@ -8,14 +8,18 @@ import numpy as np
 from . import draw as D
 from . import murals
 from .backgrounds import cut_window, load_background, read_image
+from .deep import CLOSE
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
 
 EMBERS = ("abyss", "ruins", "red")
 
 
+PAINTED: dict[str, Path] = {}  # nơi chốn -> tranh bối cảnh riêng của phim, tiến trình vẽ điền vào
+
+
 @lru_cache(maxsize=3)
 def _place(key, cache_dir):
-    return load_background(key, Path(cache_dir))
+    return load_background(key, Path(cache_dir), PAINTED.get(key))
 
 
 @lru_cache(maxsize=2)
@@ -151,10 +155,18 @@ def picture(shot: dict, k: int, q: float) -> np.ndarray:
     if shot.get("act"):
         S, start = shot["act"]
         S.art = art
+        if "deep" in art:  # tranh vẽ sẵn: đặt tranh theo máy quay của đoạn diễn này
+            if not hasattr(S, "deep_mid"):
+                art["deep"].follow(S)
+                S.deep_mid = art["deep"].mid
+            art["deep"].mid = S.deep_mid
         f = _world(S, min(S.N - 1, start + k))
         S.art = None
         return f
-    v = V2(*_look(shot["cam"], u))
+    x, y, z = _look(shot["cam"], u)
+    if "deep" in art:
+        art["deep"].mid, z = 0., z * CLOSE
+    v = V2(x, y, z)
     f, fx = nen(key, v, art), np.zeros((Ht // 2, W // 2, 3), np.float32)
     if shot.get("sign"):
         a, b = shot["span"]

@@ -7,6 +7,7 @@ import { CharacterEditor } from "@/features/film/components/CharacterEditor";
 import { ConditionBadges } from "@/features/film/components/ConditionBadge";
 import { FilmFrame } from "@/features/film/components/FilmFrame";
 import { FilmPlace } from "@/features/film/components/FilmPlace";
+import { FilmScenery } from "@/features/film/components/FilmScenery";
 import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
 import { ChooseWeapons } from "@/features/film/components/ChooseWeapons";
@@ -129,6 +130,13 @@ export default function FilmProject() {
           ))}
         </div>
       </section>
+
+      {film.episodes.some((e) => e.scenes > 0) && (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-lg font-semibold text-on-surface">Bối cảnh của phim</h2>
+          <FilmScenery projectId={film.id} aspect={film.aspect} stamp={`${film.updated_at}${film.aspect}`} />
+        </section>
+      )}
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">

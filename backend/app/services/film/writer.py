@@ -11,7 +11,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import diction, flow, pace, pictures
+from . import diction, flow, pace, pictures, places, story_depth
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
@@ -78,7 +78,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 RULES = """
 QUY TẮC VIẾT:
 - Chỉ dùng id nhân vật có trong danh sách; không thêm người mới. Tối đa 4 người trong một cảnh.
-- Câu thoại là văn nói tự nhiên của người Việt, gọn mà trọn ý (thường 6–16 tiếng), mỗi câu một ý. Đọc thành tiếng phải xuôi.
+- Câu thoại là văn nói tự nhiên của người Việt, trọn ý, nghe một lần là hiểu (thường 8–26 tiếng; có thể là hai câu ngắn nối nhau). Đọc thành tiếng phải xuôi.
   Tránh sáo rỗng, tránh từ Hán Việt khó hiểu, tránh lặp ý câu trước.
 - Giữ đúng cách xưng hô của từng người với từng người từ đầu tới cuối.
 - Vũ khí của mỗi người giữ nguyên qua mọi cảnh; truyện nhắc tên vũ khí nào thì dùng đúng món đó trong kho, không tự thêm vũ khí truyện không có.
@@ -118,7 +118,7 @@ SENSE = """ĐÚNG LÚC, ĐÚNG TÂM TRẠNG (quan trọng hơn mọi mẹo làm 
 - Trước mỗi câu, tự hỏi: người này đang ở đâu, đau hay sợ tới mức nào, lúc này cần gì nhất. Câu nói phải là điều một người bình thường sẽ nói trong đúng tình cảnh đó.
 - Có người bị thương, bị sốt, có người chết hay nguy hiểm sát bên thì mọi người lo chuyện đó trước: hỏi han, dìu đi, tìm chỗ trú, cảnh giác. Không cãi nhau chuyện ăn uống, không đùa, không nói lạc sang chuyện vặt.
 - Tính "hài hước", "ham ăn", "hay càu nhàu" chỉ là gia vị: cả tập nhiều nhất 2–3 câu đùa, đặt ở lúc đã an toàn, và câu đùa phải nảy ra từ chuyện đang xảy ra.
-- Đau hay kiệt sức thì để hình và hành động nói thay (khuỵu xuống, chống kiếm, thở dốc). Lời thoại lúc đó nói về quyết định và cái giá, giữ khí phách; KHÔNG kể bệnh, không gọi tên chỗ đau như đi khám.
+- Đau hay kiệt sức thì để hình và hành động nói thay (khuỵu xuống, chống kiếm, thở dốc). Lời thoại lúc đó nói về quyết định và cái giá, giữ khí phách; không than thở, không tả đau như đi khám. Nhưng vết thương làm mất khả năng gì thì vẫn phải nói rõ cho người xem hiểu.
   Dở: "Sườn tôi đau lắm, chỉ đủ sức mở đường một lần thôi."  Được: "Chút sức cuối này, có lẽ chỉ đủ cho một đòn. Ta mở đường, các ngươi đi trước."
 - Người bạn thân thì quan tâm nhau thật lòng. Càu nhàu cũng phải lộ ra là đang lo cho bạn.
 - Đồ vật hay chi tiết riêng muốn dùng lại về sau thì lần đầu phải cho người xem hiểu nó là gì và vì sao quý với nhân vật, không ném ra đột ngột.
@@ -141,7 +141,7 @@ Ví dụ sửa, đêm mưa, bạn đang sốt, bến lạ không đèn (chỉ đ
 
 TALK = f"""
 {SENSE}LỜI THOẠI PHẢI CÓ CHẤT:
-- Mỗi người một giọng, che tên đi vẫn đoán được ai nói. Lấy từ tính cách: người lạnh lùng nói cụt, bỏ lửng; người nhát gan nói vòng, hay kiếm cớ;
+- Mỗi người một giọng, che tên đi vẫn đoán được ai nói. Lấy từ tính cách: người lạnh lùng nói ít nhưng đủ ý; người nhát gan nói vòng, hay kiếm cớ;
   người thầy nói ít mà thấm, hay hỏi ngược; kẻ ác mạnh thật thì nói nhỏ, thong thả, không cần quát.
 - Tình cảm lộ ra qua việc họ lo cho nhau, qua câu hỏi, một chi tiết riêng của hai người. Nói lảng chỉ khi có điều muốn giấu. Lúc nguy cấp thì nói thẳng.
 - Câu sau phải bắt vào câu trước: trả lời, hỏi thêm, phản đối, né tránh. Không phải câu nào cũng vặn lại nhau. Đừng để mỗi người đọc một lời tuyên bố.
@@ -200,6 +200,7 @@ def _story(project: FilmProject, episode: FilmEpisode) -> str:
     genre = genres.style(project.genre)
     return (f"PHIM: {project.name}\nTHỂ LOẠI: {genre.name}. {genre.guide}\nCỐT TRUYỆN CHUNG: {project.story or 'chưa ghi'}\nNHÂN VẬT:\n{_characters(project, first)}\n"
             f"CÁC TẬP TRƯỚC:\n{past or '(đây là tập đầu)'}{tail}\n"
+            + ("NƠI RIÊNG CỦA PHIM, cảnh nào diễn ra ở đó thì thêm \"place\": \"mã\" vào phân cảnh:\n" + "\n".join(f"- {p.id} = {p.name}. {p.text}" for p in own) + "\n" if (own := [p for p in project.places if not p.id.startswith("noi_")]) else "") +
             f"CHUYỆN CÒN DANG DỞ:\n" + ("\n".join(f"- {t}" for t in project.threads) or "- (chưa có)"))
 
 
@@ -219,7 +220,8 @@ def _source(episode: FilmEpisode) -> str:
 def _script(scenes: list[FilmScene]) -> str:
     keep = []
     for s in scenes:
-        d = s.model_dump(exclude={"approved_hash", "background_image", "background_frame", "music_file", "music_volume", "music_follow", "rain", "prop", "air_own", "into"})
+        d = s.model_dump(exclude={"approved_hash", "background_image", "background_frame", "spot", "music_file", "music_volume", "music_follow", "rain", "prop", "air_own", "into"})
+        d.pop("place") if not d["place"] else None
         d["air"] = weather.of(s)
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
@@ -330,7 +332,10 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
     if old and "hour" not in data and data.get("background", old.background) == old.background:
         data["hour"] = old.hour
     if old and old.background_image and data.get("background", old.background) == old.background:
-        data.update(background_image=old.background_image, background_frame=old.background_frame)
+        data.update(background_image=old.background_image, background_frame=old.background_frame, spot=old.spot)
+    mine = places.find(project, str(raw.get("place") or "") or (old.place if old and data.get("background", old.background) == old.background else None))
+    if mine and not mine.id.startswith("noi_"):
+        data.update(place=mine.id, background=mine.base)
     if old:
         data.update(music_file=old.music_file, music_volume=old.music_volume, music_follow=old.music_follow, into=old.into)
     if old and old.air_own:  # người dùng đã tự chọn không khí cho cảnh này
@@ -346,7 +351,7 @@ def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote
     """Lỗi máy tự thấy chắc chắn, không cần hỏi AI."""
     names, notes = {c.id: c.name for c in project.characters}, []
     weapons = start_weapons(project, episode.id)
-    leaps = flow.jumps(episode.scenes)
+    leaps = flow.jumps(episode.scenes, {p.id: p.name for p in project.places})
     for s in episode.scenes:
         now = dict(weapons[s.id])
         say = lambda problem, fix="", severity="high": notes.append(ReviewNote(scene_id=s.id, severity=severity, problem=problem[:500], fix=fix, auto=True))
@@ -442,14 +447,14 @@ class Writer:
     async def write(self, project: FilmProject, episode: FilmEpisode, idea: str, minutes: float) -> FilmEpisode:
         """Viết cả tập → kiểm duyệt → sửa các cảnh bị chê → kiểm duyệt lại."""
         self.report("Biên kịch đang viết", .08)
-        count = min(30, max(2, round(minutes * 60 / 20)))
+        count, (low, high) = story_depth.scenes_for(minutes), story_depth.words_for(minutes)
         data = await self._ask(
             f"Bạn là biên kịch phim hoạt hình người que Việt Nam. Viết kịch bản Tập {project.episodes.index(episode) + 1}.\n"
             f"{_story(project, episode)}\n{_source(episode)}"
             f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ, tiếp nối hợp lý')}\n"
-            f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, mỗi cảnh trung bình 20 giây. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
+            f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp ngắn hơn. Tổng thoại và lời kể khoảng {low}–{high} tiếng. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
             "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. Viết ngắn hơn là phim bị thiếu giờ.\n"
-            f"{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"title": "tên tập", "summary": "tóm tắt tập 3–5 câu, ghi rõ kết cục", "scenes": [phân cảnh]}',
             .9, self._need_scenes(project))
         new = episode.model_copy(deep=True)
@@ -495,9 +500,9 @@ class Writer:
                 "CÁCH LÀM DÀY, theo thứ tự ưu tiên: (1) thêm tình tiết mới có hậu quả, nảy ra từ chuyện đang có "
                 "(bị theo dõi, bẫy, có người cần cứu, tìm ra dấu vết), cần thì chèn cảnh mới"
                 + (f" (tối đa {free} cảnh)" if free > 0 else "; kịch bản đã đủ 30 cảnh nên KHÔNG chèn cảnh mới")
-                + "; (2) trận đánh chia nhiều hiệp, có lúc bị dồn, có phản công; (3) việc nhân vật làm trong lúc nói (bước act, give, enter, leave); (4) sau cùng mới tới lời thoại. KHÔNG thêm bước wait"
+                + "; (2) trận đánh chia nhiều hiệp, có lúc bị dồn, có phản công; (3) cuộc nói chuyện nào còn cụt, tin quan trọng nào bị lướt qua thì viết cho đủ bốn nhịp; (4) việc nhân vật làm trong lúc nói (bước act, give, enter, leave). KHÔNG thêm bước wait"
                 + stuck + ". Không lặp ý, không thêm câu thừa cho đủ giờ.\n"
-                f"{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+                f"{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
                 'Trả về JSON chỉ gồm cảnh được viết dày thêm và cảnh mới: {"scenes": [{"id": "id cảnh cũ được thay, bỏ trống nếu là cảnh mới", '
                 '"after": "id cảnh cũ đứng ngay trước cảnh mới", ...phân cảnh đủ toàn bộ các bước}]}', .8, self._need_scenes(project))
             try:
@@ -552,10 +557,10 @@ class Writer:
 
         data = await self._ask(
             "Bạn là người biên tập lời thoại phim, giỏi làm cho nhân vật nói như người thật. Viết lại lời thoại của tập phim này cho có chất.\n"
-            f"{_story(project, episode)}\n{_source(episode)}{TALK}{diction.guide(project.genre)}\n"
+            f"{_story(project, episode)}\n{_source(episode)}{story_depth.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             "GIỮ NGUYÊN: diễn biến, ai nói với ai, thông tin mà câu sau cần tới, cách xưng hô đã ghi ở từng nhân vật. "
             + ("Lời thoại có sẵn trong kịch bản gốc thì chỉ chỉnh nhẹ cho xuôi. " if episode.source.strip() else "")
-            + "Câu nào đùa cợt hay lạc đề trong lúc nguy cấp thì viết lại hẳn cho đúng tình cảnh. Mỗi câu thường 6–16 tiếng. Câu nào đã hay thì để nguyên và không cần ghi lại.\n"
+            + "Câu nào đùa cợt hay lạc đề trong lúc nguy cấp thì viết lại hẳn cho đúng tình cảnh. Câu nào tối nghĩa, cụt hay ví von mà chưa nói rõ sự việc thì viết lại cho đủ ý, được dài hơn câu cũ (tới 30 tiếng). Câu nào đã hay và đã rõ thì để nguyên và không cần ghi lại.\n"
             f"CẢ TẬP (chỉ các dòng có số là lời thoại):{chr(10).join(rows)}\n"
             'Trả về JSON: {"lines": [{"n": số thứ tự, "text": "câu mới", "emotion": "normal|calm|angry|sad|scared|surprised"}]}', .9, check)
         for x in data["lines"]:
@@ -759,7 +764,8 @@ class Writer:
                 [int(x["n"]) for x in d["old"]]
 
         data = await self._ask(
-            "Bạn là người kiểm duyệt kịch bản khó tính. Không khen xã giao. Đọc kịch bản dưới đây và chỉ ra lỗi thật:\n"
+            "Bạn là người kiểm duyệt kịch bản khó tính. Không khen xã giao. Đọc kịch bản dưới đây và chỉ ra lỗi thật.\n"
+            "Trước hết hãy đọc như một người xem LẦN ĐẦU, chỉ được nghe một lần: câu nào phải nghe lại mới hiểu, câu hỏi nào không được trả lời rõ, tin quan trọng nào không ai phản ứng, đang nói chuyện này nhảy sang chuyện khác, cuộc nói chuyện nào quá cụt. Những lỗi này đều là high, và fix phải viết hẳn các câu thay.\n"
             f"{diction.guide(project.genre)}"
             "Câu lạc văn phong trên là lỗi high, trích đúng câu và viết câu thay trong fix.\n"
             "1) sai cốt truyện, trái với tập trước hoặc tình trạng nhân vật; 2) sai xưng hô, câu nói không hợp tính cách;\n"
@@ -814,7 +820,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Sửa kịch bản theo góp ý của người kiểm duyệt. Chỉ trả về những cảnh có thay đổi, đủ toàn bộ các bước "
             "của cảnh đó; giữ nguyên phần không bị góp ý.\n"
-            f"{_story(project, episode)}\n{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"{_story(project, episode)}\n{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [{"id": "id cảnh cần thay", ...phân cảnh}]}', .6, check)
         by_id = {s.id: k for k, s in enumerate(episode.scenes)}
         for raw in data["scenes"]:
@@ -849,7 +855,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Viết lại MỘT phân cảnh theo đúng yêu cầu của người dùng, vẫn khớp với cảnh trước và cảnh sau.\n"
             f"{self._around(project, episode, scene)}CẢNH HIỆN TẠI: {_script([scene])}\n{look}"
-            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [đúng một phân cảnh]}', .8, self._need_scenes(project))
         return clean_scene(data["scenes"][0], project, scene)
 

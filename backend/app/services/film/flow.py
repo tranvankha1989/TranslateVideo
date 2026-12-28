@@ -5,6 +5,7 @@ import unicodedata
 from app.schemas.film import FilmScene
 
 from .engine.backgrounds import TIMED as INLAND
+from .engine.deep import is_place
 
 BAY = ("sunset", "dawn", "night")  # ba bức này cùng là vịnh đá, chỉ khác giờ
 SEA = r"\b(biển|vịnh|bờ|bãi|sóng|thuyền|bến|đảo|mỏm đá)\b"
@@ -32,8 +33,20 @@ def people(s: FilmScene) -> set:
     return {w for b in s.beats for w in (b.who, b.target) if w}
 
 
-def label(s: FilmScene) -> str:
-    if s.background_image:
+def photo(s: FilmScene) -> bool:
+    """Ảnh nền người dùng tự chọn cho riêng cảnh này, không phải tranh bối cảnh của phim."""
+    return bool(s.background_image) and not is_place(s.background_image)
+
+
+def spot(s: FilmScene) -> str:
+    """Cảnh này ở đâu, không kể giờ giấc."""
+    return s.place or (s.background_image if photo(s) else "bay" if s.background in BAY else s.background)
+
+
+def label(s: FilmScene, names: dict[str, str] | None = None) -> str:
+    if s.place and s.place in (names or {}):
+        return f"«{names[s.place]}»" + (f" ({HOUR[s.hour]})" if s.hour else "")
+    if photo(s):
         return "nơi trong ảnh của bạn" + (f" ({HOUR[s.hour]})" if s.hour else "")
     return PLACE[s.background] + (f" ({HOUR[s.hour]})" if s.hour and s.background in INLAND else "")
 
@@ -46,12 +59,12 @@ def mend(scenes: list[FilmScene]) -> dict[str, dict]:
     for s in scenes:
         text, own = said(s), guess_hour(f"{s.caption}. {s.context}")
         patch = {}
-        stay = prev is not None and (prev.background_image or prev.background in INLAND) and not s.background_image and s.hour is None
+        stay = prev is not None and (photo(prev) or prev.background in INLAND) and not photo(s) and not s.place and s.hour is None
         if stay and s.background in BAY and not re.search(SEA, text) and people(s) & people(prev) and (s.background == "night" or own):
             hour = own or "night"
-            patch = {"background": prev.background, "background_image": prev.background_image, "background_frame": prev.background_frame, "hour": hour}
-        elif s.hour is None and (s.background_image or s.background in INLAND):
-            same = prev is not None and (s.background, s.background_image) == (prev.background, prev.background_image)
+            patch = {"background": prev.background, "background_image": prev.background_image, "background_frame": prev.background_frame, "place": prev.place, "hour": hour}
+        elif s.hour is None and (photo(s) or s.background in INLAND):
+            same = prev is not None and spot(s) == spot(prev)
             hour = own or (prev.hour if same and not s.caption.strip() else None)
             if hour and (hour != "day" or same and prev.hour):
                 patch = {"hour": hour}
@@ -68,14 +81,13 @@ def join(scenes: list[FilmScene]) -> list[FilmScene]:
     return [FilmScene(**{**s.model_dump(), **fix[s.id]}) if s.id in fix else s for s in scenes]
 
 
-def jumps(scenes: list[FilmScene]) -> dict[str, str]:
+def jumps(scenes: list[FilmScene], names: dict[str, str] | None = None) -> dict[str, str]:
     """Cảnh đổi hẳn nơi chốn mà không có chữ hiện, lời kể hay ai rời đi báo trước."""
     out = {}
-    spot = lambda s: s.background_image or ("bay" if s.background in BAY else s.background)
     for a, b in zip(scenes, scenes[1:]):
         told = b.caption.strip() or any(x.type == "narrate" for x in [*a.beats[-1:], *b.beats[:1]])
         if spot(a) != spot(b) and not told and people(a) & people(b):
-            out[b.id] = f"Cảnh trước ở {label(a)}, cảnh này đã sang {label(b)} mà chưa có gì báo cho người xem."
+            out[b.id] = f"Cảnh trước ở {label(a, names)}, cảnh này đã sang {label(b, names)} mà chưa có gì báo cho người xem."
     for s in scenes:
         if note := unexplained(s):
             out[s.id] = f"{out[s.id]} {note}" if s.id in out else note

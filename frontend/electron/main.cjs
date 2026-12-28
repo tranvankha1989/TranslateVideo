@@ -5,6 +5,7 @@ const fs = require("fs");
 const { spawn, execSync } = require("child_process");
 const http = require("http");
 const { bootSplashHtml, createBootOverlay } = require("./boot_splash.cjs");
+const filmFx = require("./fx_host.cjs");
 
 // Cửa sổ thu nhỏ quá 5 phút: Chromium chỉ cho hẹn giờ chạy 1 lần/phút, làm thông báo "đã xong" đến trễ
 app.commandLine.appendSwitch("disable-features", "IntensiveWakeUpThrottling");
@@ -155,7 +156,7 @@ function startBackend() {
       cwd: backendDir,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONUTF8: "1" }
+      env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONUTF8: "1", FILM_FX_SHELL: process.execPath }
     });
 
     if (pythonProcess.stdout) {
@@ -512,8 +513,11 @@ function killPythonBackend() {
 }
 
 // Khởi chạy ứng dụng Electron
-const gotTheLock = app.requestSingleInstanceLock();
-if (!gotTheLock) {
+// (gọi với --film-fx thì chỉ là tiến trình vẽ hiệu ứng 3D cho phim, xem fx_host.cjs)
+const gotTheLock = filmFx.arg ? false : app.requestSingleInstanceLock();
+if (filmFx.arg) {
+  filmFx.run(filmFx.arg);
+} else if (!gotTheLock) {
   app.quit();
 } else {
   app.on("second-instance", () => {

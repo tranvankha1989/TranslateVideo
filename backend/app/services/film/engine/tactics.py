@@ -4,7 +4,7 @@ Mọi hàm nhận `D` là đạo diễn; `t` là lúc đòn tới đích."""
 import cv2
 import numpy as np
 
-from . import arms, draw as DR, vfx
+from . import arms, draw as DR, vfx, wield
 from .draw import RR, TALL, U, bgr, circ, line, poly
 from .elements import tones
 from .motion import CHEST, HEAD, NECK, RH, ss
@@ -77,16 +77,31 @@ def back_off(D, t, a, v):
 
 def lead(weapon) -> float:
     """Từ lúc bắt đầu vận tới lúc trúng đích."""
-    return {"bow": 30, "throw": 22, "bolt": 26, "drop": 34, "orb": 28, "ray": 28, "wrap": 26, "fly": 28, "spray": 24, "tune": 24, "fan": 22}.get(style(weapon), 17)
+    if weapon in wield.MOVES and style(weapon) not in FAR:
+        return wield.lead(weapon)
+    if weapon in ("crossbow", "short_bow"):
+        return 46
+    return {"bow": 32, "throw": 34, "bolt": 26, "drop": 34, "orb": 28, "ray": 28, "wrap": 26, "fly": 28, "spray": 24, "tune": 24, "fan": 22}.get(style(weapon), 17)
 
 
 def attack(D, t, a, v, result, big=False) -> bool:
     """Ra đòn theo cách riêng của món đang cầm. False là món này chém như kiếm, để đạo diễn lo như cũ."""
     kd = D.weapons.get(a.id)
     way = STYLE.get(kd)
+    live = hasattr(v, "id")
+    if kd in wield.MOVES and D._armed(a.id):
+        m = wield.pick(D, kd)
+        if m:
+            if live and result == "dodge":
+                _defend(D, t, a, v, result, way or "slash")
+            wield.run(D, t, a, v, m, kd, result, big)
+            if live and result == "block" and D.weapons.get(v.id) not in arms.SWING:
+                _defend(D, t, a, v, result, way or "slash")
+            if live:
+                _land(D, t, a, v, result, big, "punch" if m.blunt else "slash", RH, "hook" if m.drag else "smash" if m.heavy else "slash")
+            return True
     if way is None:
         return False
-    live = hasattr(v, "id")
     if way in FAR:
         t = max(t, D.t + 2)
         _aim_at(D, a, v, t)
@@ -153,7 +168,7 @@ def _land(D, t, a, v, result, big, kind, joint, way):
     v.limp.append((t - 2, t + 30))
     push = 400 if big else 120 if way in ("smash", "drop") else 70
     if way in ("wrap", "hook") and not big:  # bị kéo giật về phía người đánh
-        push = -90
+        push = -max(-70, min(90, abs(v.x(t) - a.x(t)) - 300))  # kéo lại gần nhưng vẫn còn chỗ cho kiếm, không dính vào người
     v.play(t - 1, "02_08", 60, 84, 1.0, bl=3)
     if big:
         v.play(t + 3, "02_09", 160, 178, 1.1, bl=7)
@@ -217,35 +232,73 @@ def _melee(D, t, a, v, way, result, big, kd):
 
 # ── Đánh xa ─────────────────────────────────────────────────────────────────
 def _bow(D, t, a, v, result, big, kd):
+    """Trường cung kéo căng một mũi chắc; đoản cung bắn liền ba mũi nửa dây; ma cung xoè ba mũi một lúc; liên nỏ kê ngang hông, tay kia đẩy kéo cần nạp."""
     S, d = D.S, a.f(t)
-    count = 3 if big or kd == "crossbow" else 1
-    heart = lambda q: v.at(q)[CHEST] + [0, 14]
-    a.aim(t - 32, t + 8, "R", heart)
-    pull = None
-    if kd != "crossbow":  # tay kia kéo dây cung ra sau tai rồi buông
-        pull = a.aim(t - 27, t - 6, "L", lambda q: a.goc(q)[NECK] + [-a.f(q) * 84 * a.k * float(ss((q - t + 27) / 12)), 4])
+    count = {"crossbow": 5, "short_bow": 3, "demon_bow": 3}.get(kd, 2 if big and kd != "god_bow" else 1)
+    gap = {"crossbow": 4, "short_bow": 7, "demon_bow": 0}.get(kd, 9)
+    first = t - gap * (count - 1)  # mũi cuối tới đích đúng lúc t
+    low = -34 if kd == "crossbow" else 14
+    a.aim(first - 32, t + 8, "R", lambda q: v.at(q)[CHEST] + [0, low])
     out = {"hit": "im", "block": "bat", "dodge": "im"}[result]
+    shots, turn = [], 24 if kd == "demon_bow" else 12
     for k in range(count):
-        spot = np.array(v.at(t)[CHEST] if result == "hit" else v.at(t)[CHEST] + [-d * 80, 8] if result == "block" else [v.x(t) + d * 620, 150.], float) + [0, 26 * (k - (count - 1) / 2)]
-        go = S.ban(t + (0 if result != "dodge" else 7) + (2.5 * k if kd == "crossbow" else 0), a, "R", spot, out, 62)
-        if k == 0 and pull:
+        tk = first + gap * k
+        pull = None
+        if kd != "crossbow" and (gap or k == 0):  # tay kia kéo dây ra sau tai rồi buông; đoản cung chỉ kéo nửa dây cho nhanh
+            far, long = (52, 6) if kd == "short_bow" and k else (60, 14) if kd == "short_bow" else (84, 27)
+            pull = a.aim(tk - long, tk - 6, "L", lambda q, tk=tk, far=far, long=long: a.goc(q)[NECK] + [-a.f(q) * far * a.k * float(ss((q - tk + long) / (long * .5))), 4])
+        spot = np.array(v.at(tk)[CHEST] if result == "hit" else v.at(tk)[CHEST] + [-d * 80, 8] if result == "block" else [v.x(tk) + d * 620, 150.], float) + [0, turn * (k - (count - 1) / 2)]
+        go = S.ban(tk + (0 if result != "dodge" else 7), a, "R", spot, out, 62)
+        shots.append(go)
+        if pull:
             pull[1] = go
-    S.sfx += [(t - 26, "door", .22, 0)] + ([(t + 1, "thud", .9, 0)] if result == "hit" else [])
+        S.sfx.append((tk + 1, "thud", .9 if k == count - 1 else .5, 0)) if result == "hit" else None
+    if kd == "crossbow":
+        def lever(q):  # mỗi mũi một lần đẩy cần ra trước rồi giật về
+            u = min((abs(q - x) for x in shots), default=9)
+            return a.at(q, False)[NECK] + np.array([d * (74 - 40 * float(np.exp(-(u / 1.6) ** 2))), -40 + 22 * float(np.exp(-(u / 1.6) ** 2))]) * a.k
+        a.reach.append((shots[0] - 12, shots[-1] + 4, "L", lever))
+    S.sfx.append((first - 26, "door", .22, 0))
     if big or kd in ("god_bow", "demon_bow"):
         col = bgr(255, 206, 100) if kd != "demon_bow" else bgr(180, 90, 250)
-        S.post.append(_gather(a, t - 26, t - 8, col))
+        S.post.append(_gather(a, first - 26, first - 8, col))
+
+
+# Ám khí: tay lấy đà ở đâu (trước, lên so với cổ), mấy món, cách nhau mấy nhịp, xoè rộng bao nhiêu, bay nhanh bao nhiêu
+TOSS = {
+    "knives": ((-46, 62), 1, 0, 0, 36),          # vung từ trên vai xuống, một con
+    "stars": ((-30, -44), 1, 0, 0, 38),         # vẩy ngang từ bên hông
+    "needles": ((-18, 34), 1, 0, 0, 46),        # kẹp giữa hai ngón tay bên má rồi búng thẳng
+    "rings": ((-60, -10), 1, 0, 0, 36),          # quăng vòng, vòng tự bay về tay
+    "sleeve_arrows": ((60, -8), 2, 6, 14, 74),   # chỉ giơ thẳng tay, lò xo trong ống tay áo tự bắn
+}
 
 
 def _throw(D, t, a, v, result, big, kd):
     S, d = D.S, a.f(t)
-    n = {"needles": 6, "knives": 3, "stars": 3, "rings": 2, "sleeve_arrows": 2}[kd] + (2 if big else 0)
-    a.play(t - 20, "113_13", 46, 60, 1.1, bl=4)
-    a.aim(t - 15, t + 4, "R", lambda q: v.at(q)[CHEST])
+    wind, n, gap, wide, spd = TOSS[kd]
+    n += 2 if big and kd == "sleeve_arrows" else 0
+    first = t - gap * (n - 1)
+    hide = kd == "sleeve_arrows"
+    a.act(first - 24, *((("guard", 0), ("guard", 24), ("guard", 10)) if hide else (("guard", 0), ("tall" if kd == "knives" else "coil", 11), ("lunge", 8), ("lunge", 6 + gap * n), ("guard", 9))), bl=4)
+    for h in ("R",):
+        a.reach.append((first - 22, first - 11, h, lambda q: a.at(q, False)[NECK] + np.array([wind[0] * a.f(q), wind[1]]) * a.k))
+        a.aim(first - 12, t + 5, h, lambda q: v.at(q)[CHEST])
+    if hide:  # tay kia đỡ cổ tay
+        a.reach.append((first - 18, t + 4, "L", lambda q: a.at(q, False)[NECK] + np.array([58 * a.f(q), -22]) * a.k))
     for k in range(n):
-        off = 34 * (k - (n - 1) / 2) * (.55 if kd == "needles" else 1)
-        x = v.x(t) + (0 if result == "hit" else -d * 70 if result == "block" else d * 560)
-        S.ban(t + 1.3 * k + (0 if result != "dodge" else 7), a, "R", [x, v.at(t)[CHEST][1] + off], {"hit": "im", "block": "cat" if k % 2 else "bat", "dodge": "im"}[result], 46)
-    S.sfx += [(t - 14, "cloth", .7, 0)] + [(t - 9 + 2 * k, "swoosh", .4, 0) for k in range(min(n, 3))]
+        tk = first + gap * k
+        off = wide * (k - (n - 1) / 2)
+        x = v.x(tk) + (0 if result == "hit" else -d * 70 if result == "block" else d * 560)
+        go = S.ban(tk + (0 if result != "dodge" else 7), a, "R", [x, v.at(tk)[CHEST][1] + off], {"hit": "im", "block": "cat" if k % 2 else "bat", "dodge": "im"}[result], spd)
+        S.sfx.append((tk - 8, "loose" if hide else "swoosh", .5 if n < 5 else .2, 0))
+        if kd == "rings" and result != "dodge":  # vòng vòng về tay
+            S.shots.append((tk, tk + 14, np.array([x, v.at(tk)[CHEST][1] + off], float), np.array(a.at(tk + 14)[RH], float), "ve", a, "R"))
+            S.sfx.append((tk, "clang", .5, 0))
+    if kd in ("knives", "stars", "needles"):  # món đã bay đi thì tay trống, một lúc sau mới rút món khác
+        _hide(D, a, kd, go + .5, t + 20)
+    if not hide:
+        S.sfx.append((first - 14, "cloth", .7, 0))
 
 
 def _charge(a, t0, t1, col):

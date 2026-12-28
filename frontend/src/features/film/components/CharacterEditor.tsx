@@ -200,7 +200,7 @@ export function CharacterEditor({ projectId, character, isNew, narration, onClos
             </div>
           )}
           {look.mode === "body" && look.body_image && (
-            <JointEditor imageUrl={filmApi.fileUrl(projectId, look.body_image)} joints={look.joints} onChange={(joints) => setLook({ joints })} />
+            <JointEditor key={look.body_image} projectId={projectId} image={look.body_image} cape={look.cape} joints={look.joints} onChange={(joints) => setLook({ joints })} />
           )}
         </div>
 

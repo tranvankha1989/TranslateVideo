@@ -30,6 +30,7 @@ from app.schemas.film import (
     ImportApplyRequest,
     ReadLineRequest,
     PicturesRequest,
+    PosesRequest,
     ReadScriptRequest,
     SaveVoicesRequest,
     SaveWeaponsRequest,
@@ -43,8 +44,9 @@ from app.schemas.film import (
     WeaponSuggestRequest,
     new_id,
 )
-from app.services.film import armory, casting, folders, importer, pictures, profiles, script_form, songs, store
-from app.services.film.engine import sheet, weather
+from app.services.film import armory, casting, folders, importer, pictures, places, profiles, script_form, songs, store
+from app.services.film.engine import fitting, sheet, weather
+from app.services.film.engine.deep import file_name as deep_file
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
 from app.services.film.sample import sample_project
@@ -353,6 +355,22 @@ async def preview_character(pid: str, req: CharacterPreviewRequest):
             raise HTTPException(500, f"Không vẽ được nhân vật: {exc}") from exc
 
 
+@router.post("/projects/{pid}/poses")
+async def preview_poses(pid: str, req: PosesRequest):
+    """Vẽ nhân vật ở vài tư thế theo các khớp đang kéo, kèm các khớp app thật sự dùng."""
+    with friendly():
+        store.load(pid)
+        image = store.files_dir(pid) / req.image
+    if not image.is_file():
+        raise HTTPException(404, "Không thấy hình nhân vật.")
+    joints = {k: v for k, v in req.joints.items() if k in DEFAULT_JOINTS}
+    cape = tuple(int(req.cape[i:i + 2], 16) for i in (5, 3, 1)) if req.cape else None
+    try:
+        return await asyncio.to_thread(fitting.poses, image, joints, cape)
+    except Exception as exc:
+        raise HTTPException(400, "Các chấm đang đặt chưa vẽ được. Hãy kéo chúng về đúng tay chân trên hình.") from exc
+
+
 @router.get("/joints")
 def default_joints():
     return DEFAULT_JOINTS
@@ -389,6 +407,65 @@ async def upload_image(pid: str, kind: Literal["head", "body", "icon", "logo", "
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"file": name, "width": w, "height": h}
+
+
+@router.get("/projects/{pid}/places")
+def film_places(pid: str):
+    """Các bối cảnh của phim, nơi nào đã có tranh, kèm câu lệnh vẽ từng bức."""
+    with friendly():
+        return {"places": places.table(store.load(pid))}
+
+
+@router.post("/projects/{pid}/places/{place_id}/image")
+async def put_place_image(pid: str, place_id: str, hour: Literal["any", "day", "dusk", "night"] = Form(...), file: UploadFile = File(...)):
+    """Thả tranh của một nơi vào: mọi cảnh ở đó dùng ngay."""
+    data = await file.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE:
+        raise HTTPException(400, "Hình lớn quá 15 MB.")
+    with friendly():
+        place = places.find(store.load(pid), place_id)
+        if place is None:
+            raise FilmError("Không tìm thấy nơi này trong phim.")
+        folder = store.files_dir(pid)
+
+    def work():
+        import cv2
+        import numpy as np
+
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            raise ValueError("Không đọc được hình. Hãy dùng file JPG hoặc PNG.")
+        if min(img.shape[:2]) < 500:
+            raise ValueError("Hình này nhỏ quá nên lên phim sẽ mờ. Hãy tải bản gốc từ Gemini (nút tải xuống trên hình), đừng chụp màn hình.")
+        k = min(1, 3072 / max(img.shape[:2]))
+        img = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
+        name = deep_file(None if hour == "any" else hour, place.inside, new_id(place_id.lower()))
+        (folder / name).write_bytes(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 94])[1].tobytes())
+        film_manager.prepare_place(pid, name)
+        return name
+
+    try:
+        name = await asyncio.to_thread(work)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return _set_place(pid, place_id, hour, name)
+
+
+@router.delete("/projects/{pid}/places/{place_id}/image")
+def drop_place_image(pid: str, place_id: str, hour: Literal["any", "day", "dusk", "night"]):
+    return _set_place(pid, place_id, hour, None)
+
+
+def _set_place(pid: str, place_id: str, hour: str, name):
+    def put(p: FilmProject):
+        for e in p.episodes:
+            store.note_pictures(p, e)
+        places.put_image(p, place_id, hour, name)
+        if not p.places:  # vừa bỏ bức cuối cùng: trả các cảnh về nền có sẵn
+            places.sync(p)
+
+    with friendly():
+        return {"places": places.table(store.change(pid, put))}
 
 
 @router.post("/projects/{pid}/sheet")
@@ -449,7 +526,7 @@ async def read_text(pid: str, req: ReadLineRequest):
 
 # ── Nhập kịch bản từ file ───────────────────────────────────────────────────
 @router.post("/projects/{pid}/import")
-async def import_script(pid: str, file: Optional[UploadFile] = File(None), text: str = Form(""), minutes: float = Form(5, ge=.5, le=8),
+async def import_script(pid: str, file: Optional[UploadFile] = File(None), text: str = Form(""), minutes: float = Form(5, ge=.5, le=12),
                         mode: Literal["full", "short"] = Form("full"), use_headings: bool = Form(True), api_key: str = Form("")):
     """Đọc file .txt (hoặc chữ dán vào) rồi nhờ AI chia thành từng tập."""
     with friendly():
@@ -519,6 +596,8 @@ def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
     def put(p: FilmProject):
         e = store.episode_of(p, eid)
         ids = {c.id for c in p.characters}
+        if req.places:
+            places.merge(p, req.places)
         if req.scenes is not None:
             if film_manager.busy(eid, "ai"):
                 raise FilmError("Biên kịch đang sửa tập này. Đợi xong rồi hãy chỉnh tiếp nhé.")
@@ -536,7 +615,7 @@ def update_episode(pid: str, eid: str, req: UpdateEpisodeRequest):
                     b.target = b.target if b.target in ids else None
         if req.english:
             e.english |= {store.english_key(k): " ".join(v.split())[:300] for k, v in req.english.items()}
-        for k in req.model_fields_set - {"memory", "english"}:
+        for k in req.model_fields_set - {"memory", "english", "places"}:
             if getattr(req, k) is not None:
                 setattr(e, k, getattr(req, k))
         if req.memory:

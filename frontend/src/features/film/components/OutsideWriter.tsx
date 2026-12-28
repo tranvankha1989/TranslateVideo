@@ -103,7 +103,7 @@ export function OutsideWriter({ view, idea, minutes, onUse, onAsSource }: Outsid
             value={text}
             maxLength={200000}
             className={cn(inputClass, "resize-y leading-relaxed")}
-            placeholder={"TÊN TẬP: Gió trên đỉnh Lạc Nhật\n\nCẢNH 1: Cuộc hẹn\nNơi chốn: rừng trúc\nKhông khí: gió thổi, lá bay\nNgữ cảnh: gió lùa qua rừng trúc, tóc bay phấp phới\nKể: Mười năm rồi, chàng mới quay lại nơi này.\n[Vào] Tiểu Lôi, khinh công, bên trái\nTiểu Lôi (buồn): Sư phụ, con về rồi."}
+            placeholder={"TÊN TẬP: Gió trên đỉnh Lạc Nhật\n\nBỐI CẢNH:\nNƠI 1: Rừng trúc sau núi\n...\n\nCẢNH 1: Cuộc hẹn\nNơi chốn: rừng trúc\nKhông khí: gió thổi, lá bay\nNgữ cảnh: gió lùa qua rừng trúc, tóc bay phấp phới\nKể: Mười năm rồi, chàng mới quay lại nơi này.\n[Vào] Tiểu Lôi, khinh công, bên trái\nTiểu Lôi (buồn): Sư phụ, con về rồi."}
             onChange={(e) => { setText(e.target.value); setOdd(false); }}
           />
         </label>
@@ -175,6 +175,13 @@ function Review({ view, draft, onClose, onUse }: { view: EpisodeView; draft: Scr
             <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-xs leading-relaxed">
               {draft.skipped.map((s, i) => <li key={i}><span className="opacity-80">{s.line}</span> → {s.why}</li>)}
             </ul>
+          </div>
+        )}
+        {!!draft.places.length && (
+          <div className="flex flex-col gap-2 rounded-xl border border-white/10 p-4 text-sm leading-relaxed text-on-surface-variant">
+            <p className="font-medium text-on-surface">{draft.places.length} bối cảnh AI thiết kế cho tập này</p>
+            <ul className="flex flex-col gap-1">{draft.places.map((p) => <li key={p.id}><b className="font-medium text-on-surface">{p.name}:</b> {p.text || (p.inside ? "trong nhà" : "ngoài trời")}</li>)}</ul>
+            <p className="text-xs">Dùng kịch bản xong, bấm nút Bối cảnh để chép câu lệnh cho Gemini vẽ và thả tranh vào.</p>
           </div>
         )}
         <ol className="flex flex-col gap-2">

@@ -3,9 +3,9 @@ import re
 import unicodedata
 from typing import Optional
 
-from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmScene
+from app.schemas.film import FilmBeat, FilmEpisode, FilmPlace, FilmProject, FilmScene
 
-from . import diction, flow, pace, pictures
+from . import diction, flow, pace, pictures, places as film_places, story_depth
 from .engine import arms, doings, genres, noises, props, weather
 from .engine.elements import move_of
 from .logic import problems
@@ -105,7 +105,7 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
 def scene_text(project: FilmProject, scene: FilmScene, number: int) -> str:
     names = {c.id: c.name for c in project.characters}
     forms = {m.id: m.name for c in project.characters for m in c.look.forms}
-    rows = [f"CẢNH {number}: {scene.title}".rstrip(": "), f"Nơi chốn: {PLACES[scene.background]}"]
+    rows = [f"CẢNH {number}: {scene.title}".rstrip(": "), f"Nơi chốn: {next((p.name for p in project.places if p.id == scene.place), PLACES[scene.background])}"]
     rows += [f"Thời gian: {HOURS.get(scene.hour)}"] * bool(scene.hour) + [f"Đứng từ trái sang phải: {', '.join(names[i] for i in scene.row if i in names)}"] * bool(scene.row)
     air = ", ".join(weather.AIR[k][0] for k in weather.of(scene))
     rows += [f"Tiếng nền: {', '.join(noises.BEDS[k][0] for k in scene.ambient or ()) or 'không'}"] * (scene.ambient is not None)
@@ -142,8 +142,12 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
     if k and project.episodes[k - 1].scenes:
         s = project.episodes[k - 1].scenes
         last = f"\nCẢNH CUỐI CỦA TẬP TRƯỚC (tập này nối tiếp ngay sau đó):\n{scene_text(project, s[-1], len(s))}\n"
-    seconds, count = minutes * 60, min(MAX_SCENES, max(2, round(minutes * 3)))
+    count = min(MAX_SCENES, story_depth.scenes_for(minutes))
+    spoken = "–".join(map(str, story_depth.words_for(minutes)))
     groups = "\n".join(f"  {g}: {', '.join(w.name for w in arms.ARMS.values() if w.group == i)}" for i, g in arms.GROUPS.items() if i != "khac")
+    known = {p.id: f"- {p.name}: {'trong nhà' if p.inside else 'ngoài trời'}{', mặt nước' if p.water else ''}. {p.text}{' Đồ vỡ được: ' + ', '.join(film_places.THINGS[t] for t in p.things) + '.' if p.things else ''}" for p in project.places if not p.id.startswith("noi_")}
+    used = dict.fromkeys(x.background for e in project.episodes[:k + 1] for x in e.scenes if not x.place)
+    known = "\n".join([*known.values(), *(f"- {PLACES[u]}" for u in used)])
     now = "\n\n".join(scene_text(project, s, i) for i, s in enumerate(episode.scenes, 1)) if revise else ""
     task = (f"Sửa kịch bản Tập {k + 1} ở dưới theo yêu cầu, rồi trả về TRỌN kịch bản đã sửa. Cảnh nào không cần sửa thì chép lại y nguyên.\nYÊU CẦU SỬA: {idea or 'viết lại lời thoại cho tự nhiên, trọn ý, đúng tình cảnh và tính cách; câu nào ngớ ngẩn hay lạc đề thì thay hẳn; giữ nguyên diễn biến'}"
             if now else f"Viết kịch bản Tập {k + 1}.\nÝ TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc ở dưới' if episode.source.strip() else 'bạn tự nghĩ, nối tiếp hợp lý chuyện còn dang dở')}")
@@ -159,11 +163,15 @@ NHÂN VẬT (viết tên đúng từng chữ, không thêm nhân vật mới; ng
 CHUYỆN ĐÃ XẢY RA Ở CÁC TẬP TRƯỚC:
 {past or '(đây là tập đầu)'}
 {last}
+BỐI CẢNH ĐÃ CÓ TRONG PHIM (cảnh diễn ra ở đó thì ghi lại ĐÚNG TÊN ở dòng Nơi chốn, không khai lại):
+{known or '- (chưa có)'}
+
 CHUYỆN CÒN DANG DỞ:
 {chr(10).join(f'- {t}' for t in project.threads) or '- (chưa có)'}
 {f'{chr(10)}KỊCH BẢN GỐC, bám sát nội dung này:{chr(10)}<<<{chr(10)}{episode.source}{chr(10)}>>>{chr(10)}' if episode.source.strip() else ''}{f'{chr(10)}KỊCH BẢN HIỆN TẠI:{chr(10)}{now}{chr(10)}' if now else ''}
-ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể nên vào khoảng {round(seconds * 1.7 / 10) * 10} tiếng, KHÔNG viết nhiều hơn; phần còn lại là hành động người xem nhìn thấy.
+ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể khoảng {spoken} tiếng; phần còn lại là hành động người xem nhìn thấy.
 
+{story_depth.GUIDE}
 {pace.GUIDE}
 CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không in ra): nhân vật chính muốn gì, ai cản, cái giá phải trả, cuối tập điều gì đã khác đầu tập.
 - Một mạch duy nhất: mỗi cảnh nối với cảnh trước bằng "vì thế" hoặc "nhưng", không phải "rồi sau đó". Bỏ một cảnh mà chuyện vẫn hiểu được thì cảnh đó thừa.
@@ -175,14 +183,23 @@ CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không
 - Chi tiết quan trọng phải gài trước, dùng lại sau. Điều một người chưa được biết thì người đó không nói ra như đã biết.
 - Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
 
+BỐI CẢNH DO BẠN THIẾT KẾ cho đúng câu chuyện này, khai ở mục BỐI CẢNH đầu câu trả lời. Mỗi nơi sẽ được vẽ MỘT bức tranh, mọi cảnh ở đó dùng chung, nên:
+- Cả tập chỉ 3–5 nơi, tính cả nơi đã có trong phim. Nơi nào xuất hiện nhiều lần thì dùng lại đúng tên. Không khai nơi mà không có cảnh nào diễn ra ở đó.
+- Có lý do để ở đó: nhân vật tới nơi này vì cần một việc cụ thể, kẻ địch tìm tới được cũng phải rõ vì sao. Nơi phải hợp thời đại, địa lý của phim.
+- Đi lại hợp lý: đang ở A muốn sang B thì có đường đi, có thời gian, có Chữ hiện hoặc câu nói báo trước. Không ở núi tuyết rồi bỗng có mặt trong quán trọ.
+- Giờ giấc, thời tiết nối nhau: đang đêm mà cảnh sau là trưa thì phải báo đã qua ngày.
+- Nơi chốn góp phần vào chuyện: quán chật thì đánh gãy bàn, vỡ vò rượu; mặt hồ thì lướt trên nước; vực sâu thì có nguy cơ rơi. Chỉ dùng thứ nơi đó THẬT SỰ có: không có bàn thì không đập bàn, không có nước thì không rơi xuống nước.
+- Hậu quả còn lại: bàn đã gãy, cửa đã sập thì cảnh sau ở đó phải nhắc tới hoặc không dùng nữa.
+- Lời thoại chỉ chỉ vào thứ có trong lời tả của nơi đó. Không khí của nơi hợp với cảm xúc của cảnh.
+
 {SENSE}
 {diction.guide(project.genre)}
 ĐỐI THOẠI:
-- Văn nói tự nhiên của người Việt, mỗi câu thường 6–16 tiếng, đọc thành tiếng phải xuôi.
+- Văn nói tự nhiên của người Việt, mỗi câu thường 8–26 tiếng, trọn ý, đọc thành tiếng phải xuôi.
 - Mỗi cuộc nói chuyện có người muốn điều gì đó và nói xong thì tình thế phải khác đi. Kẻ địch, người giấu chuyện mới né hay hỏi ngược; đồng đội thì giúp nhau. Câu sau trả lời đúng câu trước, không để mỗi người đọc một lời tuyên bố.
 - Che tên đi vẫn đoán được ai nói: kẻ mạnh nói ít, thong thả; người nhát nói vòng, kiếm cớ; người thầy hỏi ngược. Giữ đúng tính cách ghi ở trên.
 - Tình cảm lộ ra qua việc họ lo cho nhau, qua câu hỏi, một chi tiết riêng của hai người. Nói lảng chỉ khi có điều muốn giấu. Lúc nguy cấp thì nói thẳng.
-- Không nói điều người xem đang nhìn thấy. Không giải thích cốt truyện cho người đã biết rồi. Tránh câu sáo như "đừng mong thoát", "không thể nào", "ta tuyệt đối không để".
+- Không nói điều người xem đang nhìn thấy. Người trong cuộc đã biết rồi thì đừng giảng lại cho nhau, nhưng điều NGƯỜI XEM chưa biết thì phải có người hỏi để được nói ra. Tránh câu sáo như "đừng mong thoát", "không thể nào", "ta tuyệt đối không để".
 - Không viết tiếng kêu như "a", "hự". Động tác viết thành dòng hành động riêng, không để trong lời thoại.
 
 LỜI KỂ:
@@ -194,18 +211,28 @@ GIỚI HẠN CỦA APP:
 - Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh; ai vào sau thì có dòng [Vào] trước khi nói. Đã [Rời đi] thì không nói nữa. Đã [Ngã] thì có [Đứng dậy] mới làm tiếp.
 - HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại, lúc đó viết [Đi tiếp] Tên, sang trái và có câu nói rõ là đang quay về.
 - Ngữ cảnh chỉ tả người đang có mặt. Đừng nhắc tên người vắng mặt ở đó. Vỗ vai, đưa đồ thì hai người đứng cạnh nhau. Người bị thương rời đi thì lùi về phía sau lưng đồng đội, không đi về phía kẻ địch.
-- Mỗi cảnh một nơi chốn, 5–12 dòng, 15–40 giây. Cảnh cuối theo đúng phần KẾT TẬP.
+- Mỗi cảnh một nơi chốn, 6–18 dòng. Cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp 15–25 giây. Cảnh cuối theo đúng phần KẾT TẬP.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
-TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 12 giây chỉ đứng nói, có khoảng lặng nào thừa không. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, cao trào đã ngã ngũ trong tập chưa, có cảnh dư âm chưa, sau điều gợi sang tập sau đã có một nhịp đón nhận chưa.
+TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 24 giây chỉ đứng nói, có khoảng lặng nào thừa không; đọc lại như người xem lần đầu, câu nào phải nghe hai lần mới hiểu thì viết lại, tin quan trọng nào chưa đủ bốn nhịp thì viết thêm. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, cao trào đã ngã ngũ trong tập chưa, có cảnh dư âm chưa, sau điều gợi sang tập sau đã có một nhịp đón nhận chưa.
 Nếu bạn có skill duyet-kich-ban thì dùng nó để viết và tự duyệt trước khi trả lời.
 
 TRẢ LỜI ĐÚNG MẪU SAU, chỉ có kịch bản, không giải thích thêm, không dùng bảng:
 
 TÊN TẬP: tên ngắn
 
+BỐI CẢNH:
+NƠI 1: Quán trọ Gió Lạnh
+Giống nơi: đại điện
+Không gian: trong nhà
+Mặt sàn: đất
+Đồ vỡ được: bàn, vò
+Tả: Quán trọ gỗ hai tầng dưới chân đèo, đèn lồng đỏ, quầy rượu bên trái, cầu thang bên phải.
+Lệnh vẽ: inside a two-storey wooden roadside inn at the foot of a mountain pass, wide plank floor in front, wine counter with jars on the left, wooden stairs on the right, red pillars, hanging red lanterns, lattice windows at the far wall
+NƠI 2: … (mỗi nơi mới một khối như trên; nơi đã có trong phim thì không khai lại; không có nơi mới thì bỏ cả mục BỐI CẢNH)
+
 CẢNH 1: tên cảnh
-Nơi chốn: rừng trúc
+Nơi chốn: Quán trọ Gió Lạnh
 Thời gian: chiều tối
 Đứng từ trái sang phải: {a}, {b}
 Không khí: gió thổi, lá bay
@@ -229,7 +256,8 @@ DANG DỞ:
 - chuyện chưa giải quyết sau tập này
 
 BẢNG CHỌN:
-- Nơi chốn: {', '.join(PLACES.values())}. ("đêm trăng", "vịnh đá hoàng hôn", "bình minh trên vịnh" đều là BỜ VỊNH, chỉ chọn khi nhân vật đang ở bờ biển.)
+- Mục BỐI CẢNH. Giống nơi: chọn MỘT nơi có sẵn gần giống nhất trong danh sách Nơi chốn ngay dưới (để app chọn tiếng nền, ánh sáng). Không gian: trong nhà / ngoài trời. Mặt sàn: đất / mặt nước (mặt nước chỉ khi nhân vật cao thủ đứng, đánh nhau ngay trên mặt hồ, mặt sông). Đồ vỡ được: {', '.join(film_places.THINGS.values())}, hoặc không. Lệnh vẽ: 30–60 từ TIẾNG ANH, chỉ tả cảnh vật (gần, giữa, xa; vật cao nằm hai bên, chỗ giữa phía trước để trống), không nhắc tới người, tên riêng, giờ giấc hay phong cách vẽ vì app tự thêm.
+- Nơi chốn (tên nơi trong mục BỐI CẢNH, tên nơi đã có trong phim, hoặc nơi có sẵn): {', '.join(PLACES.values())}. ("đêm trăng", "vịnh đá hoàng hôn", "bình minh trên vịnh" đều là BỜ VỊNH, chỉ chọn khi nhân vật đang ở bờ biển.)
 - Thời gian: {', '.join(HOURS.values())}. Trời tối mà nhân vật vẫn ở chỗ cũ thì GIỮ NGUYÊN Nơi chốn, chỉ đổi Thời gian. Mọi nơi trừ bờ vịnh, bến thuyền, ma vực, trời đỏ, giông bão, đại điện, hang động đều có cả ba giờ.
 - Nơi chốn chỉ đổi khi nhân vật thật sự đi tới nơi khác; lúc đó cảnh mới phải mở bằng Chữ hiện hoặc một câu Kể nói rõ tới đâu, bao lâu sau.
 - Đứng từ trái sang phải: những người có sẵn đầu cảnh (người có dòng [Vào] thì không ghi). Các cảnh liền nhau giữ nguyên bên trái, bên phải; phe địch luôn một bên. Ai [Vào] từ bên nào thì đứng bên đó, [Rời đi] về đúng bên mình đang đứng.
@@ -333,6 +361,61 @@ def _split(text: str, most: int = 300) -> list[str]:
     return out
 
 
+PLACE_FIELDS = {"giong noi": "base", "giong": "base", "kieu": "base", "kieu noi": "base", "khong gian": "inside", "trong hay ngoai": "inside", "mat san": "water", "mat dat": "water", "do vo duoc": "things", "do dac": "things",
+                "ta": "text", "mo ta": "text", "ta canh": "text", "lenh ve": "prompt", "cau lenh ve": "prompt", "prompt": "prompt", "lenh ve tranh": "prompt"}
+PLACE_HEAD = re.compile(r"^nơi\s*\d+\s*[:.–—-]\s*(.+)$", re.I)
+THING_WORDS = {"table": "ban", "stool": "ghe", "crate": "thung|thung go|ruong|hom", "jar": "vo|vo ruou|chum|hu|binh"}
+
+
+def _tidy(raw: str) -> str:
+    line = re.sub(r"[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}", "", raw).strip()
+    return re.sub(r"^[-•*–]\s+", "", re.sub(r"^#+\s*|^>\s*", "", line).strip()).strip()
+
+
+def _places(rows: list[str]) -> tuple[list[FilmPlace], list[str]]:
+    """Đọc mục BỐI CẢNH. Trả về các nơi mới khai và những dòng còn lại của kịch bản."""
+    out, rest, now, last = [], [], None, ""
+    for raw in rows:
+        line = _tidy(raw)
+        head = PLACE_HEAD.match(line)
+        if head:
+            now, last = {"name": re.split(r"\s*\((?:mỗi|nơi)", head[1])[0].strip(" .\"«»“”…")[:60]}, ""
+            out.append(now)
+        elif re.fullmatch(r"bối cảnh(?: của (?:tập|phim)(?: này)?| mới)?\s*:?", line, re.I):
+            continue
+        elif now is not None and (HEADING.match(line.strip("[]")) or PRELUDE.match(line) and (line.isupper() or raw.strip().startswith("#")) or re.match(r"^(?:tên tập|tóm tắt)\s*:", line, re.I)):
+            now = None
+            rest.append(raw)
+        elif now is not None:
+            label, _, value = line.partition(":")
+            field = PLACE_FIELDS.get(_fold(label)) if value.strip() else None
+            if field:
+                now[field], last = value.strip(), field
+            elif last in ("text", "prompt") and line and not re.fullmatch(r"[-=_~*\s]+|```\w*", line):
+                now[last] += " " + line
+        else:
+            rest.append(raw)
+    found = {}
+    for p in out:
+        if not p["name"]:
+            continue
+        things = [k for k, w in THING_WORDS.items() if _pick({k: w}, re.sub(r"\([^)]*\)", "", p.get("things", "")))]
+        text = f"{p['name']} {p.get('text', '')}"
+        base = _named(PLACES, PLACE_WORDS, p.get("base", "")) or _named(PLACES, PLACE_WORDS, text) or "forest"
+        kind = _pick({"no": "ngoai troi|ngoai|lo thien", "yes": "trong nha|trong phong|trong|hang|kin"}, p.get("inside", ""))
+        new = FilmPlace(id=film_places.code(p["name"]), name=p["name"], base="sunset" if base in film_places.BAY else base, inside=kind == "yes" if kind else base == "hall",
+                        water=bool(_pick({"x": "nuoc|mat nuoc|mat ho|mat song"}, p.get("water", ""))), things=things, text=p.get("text", "")[:600], prompt=p.get("prompt", "")[:1500])
+        found[new.id] = new
+    return list(found.values()), rest
+
+
+def _spot(project: FilmProject, value: str) -> Optional[FilmPlace]:
+    """Nơi riêng của phim được nhắc tên; tên dài nhận trước."""
+    v = f" {_fold(value)} "
+    own = sorted((p for p in project.places if not p.id.startswith("noi_")), key=lambda p: -len(p.name))
+    return next((p for p in own if _fold(p.name) == v.strip()), None) or next((p for p in own if f" {_fold(p.name)} " in v), None)
+
+
 def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
     people, v = [cid for _, cid in r.who(rest)], r.rest(rest)
     has = lambda *words: any(f" {w} " in v for w in words)
@@ -389,7 +472,8 @@ def _pics(r: Reader, text: str, told: str = "") -> list[dict]:
     for part in re.split(r"\s*[;|]\s*", text):
         main, _, where = part.partition(" ở ")
         sign = _named(SIGNS, SIGN_WORDS, main)
-        place = _named(PLACES, PLACE_WORDS, where or ("" if sign else main))
+        own = _spot(r.project, where) if where else None
+        place = own.base if own else _named(PLACES, PLACE_WORDS, where or ("" if sign else main))
         people = list(dict.fromkeys(cid for _, cid in r.who(main)))
         if sign in ("faceoff", "duel", "spell") and len(people) < 2:  # thiếu một bên thì lấy đối thủ được nhắc gần đó
             people = people or pool[:1]
@@ -439,7 +523,10 @@ def _settle(r: Reader, scenes: list[dict], status: Optional[dict]) -> list[str]:
 
 def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float = 0) -> dict:
     """Đọc kịch bản theo mẫu. Trả về phân cảnh, phần ghi nhớ cho tập sau và những dòng không hiểu; không lưu gì."""
-    r, skipped, notes, told = Reader(project), [], [], []
+    declared, rows = _places(unicodedata.normalize("NFC", text).replace("\r", "").split("\n"))
+    project = project.model_copy(update={"places": [p.model_copy() for p in project.places]})
+    film_places.merge(project, declared)
+    r, skipped, notes, told, lost = Reader(project), [], [], [], []
     title, summary, threads, status = "", [], None, None
     scenes: list[dict] = []
     section = ""
@@ -468,7 +555,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
             notes.append(f"{line[:120]} → không có người bị đánh nên thành luyện tập với tảng đá.")
         scene()["beats"].append(beat)
 
-    for raw in unicodedata.normalize("NFC", text).replace("\r", "").split("\n"):
+    for raw in rows:
         line = re.sub(r"[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}", "", raw).strip()
         line = re.sub(r"^#+\s*|^>\s*", "", line).strip()
         bullet = bool(re.match(r"^[-•*–]\s+", line))
@@ -551,9 +638,12 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
                 elif _fold(value) not in ("", "khong", "khong co"):
                     skip(line, "không nhận ra hình" if last and last["type"] == "narrate" else "dòng Hình phải nằm ngay dưới dòng Kể")
             elif field == "place":
-                place = _named(PLACES, PLACE_WORDS, value)
+                own = _spot(project, value)
+                place = own.base if own else _named(PLACES, PLACE_WORDS, value)
+                if not own and declared and _fold(value) not in {_fold(x) for x in PLACES.values()}:
+                    lost.append(f"Cảnh {len(scenes)}: nơi «{value[:60]}» chưa được khai trong mục BỐI CẢNH. Khai thêm một khối NƠI cho nó, hoặc dùng lại đúng tên một nơi đã khai.")
                 if place:
-                    scene()["background"] = place
+                    scene().update(background=place, place=own.id if own else None)
                 else:
                     skip(line, "nơi chốn này app chưa có, tạm dùng vịnh đá hoàng hôn")
             elif field == "hour":
@@ -616,4 +706,5 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
     seconds = episode_seconds(project, draft) if ready else 0
     memory = None if status is None and threads is None else {"characters": list((status or {}).values()), "threads": threads}
     return {"title": title[:120], "summary": " ".join(summary)[:1500], "scenes": [s.model_dump() for s in ready], "memory": memory, "skipped": skipped[:60], "notes": notes[:20],
-            "problems": problems(project, ready, seconds, minutes), "seconds": seconds}
+            "places": [p.model_dump() for p in project.places if p.id in {x.id for x in declared} & {s.place for s in ready}],
+            "problems": lost + problems(project, ready, seconds, minutes), "seconds": seconds}

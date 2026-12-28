@@ -206,6 +206,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
         onCancel={() => aiJob && void filmApi.cancel(aiJob.id)}
         onWrapUp={askWrapUp}
         onUseDraft={api.applyDraft}
+        onScenery={() => void api.refresh()}
         onAddScene={() => setScenes((list) => [...list, newScene()])}
       />
 

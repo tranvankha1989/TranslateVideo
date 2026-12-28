@@ -6,9 +6,9 @@ from app.schemas.film import FilmProject, FilmScene
 from .timing import beat_seconds
 
 QUIET = {"say", "wait"}  # hai loại bước không ai làm gì cho người xem nhìn
-STILL_MAX = 15.0  # đứng nói liền quá chừng này giây thì người xem thấy phim đứng lại
-SHARE = {"wuxia": .72, "action": .60, "fairy": .78, "scifi": .76}  # phần phim được phép chỉ là đứng nói
-SHARE_OTHER = .84  # tâm lý, trinh thám, hài, kinh dị: truyện nằm trong lời nói nhiều hơn
+STILL_MAX = 26.0  # đứng nói liền quá chừng này giây thì người xem thấy phim đứng lại
+SHARE = {"wuxia": .82, "action": .70, "fairy": .86, "scifi": .84}  # phần phim được phép chỉ là đứng nói
+SHARE_OTHER = .90  # tâm lý, trinh thám, hài, kinh dị: truyện nằm trong lời nói nhiều hơn
 LULL = {"horror": .10, "drama": .07, "comedy": .06}  # phần phim được phép im lặng
 IDEAS = "[Xem dấu vết], [Băng bó], [Đỡ dậy], [Che chắn], [Thủ thế], [Đi tiếp], [Nhìn quanh], [Vỗ vai], [Đưa đồ], [Vào], [Rời đi]"
 
@@ -82,9 +82,9 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
     return out
 
 
-GUIDE = f"""NHỊP PHIM, thời lượng phải lấp bằng CHUYỆN XẢY RA, không phải bằng đứng nói hay đứng im:
-- Trước khi viết, lập bảng thời gian (không in ra): mỗi cảnh ghi những việc người xem NHÌN thấy và số giây của từng việc, cộng lại cho đủ độ dài. Thiếu giờ thì thêm một tình tiết mới có hậu quả (bị theo dõi, lạc đường, bẫy, có người cần cứu, tìm ra dấu vết, hiệp đấu đảo chiều), KHÔNG thêm lời qua lại, KHÔNG thêm khoảng lặng.
-- Không để quá 3 câu thoại, tức chừng 12 giây, liền nhau mà không ai làm gì. Xen việc hợp với chuyện: xem dấu vết, băng bó, đỡ nhau dậy, che chắn, thủ thế, đi tiếp, nhìn quanh, đưa đồ, có người tới hoặc rời đi. Việc đó phải ăn khớp với câu nói ngay trước hoặc ngay sau.
+GUIDE = f"""NHỊP PHIM, thời lượng lấp bằng CHUYỆN XẢY RA và những cuộc nói chuyện làm đổi tình thế, không phải bằng đứng im hay nói cho có:
+- Trước khi viết, lập bảng thời gian (không in ra): mỗi cảnh ghi những việc người xem NHÌN thấy và số giây của từng việc, cộng lại cho đủ độ dài. Thiếu giờ thì thêm một tình tiết mới có hậu quả (bị theo dõi, lạc đường, bẫy, có người cần cứu, tìm ra dấu vết, hiệp đấu đảo chiều) hoặc viết cho đủ cuộc nói chuyện đang bị cụt, KHÔNG thêm khoảng lặng.
+- Cuộc nói chuyện dài thì cứ 3–5 câu có một người làm gì đó. Xen việc hợp với chuyện: xem dấu vết, băng bó, đỡ nhau dậy, che chắn, thủ thế, đi tiếp, nhìn quanh, đưa đồ, có người tới hoặc rời đi. Việc đó phải ăn khớp với câu nói ngay trước hoặc ngay sau.
 - Việc nhỏ cũng phải có lý do, không lặp một kiểu ở hai cảnh liền nhau.
 - Khoảng lặng chỉ dùng khi có tiếng động báo hiệu, hoặc ngay sau tin nặng nhất: tối đa 2 lần cả tập, mỗi lần 1 giây (có tiếng động thì 2 giây).
 - Phim kiếm hiệp, hành động: cứ mỗi 2 phút có ít nhất một trận đánh hoặc một biến cố lớn.

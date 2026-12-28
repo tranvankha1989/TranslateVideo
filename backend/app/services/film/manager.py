@@ -291,7 +291,7 @@ class FilmManager:
             line = line.strip()
             if on_line:
                 on_line(line)
-            if not line.startswith(("FRAME", "PANEL")):
+            if not line.startswith(("FRAME", "PANEL", "FX")):
                 tail = (tail + [line])[-12:]
         p.wait()
         if job:
@@ -337,13 +337,24 @@ class FilmManager:
             tmp.mkdir(exist_ok=True)
             try:
                 self._worker(None, {"kind": "skill" if act else "character", "character": character.model_dump(), "form": form, "files_dir": str(files),
-                                    "cache_dir": str(store.CACHE_DIR), "out": str(tmp / name)}, tmp)
+                                    "cache_dir": str(store.CACHE_DIR), "ffmpeg": FFMPEG, "out": str(tmp / name)}, tmp)
                 os.replace(tmp / name, out)
             finally:
                 store.wipe(tmp)
             for old in sorted(files.glob("xem_*"), key=lambda f: f.stat().st_mtime)[:-40]:
                 old.unlink(missing_ok=True)
         return store.url(out)
+
+    def prepare_place(self, project_id: str, name: str) -> None:
+        """Dựng chiều sâu cho tranh bối cảnh vừa thả vào. Hỏng thì thôi, lúc dựng cảnh app tự làm lại."""
+        image, tmp = store.files_dir(project_id) / name, store.CACHE_DIR / f"viec_{uuid4().hex[:8]}"
+        tmp.mkdir(parents=True, exist_ok=True)
+        try:
+            self._worker(None, {"kind": "place", "image": str(image), "cache_dir": str(store.CACHE_DIR)}, tmp)
+        except (RuntimeError, OSError) as exc:
+            logger.warning(f"🎬 [Phim] Chưa dựng được chiều sâu cho {name}: {exc}")
+        finally:
+            store.wipe(tmp)
 
     # ── Truyện tranh ────────────────────────────────────────────────────────
     def start_panels(self, project_id: str, episode_id: str) -> Optional[Job]:
@@ -496,10 +507,17 @@ class FilmManager:
         parts = await asyncio.to_thread(load.parts)
         spec = {**spec, "out_dir": str(tmp), "parts": parts}
         count = {"total": 0, "done": 0}
+        magic = {"total": 0, "done": 0}
 
         def on_line(line):
-            if line.startswith("TOTAL"):
+            if line.startswith("TOTAL "):
                 count["total"] = int(line.split()[1])
+            elif line.startswith("TOTAL3D"):
+                magic["total"] = int(line.split()[1])
+            elif line == "FX":
+                magic["done"] += 1
+                job.report(f"{name}: vẽ hiệu ứng 3D {min(magic['done'], magic['total'])}/{magic['total']}", span(0))
+                return
             elif line == "FRAME":
                 count["done"] += 1
             if count["total"]:
@@ -509,10 +527,15 @@ class FilmManager:
             job.report(f"{name}: chuẩn bị bối cảnh", span(0))
             # Tiếng chạy trước một mình để bối cảnh được cất vào đĩa, tránh 6 tiến trình cùng vẽ lại một nền
             await asyncio.to_thread(self._worker, job, {**spec, "kind": "audio"}, tmp, None, on_line)
+            if any(b.get("type") in ("special", "train") for b in (spec.get("scene") or {}).get("beats") or []):
+                try:
+                    await asyncio.to_thread(self._worker, job, {**spec, "kind": "fx"}, tmp, None, on_line)
+                except RuntimeError as exc:  # thiếu lớp 3D thì cảnh dùng hiệu ứng phẳng, không bỏ dở cả tập
+                    logger.warning(f"🎬 [Phim] Không vẽ được hiệu ứng 3D: {exc}")
             (tmp / "viec-part.json").write_text(json.dumps({**spec, "kind": "part"}, ensure_ascii=False), encoding="utf-8")
             await self._all(*(asyncio.to_thread(self._worker, job, {**spec, "kind": "part"}, tmp, k, on_line) for k in range(parts)))
             await asyncio.to_thread(self._mux_scene, tmp, parts)
-            for f in [*tmp.glob("part*.mp4"), *tmp.glob("viec-*.json"), tmp / "list.txt", tmp / "preview.wav"]:
+            for f in [*tmp.glob("part*.mp4"), *tmp.glob("viec-*.json"), *tmp.glob("fx*"), tmp / "list.txt", tmp / "preview.wav"]:
                 f.unlink(missing_ok=True)
             self._publish(tmp, folder)
         finally:

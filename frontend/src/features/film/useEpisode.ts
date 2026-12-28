@@ -51,6 +51,12 @@ export function useEpisode(projectId: string, episodeId: string) {
     }
   }, [projectId, episodeId, accept]);
 
+  /** Đổi tranh bối cảnh thì đọc lại tập rồi vẽ lại truyện tranh của các cảnh đó. */
+  const refresh = useCallback(async () => {
+    const v = await reload();
+    if (v) await drawPanels(v).catch(() => undefined);
+  }, [reload, drawPanels]);
+
   /** Lưu ngay các sửa đổi còn chờ. Trả về false nếu không lưu được. */
   const flush = useCallback(async (): Promise<boolean> => {
     clearTimeout(timer.current);
@@ -118,8 +124,8 @@ export function useEpisode(projectId: string, episodeId: string) {
     async (draft: ScriptDraft, idea: string, minutes: number) => {
       if (!(await flush())) return false;
       try {
-        const { title, summary, scenes: list, memory } = draft;
-        const v = await filmApi.updateEpisode(projectId, episodeId, { scenes: list, idea, minutes, ...(title && { title }), ...(summary && { summary }), ...(memory && { memory }) });
+        const { title, summary, scenes: list, memory, places } = draft;
+        const v = await filmApi.updateEpisode(projectId, episodeId, { scenes: list, places, idea, minutes, ...(title && { title }), ...(summary && { summary }), ...(memory && { memory }) });
         accept(v);
         toast.success("Đã đưa kịch bản vào tập. Xem từng cảnh bên dưới nhé.");
         void drawPanels(v).catch(() => undefined);
@@ -188,7 +194,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   }, [pulse, jobs, reload, drawPanels]);
 
   const job = (...kinds: FilmJob["kind"][]) => jobs.find((j) => kinds.includes(j.kind) && isJobActive(j)) ?? null;
-  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, applyProof, proofed: () => proofedNow.current, applyDraft, flush, reload };
+  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, applyProof, proofed: () => proofedNow.current, applyDraft, flush, reload, refresh };
 }
 
 export type EpisodeApi = ReturnType<typeof useEpisode>;

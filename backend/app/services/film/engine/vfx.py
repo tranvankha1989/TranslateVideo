@@ -489,7 +489,7 @@ def mend(a, v, t0, t1, col):
     return fx_
 
 
-def pool(x, t0, k, dip, shade=1.):
+def pool(x, t0, k, dip, shade=1., painted=False):
     """Vũng nước ở mép suối ngay trước mặt người quỳ. Trả về (phần vẽ sau người, phần nước phủ lên bàn tay đang nhúng)."""
     wide, high = 172 * k, 34 * k
     deep, mid, foam = (tuple(int(c * shade) for c in x_) for x_ in (bgr(38, 92, 116), bgr(86, 158, 176), bgr(214, 240, 244)))
@@ -497,7 +497,45 @@ def pool(x, t0, k, dip, shade=1.):
     def shape(w, dx, dy, grow=1., a0=0., a1=2 * np.pi, n=44):
         return [w.p(x + np.cos(a) * wide * grow * (1 + .05 * np.sin(3 * a + 1)) + dx, -16 * k + np.sin(a) * high * grow + dy) for a in np.linspace(a0, a1, n)]
 
+    def mirror(f, fx, w, q, i):
+        """Trên tranh vẽ sẵn: vũng nước soi bóng chính cảnh vật phía sau, bờ cỏ lởm chởm, không dán một mảng màu phẳng."""
+        ring = lambda grow, n=90: np.array([w.p(x + np.cos(a) * wide * .82 * grow * (1 + .07 * np.sin(3 * a + 1) + .035 * np.sin(11 * a)), -16 * k + np.sin(a) * high * .8 * grow * (1 + .08 * np.sin(5 * a)))
+                                            for a in np.linspace(0, 2 * np.pi, n, endpoint=False)], np.float32)
+        edge = ring(1.)
+        x0, y0 = np.maximum(np.floor(edge.min(0)).astype(int) - 12, 0)
+        x1, y1 = np.minimum(np.ceil(edge.max(0)).astype(int) + 12, (f.shape[1], f.shape[0]))
+        if x1 - x0 < 4 or y1 - y0 < 4:
+            return f
+        size, off = (y1 - y0, x1 - x0), np.float32([x0, y0])
+        fill = lambda pts, soft: cv2.GaussianBlur(cv2.fillPoly(np.zeros(size, np.uint8), [np.round((pts - off) * 16).astype(np.int32)], 255, cv2.LINE_AA, 4), (0, 0), soft).astype(np.float32)[..., None] / 255
+        gy, gx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        wave = np.sin(gy / (5 * w.z * k) + q * .12) * 3 * w.z * k
+        see = cv2.remap(f, (gx + wave).astype(np.float32), np.maximum(0, edge[:, 1].min() - 60 * w.z * k - (gy - y0) * 5).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+        see = cv2.GaussianBlur(see, (0, 0), 2.2 * w.z * k).astype(np.float32)
+        water = see * .62 + np.float32(mid) * .30
+        part = f[y0:y1, x0:x1].astype(np.float32)
+        rim = fill(ring(1.09), 2.5 * w.z * k)
+        part = part * (1 - .55 * rim)
+        body = fill(edge, .8 * w.z)
+        part = part * (1 - body) + water * body
+        f[y0:y1, x0:x1] = np.clip(part, 0, 255).astype(np.uint8)
+        for n in range(7):  # vài vệt sáng mảnh trôi trên mặt nước
+            r = RR[(n * 17 + 3) % 6000]
+            u = (r[0] + q * .0022 * (1 + r[1])) % 1
+            c, y = x + (u - .5) * 1.1 * wide, -16 * k + (r[2] - .5) * high * .8
+            long = 15 * k * np.sin(np.pi * u)
+            line(f, w.p(c - long, y), w.p(c + long, y), tuple(int(.75 * v) for v in foam), 1. * w.z * k)
+        for n in range(26):  # cỏ mọc quanh bờ
+            r = RR[(n * 29 + 11) % 6000]
+            a = 2 * np.pi * (n + r[0]) / 26
+            gx_, gy_ = x + np.cos(a) * wide * .86, -16 * k + np.sin(a) * high * .86
+            for m in (-1, 0, 1):
+                line(f, w.p(gx_ + m * 3 * k, gy_), w.p(gx_ + m * 7 * k + 4 * k * (r[1] - .5), gy_ + (9 + 9 * r[2]) * k), bgr(int(34 * shade), int(58 * shade), int(36 * shade)), 1.6 * w.z * k)
+        return f
+
     def back(f, fx, w, q, i):
+        if painted:
+            return mirror(f, fx, w, q, i)
         poly(f, shape(w, 0, -3 * k, 1.08), bgr(92, 84, 78))
         poly(f, shape(w, 0, 0), deep)
         poly(f, shape(w, 0, -5 * k, .86), mid)

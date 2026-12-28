@@ -274,7 +274,7 @@ def puffs(f, v, s, t0, x, n, spread, size, life, seed, col, up=1.2, dirx=0):
     lt = cv2.resize(cv2.subtract(M, hi), (W, Ht))
     M = cv2.resize(M, (W, Ht))
     al = (M[..., None] / 255.0 * min(0.92, 1.5 * (1 - u))).astype(np.float32)
-    c = np.array(col, np.float32) * (1 - lt[..., None] / 255.0) + np.array(bgr(255, 226, 178), np.float32) * (lt[..., None] / 255.0)
+    c = np.array(col, np.float32) * (1 - lt[..., None] / 255.0) + np.array(bgr(255, 226, 178) if sum(col) > 400 else bgr(150, 166, 206), np.float32) * (lt[..., None] / 255.0)
     return (f * (1 - al) + c * al).astype(np.uint8)
 
 

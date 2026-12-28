@@ -11,7 +11,7 @@ from .backgrounds import base
 from .motion import ASSETS
 
 SR = 44100
-MUSIC_LEVEL = {"sad": .085, "tense": .075, "battle": .12, "memory": .08, "epic": .115, "hope": .09}
+MUSIC_LEVEL = {"sad": .068, "tense": .06, "battle": .09, "memory": .064, "epic": .088, "hope": .072}
 
 
 def _lp(x, f):
@@ -206,6 +206,10 @@ class SceneMixer:
             put("fx", _lay((_speed(pick("swish"), .8), .5), (_speed(pick("metal"), .9), .8)), t, .35 * g, pan)
         elif name == "slash":
             put("big", _lay((pick("sword"), 1), (pick("swish"), .5)), t, .55 * g, pan)
+        elif name == "smash_wood":  # gỗ gãy: tiếng nứt giòn đè lên tiếng đổ nặng
+            put("big", _lay((_norm(_sound("crack")), 1), (_norm(_sound("wood")), .8), (_speed(_norm(pick("thud")), .8), .8), (_lp(_sound("stone"), 1800), .5)), t, .9 * g, pan)
+        elif name == "smash_jar":  # sành vỡ
+            put("big", _lay((_speed(_norm(_sound("glass")), .72), 1), (_norm(_sound("crack")), .4), (_speed(_norm(_sound("stone")), 1.3), .4)), t, .85 * g, pan)
         elif name == "break":
             put("big", _lay((pick("metal"), 1), (_sound("glass"), .6), (_sound("crack"), .5), (pick("clash"), .6)), t, .95 * g, pan)
         elif name == "cock":
@@ -246,8 +250,19 @@ class SceneMixer:
         """Trả về (tiếng cảnh chưa có nhạc, đường nhường tiếng dùng cho nhạc nền)."""
         S = self.S
         real = lambda q: S.real(q) / 30
-        duck, hush = np.ones(self.n + SR * 8), np.ones(self.n + SR * 8)
+        duck, hush, calm = (np.ones(self.n + SR * 8) for _ in range(3))
         for t, name, g, pan in S.sfx:
+            if name.startswith("skill:"):  # tiếng của chiêu là một bản liền: nền và nhạc nhỏ lại cho nghe rõ
+                from .skill_sounds import track
+
+                _, el, move, result, side = name.split(":")
+                a, b = (round(real(t + k) - real(t), 3) for k in (46, 96))
+                y = track(el, move, a, b, result == "block")
+                i = int(real(t) * SR)
+                y = (y if side == "-1" else y[:, ::-1])[:max(0, len(self.bus["big"]) - i)]
+                self.bus["big"][i:i + len(y)] += y * g
+                calm[i:i + int((b + 1.4) * SR)] = .4
+                continue
             self.effect(name, real(t), g, float(pan))
         for t, kind, a, v, j in S.HIT:
             x = real(t)
@@ -263,17 +278,17 @@ class SceneMixer:
             pan = float(np.clip((actor.x(t) - cam) / 2600, -.16, .16)) if actor else 0
             self.put("voice", y, i / SR, .62, pan)
             duck[max(0, i - 3000):i + len(y) + 5000] = .2
-        duck, hush = _smooth(duck, .35)[:, None], _smooth(hush, .25)[:, None]
+        duck, hush, calm = _smooth(duck, .35)[:, None], _smooth(hush, .25)[:, None], _smooth(calm, .5)[:, None]
         ir = _lp(self.noise(1.5) * np.exp(-np.arange(int(1.5 * SR)) / SR * 4.2), 4500)
         ir /= np.sqrt((ir ** 2).sum())
         wet = lambda b, g: self.bus[b] + g * np.stack([fftconvolve(self.bus[b][:, c], np.roll(ir, c * 431))[:len(self.bus[b])] for c in (0, 1)], 1)
-        mix = self.bus["bed"] * (.2 + .8 * duck) * hush + wet("fx", .10) * (.35 + .65 * duck) + wet("big", .14) * .92 + wet("voice", .03) * 1.75
+        mix = self.bus["bed"] * (.2 + .8 * duck) * hush * calm * .7 + wet("fx", .10) * (.35 + .65 * duck) + wet("big", .14) * .92 + wet("voice", .03) * 1.75
         loud = np.abs(self.bus["big"]).max(1)
         block = np.maximum.reduceat(loud, np.arange(0, len(loud), 441))
         decay = np.exp(-np.arange(40) / 12)
         env = np.array([(block[max(0, i - 39):i + 1][::-1] * decay[:min(40, i + 1)]).max() for i in range(len(block))])
         side = np.interp(np.arange(len(duck)), np.arange(len(env)) * 441, 1 - .45 * np.clip(env, 0, 1))[:, None]
-        return mix[:self.n], (duck * side * hush)[:self.n, 0]
+        return mix[:self.n], (duck * side * hush * (.4 + .6 * calm))[:self.n, 0]
 
 
 def sample(name, out: Path):
@@ -304,6 +319,9 @@ def cue_sheet(S) -> dict:
     """Mốc đánh nhau và mốc lặng/bùng của cảnh, tính bằng giây trên phim."""
     real = lambda q: round(S.real(q) / 30, 3)
     beats = [(real(t), BEAT[k.split(":")[0]]) for t, k, *_ in [*S.HIT, *S.sfx] if k.split(":")[0] in BEAT]
+    for t, k, *_ in S.sfx:
+        if k.startswith("skill:"):
+            beats += [(real(t + 46), BEAT["go"]), (real(t + 96), BEAT["strike"])]
     return {"frames": int(S.N), "beats": sorted(beats), "drops": sorted([real(a), real(b), p] for a, b, p in S.drops)}
 
 
@@ -357,10 +375,10 @@ def _track(path, level):
 def _source(p):
     own = p.get("music_file")
     if own and Path(own).is_file():
-        return str(own), .10
+        return str(own), .08
     cue = p.get("music") or "none"
     path = ASSETS / "music" / f"{cue}.ogg"
-    return (str(path), MUSIC_LEVEL.get(cue, .09)) if path.is_file() else None
+    return (str(path), MUSIC_LEVEL.get(cue, .07)) if path.is_file() else None
 
 
 def _score(parts, total):

@@ -11,6 +11,7 @@
     "dev:all": "concurrently --names \"BACKEND,FRONTEND\" --prefix-colors \"blue,magenta\" \"pnpm run dev:backend\" \"pnpm run dev\"",
     "start:all": "concurrently --names \"BACKEND,FRONTEND,TRAY\" --prefix-colors \"blue,magenta,cyan\" \"pnpm run dev:backend\" \"pnpm run dev\" \"pnpm run dev:tray\"",
     "build": "tsc -b && vite build",
+    "build:fx": "esbuild fx3d/skill.js --bundle --platform=node --external:electron --format=iife --minify --legal-comments=eof --outfile=../backend/app/services/film/assets/fx3d/skill.js",
     "electron:dev": "concurrently --names \"BACKEND,FRONTEND,ELECTRON\" --prefix-colors \"blue,magenta,green\" \"pnpm run dev:backend\" \"pnpm run dev\" \"electron electron/main.cjs\"",
     "electron:pack": "electron-builder --dir",
     "lint": "oxlint",
@@ -62,10 +63,12 @@
     "concurrently": "^10.0.5",
     "electron": "^44.5.1",
     "electron-builder": "^26.15.3",
+    "esbuild": "0.28.2",
     "oxlint": "^1.79.0",
     "postcss": "^8.5.26",
     "tailwindcss": "^3.4.19",
     "tailwindcss-animate": "^1.0.7",
+    "three": "0.188.0",
     "typescript": "~6.0.2",
     "vite": "^8.2.2"
   }

@@ -4,6 +4,7 @@ import numpy as np
 
 from . import genres, weather
 from .backgrounds import base
+from .deep import CLOSE
 from .draw import RR, Ht, W
 from .motion import ss
 from .stage import V2, Canh, nen
@@ -50,10 +51,12 @@ def build(a: dict, b: dict, genre) -> Canh:
     S.cams = [(0, "cat", (0, 160, 1.0))]
     mid = (.42, .80) if dark else (.18, .82)
 
+    painted = any("deep" in x["art"] for x in (a, b))
+
     def draw(f, fx, v, q, i):
         t = i / n
         up = np.sin(np.pi * ss(t)) if dark else 0  # ngước nhìn trời rồi hạ xuống
-        cam = V2(-90 + 180 * ss(t), 160 + 130 * up, 1.0 + .06 * t)
+        cam = V2(-90 + 180 * ss(t), 160 + 130 * up, (CLOSE if painted else 1.0) + .06 * t)
         g = float(ss((t - mid[0]) / (mid[1] - mid[0])))
         clouds = None
         if dark:

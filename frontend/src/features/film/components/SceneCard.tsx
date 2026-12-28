@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { filmApi } from "../api";
 import { AmbientPicker } from "./AmbientPicker";
 import { AIR, AIR_KEYS, airOf, BEATS, formatSeconds, formNameOf, INTO, newBeat, withAir } from "../options";
 import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneInto, SceneMusic, SceneState } from "../types";
@@ -36,6 +37,9 @@ interface SceneCardProps {
   onSongs: () => Promise<unknown>;
 }
 
+/** Tranh lấy từ mục Bối cảnh của phim, khác ảnh nền người dùng tự chọn cho riêng một cảnh. */
+const isScenery = (file: string | null) => !!file?.startsWith("canh_");
+
 const WOUNDS = ["", "xây xát", "bị thương nặng", "nguy kịch"];
 
 const ADDABLE = Object.entries(BEATS) as [BeatType, { label: string; icon: string }][];
@@ -50,6 +54,7 @@ export function SceneCard(props: SceneCardProps) {
   const [removing, setRemoving] = useState(false);
 
   const locked = !!aiJob;
+  const own = project.places.find((p) => p.id === scene.place)?.name;
   const rewriting = aiJob?.scene_ids.includes(scene.id) ?? false;
   const rendering = renderJob?.scene_id === scene.id && renderJob.status === "running";
   const waiting = !rendering && !!renderJob?.scene_ids.includes(scene.id) && !state?.video_url;
@@ -178,6 +183,13 @@ export function SceneCard(props: SceneCardProps) {
           <div className="flex flex-col gap-6 rounded-xl border border-white/10 p-4">
             <div className="flex flex-col gap-2">
               <span className="text-xs font-medium text-on-surface-variant">Nơi chốn</span>
+              {isScenery(scene.background_image) && (
+                <div className="flex items-center gap-3">
+                  <img src={filmApi.fileUrl(project.id, scene.background_image!)} alt="" className="h-16 rounded-lg object-cover" />
+                  <p className="text-xs leading-relaxed text-on-surface-variant">Cảnh này đang dùng tranh trong mục Bối cảnh{own ? `: ${own}` : ""}. Chọn nơi khác hoặc ảnh khác ở dưới nếu muốn đổi riêng cảnh này.</p>
+                </div>
+              )}
+              {own && !isScenery(scene.background_image) && <p className="text-xs leading-relaxed text-amber-200">Nơi này là {own}, chưa có tranh nên đang dùng tạm nền có sẵn.</p>}
               <PlacePicker
                 projectId={project.id}
                 use="scene"
@@ -185,9 +197,9 @@ export function SceneCard(props: SceneCardProps) {
                 aspect={project.aspect}
                 disabled={locked}
                 value={scene.background}
-                image={scene.background_image}
+                image={isScenery(scene.background_image) ? null : scene.background_image}
                 frame={scene.background_frame}
-                onChange={({ place, image, frame }) => onChange({ ...(place && { background: place }), ...(image !== undefined && { background_image: image }), ...(frame !== undefined && { background_frame: frame }) })}
+                onChange={({ place, image, frame }) => onChange({ ...(place && { background: place, place: null }), ...(image !== undefined && { background_image: image }), ...(frame !== undefined && { background_frame: frame }) })}
               />
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

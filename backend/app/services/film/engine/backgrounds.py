@@ -608,6 +608,16 @@ def cached(key: str, cache_dir: Path) -> bool:
     return _cache_path(key, cache_dir).exists()
 
 
+# nơi mà cả hàng xa nhất cũng là cây, cột, vách mọc từ mặt đất (chỗ khác hàng xa nhất là núi, được trôi chậm)
+GROWN = ("bamboo", "forest", "hall", "cave")
+
+
+def rooted(key, layers: dict) -> dict:
+    """Vật cắm chân trên đất phải đi liền với đất. Để mỗi hàng trôi một tốc độ thì cứ lia hay phóng máy là gốc cây trượt trên đất, trông như cây biết đi."""
+    still = ("b1", "b2", "b3") if base(key) in GROWN else ("b2", "b3")
+    return {k: v[:3] + (1.,) if v is not None and k in still else v for k, v in layers.items()}
+
+
 def turned(layers: dict, view: int) -> dict:
     """Cùng một nơi nhìn từ góc khác: các lớp xa gần dịch đi khác nhau, góc lẻ thì lật ngang, nên hai cảnh ở một chỗ không trông y hệt."""
     view %= VIEWS
@@ -629,6 +639,10 @@ def turned(layers: dict, view: int) -> dict:
 
 def load_background(key: str, cache_dir: Path, image: Path | None = None, frame: dict | None = None, hour=None, view=0) -> dict:
     """Trả về các lớp nền; lần đầu vẽ mất vài chục giây, sau đó đọc từ đĩa. view: góc nhìn thứ mấy của nơi này."""
+    from . import deep  # deep cần bảng màu theo giờ ở file này
+
+    if image is not None and deep.is_place(image):
+        return deep.load(image, cache_dir, hour)
     if view and image is None and base(key) != "harbor":  # bến thuyền có mép nước cố định
         return turned(load_background(key, cache_dir), view)
     if image is not None:
@@ -638,10 +652,10 @@ def load_background(key: str, cache_dir: Path, image: Path | None = None, frame:
     path = _cache_path(key, cache_dir)
     if path.exists():
         try:
-            return _read(path)
+            return rooted(key, _read(path))
         except Exception:  # file hỏng: vẽ lại rồi cất đè lên
             pass
     cache_dir.mkdir(parents=True, exist_ok=True)
     layers = _paint(key)
     _write(path, layers)
-    return layers
+    return rooted(key, layers)

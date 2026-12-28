@@ -14,12 +14,12 @@ def shoulder(c, q, side):
 def skin(c, far=False):
     """(bán kính nắm tay, màu tay, màu viền) theo hình vẽ của nhân vật."""
     if c.look.get("body_image"):
-        from .puppet import _strips
+        from .puppet import _strips, frame_of, key
 
-        joints = tuple(sorted((a, tuple(b)) for a, b in (c.look.get("joints") or {}).items()))
-        S, size = _strips(c.look["body_image"], joints, c.look.get("cape"))
+        joints = key(c.look.get("joints"))
+        S = _strips(c.look["body_image"], joints, c.look.get("cape"))[0]
         r, tone, ink = S["fist"]["b" if far else "a"]
-        return r * 335 / size, np.array(tone, float) * (.84 if far else 1), np.array(ink, float)
+        return r * frame_of(c.look["body_image"], joints)[0], np.array(tone, float) * (.84 if far else 1), np.array(ink, float)
     tone = np.array(c.c2 if far else c.c, float)
     return 10., tone, tone * .45 if tone.sum() > 240 else np.minimum(255, tone * .5 + 90)
 

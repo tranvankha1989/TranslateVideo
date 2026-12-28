@@ -239,6 +239,8 @@ export interface FilmScene extends SceneMusic {
   context: string;
   background: Background;
   background_image: string | null;
+  /** Nơi riêng của phim; trống là nơi có sẵn ghi ở background. */
+  place?: string | null;
   background_frame: ImageFrame | null;
   rain: boolean;
   prop: "none" | "burning_temple";
@@ -347,6 +349,38 @@ export interface FilmOutro {
   voiced: boolean;
 }
 
+/** Một nơi của phim, do AI viết kịch bản thiết kế. */
+export interface FilmPlaceDraft {
+  id: string;
+  name: string;
+  text: string;
+  prompt: string;
+  inside: boolean;
+}
+
+export interface ScenerySlot {
+  hour: "any" | "day" | "dusk" | "night";
+  label: string;
+  /** Bao nhiêu cảnh cần bức này. */
+  scenes: number;
+  image: string | null;
+  prompt: string;
+  /** Vẽ lại đúng nơi của bức đầu vào giờ khác: phải đính kèm bức đầu. */
+  again: boolean;
+  /** Đã có tranh, hoặc app tự chỉnh được từ bức khác giờ. */
+  covered: boolean;
+}
+
+export interface SceneryPlace {
+  id: string;
+  name: string;
+  text: string;
+  scenes: number;
+  /** Nơi này nằm ở những cảnh nào. */
+  where: string;
+  slots: ScenerySlot[];
+}
+
 export interface FilmBase {
   id: string;
   name: string;
@@ -361,6 +395,7 @@ export interface FilmBase {
   logo: FilmLogo | null;
   outro: FilmOutro | null;
   characters: FilmCharacter[];
+  places: { id: string; name: string }[];
 }
 
 export interface EpisodeCard {
@@ -376,7 +411,7 @@ export interface EpisodeCard {
   output_url: string | null;
 }
 
-export interface FilmOverview extends FilmBase, Pick<FilmCard, "progress" | "folder" | "own_folder"> {
+export interface FilmOverview extends FilmBase, Pick<FilmCard, "updated_at" | "progress" | "folder" | "own_folder"> {
   episodes: EpisodeCard[];
   /** Mỗi nhân vật có mặt trong những tập số mấy. */
   seen: Record<string, number[]>;
@@ -482,6 +517,8 @@ export interface ScriptDraft {
   notes: string[];
   /** Lỗi logic app tự soát, để gửi lại cho AI đã viết. */
   problems: string[];
+  /** Nơi mới kịch bản khai thêm. */
+  places: FilmPlaceDraft[];
   seconds: number;
 }
 

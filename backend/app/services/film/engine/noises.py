@@ -59,11 +59,16 @@ NIGHT_ONLY = ("owl", "wolf", "dog")
 NOT = re.compile(r"(?:không|chẳng|chưa|im|vắng|bặt|hết|ngừng|đừng)(?: \w+){0,3} ?$")
 
 
+def _photo(scene: dict) -> bool:
+    """Ảnh nền riêng của người dùng, không rõ là nơi nào; tranh bối cảnh của phim thì vẫn biết nơi."""
+    return bool(scene.get("background_image")) and not scene["background_image"].startswith("canh_")
+
+
 def around(scene: dict) -> list[str]:
     """Tiếng nền hợp với nơi chốn, giờ giấc, thời tiết và lời tả của cảnh."""
     place, hour = scene.get("background") or "sunset", scene.get("hour")
     dark = hour in ("night", "dusk") or place == "night"
-    got = [] if scene.get("background_image") else ((dark and DARK.get(place)) or DAY.get(place, "breeze")).split()
+    got = [] if _photo(scene) else ((dark and DARK.get(place)) or DAY.get(place, "breeze")).split()
     told = [k for k, (_, words, _) in BEDS.items() if spoken(words, scene.get("context") or "")]
     if scene.get("rain") or place == "storm":  # mưa gió lớn thì chim chóc côn trùng im tiếng
         got, told = ([k for k in ks if k not in ("birds", "insects", "frogs")] for ks in (got, told))
@@ -79,7 +84,7 @@ def beds(scene: dict) -> list[str]:
 
 def distant(scene: dict) -> tuple[str, ...]:
     """Tiếng lẻ vọng từ xa cho cảnh có hồn; người dùng tự chọn tiếng nền thì thôi."""
-    if scene.get("ambient") is not None or scene.get("rain") or scene.get("background_image"):
+    if scene.get("ambient") is not None or scene.get("rain") or _photo(scene):
         return ()
     dark = scene.get("hour") in ("night", "dusk")
     return tuple(k for k in FAR.get(scene.get("background"), ()) if dark or k not in NIGHT_ONLY)

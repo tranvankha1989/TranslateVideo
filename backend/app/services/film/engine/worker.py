@@ -14,6 +14,7 @@ import numpy as np
 
 
 def _load_scene(job, stills=False):
+    from . import story
     from .backgrounds import cached, load_background, place_key
     from .director import Director, card
     from .mixer import SR, read_mono
@@ -36,9 +37,11 @@ def _load_scene(job, stills=False):
     scene, files = job["scene"], Path(job["files_dir"])
     image = files / scene["background_image"] if scene.get("background_image") else None
     art = load_background(place_key(scene.get("background") or "sunset", scene.get("hour")), Path(job["cache_dir"]), image if image and image.is_file() else None, scene.get("background_frame"), scene.get("hour"), (job.get("weapons") or {}).get("$", 0))
+    painted = {k: files / v for k, v in ((scene.get("spot") or {}).get("pics") or {}).items()}
+    story.PAINTED.update({k: v for k, v in painted.items() if v.is_file()})
     for b in scene.get("beats") or []:  # nền của các hình minh hoạ: vẽ sẵn vào đĩa một lần cho các tiến trình cùng dùng
         for p in b.get("pics") or []:
-            if p.get("place") and not p.get("image") and not cached(p["place"], Path(job["cache_dir"])):
+            if p.get("place") and not p.get("image") and p["place"] not in story.PAINTED and not cached(p["place"], Path(job["cache_dir"])):
                 load_background(p["place"], Path(job["cache_dir"]))
     voices, files_by_beat = {}, {}
     for b in scene.get("beats") or []:
@@ -59,7 +62,10 @@ def _load_scene(job, stills=False):
         files_by_beat["caption"] = told
     d = Director(scene, job["characters"], job.get("weapons") or {}, voices, art, files, job.get("subtitles", True), job["cache_dir"], job.get("genre"), job.get("sub_size", 100), job.get("sub_pos", 0))
     d.closing = job.get("closing")
-    return d.build(), files_by_beat, d.marks
+    S = d.build()
+    if "deep" in art:
+        art["deep"].follow(S)
+    return S, files_by_beat, d.marks
 
 
 def render_stills(job):
@@ -86,11 +92,22 @@ def render_stills(job):
     (out / "panels.json").write_text(json.dumps(info), encoding="utf-8")
 
 
+def render_fx(job):
+    """Vẽ trước lớp hiệu ứng 3D của các chiêu trong cảnh, một lần cho mọi tiến trình vẽ dùng chung."""
+    from . import fx3d
+
+    S, _, _ = _load_scene(job)
+    print("TOTAL3D", sum(S.real(k["c2"]) + fx3d.AFTER - S.real(k["c0"]) for k in S.spells), flush=True)
+    fx3d.render(S, job["ffmpeg"], Path(job["out_dir"]))
+
+
 def render_part(job, k):
+    from . import fx3d
     from .draw import Ht, W
     from .stage import frame
 
     S, _, _ = _load_scene(job)
+    fx3d.attach(S, job["ffmpeg"], Path(job["out_dir"]))
     n = job["parts"]
     first = S.closing[0] if S.closing else 0  # đoạn khép tập chỉ vẽ phần sau cảnh cuối
     a, b = (first + (S.N - first) * j // n for j in (k, k + 1))
@@ -203,6 +220,13 @@ def render_audio(job):
     (out / "cues.json").write_text(json.dumps(cue_sheet(S)), encoding="utf-8")
 
 
+def prepare_place(job):
+    """Dựng sẵn chiều sâu cho một bức tranh bối cảnh, để lúc dựng cảnh khỏi phải đợi."""
+    from . import deep
+
+    deep.prepare(Path(job["image"]), Path(job["cache_dir"]))
+
+
 def find_cues(job):
     """Mốc nhạc cho cảnh dựng từ bản cũ, tính lại từ kịch bản nên không phải dựng lại hình."""
     from .mixer import cue_sheet
@@ -247,6 +271,7 @@ def render_skill(job):
     """Đoạn phim ngắn không tiếng: nhân vật tung một chiêu vào người tập."""
     from PIL import Image
 
+    from . import fx3d
     from .stage import frame
 
     dummy = {"id": "nguoi_tap", "look": {"mode": "design", "color": "#5a1430"}}
@@ -256,8 +281,13 @@ def render_skill(job):
                            "weapons": {job["character"]["id"]: job["character"].get("weapon") or "none"}, "subtitles": False})
     S.bar, S.fin, S.fout = [(0, 0)], 0, 0
     shot = lambda i: Image.fromarray(cv2.resize(frame(S, i), (640, 360), interpolation=cv2.INTER_AREA)[..., ::-1])
-    with ThreadPoolExecutor(4) as pool:
-        shots = list(pool.map(shot, range(34, S.N - 14, 4)))
+    picks, folder = range(34, S.N - 14, 4), Path(job["out"]).parent
+    fx3d.render(S, job["ffmpeg"], folder, set(picks))
+    if fx3d.attach(S, job["ffmpeg"], folder):  # lớp 3D đọc lần lượt từng khung nên không vẽ song song được
+        shots = [shot(i) for i in picks]
+    else:
+        with ThreadPoolExecutor(4) as pool:
+            shots = list(pool.map(shot, picks))
     shots[0].save(job["out"], save_all=True, append_images=shots[1:], duration=133, loop=0, quality=70, method=0)
 
 
@@ -276,7 +306,7 @@ def main():
     if kind == "part":
         render_part(job, int(sys.argv[2]))
     else:
-        {"stills": render_stills, "audio": render_audio, "character": render_character, "skill": render_skill, "cues": find_cues, "join": join_audio, "splice": splice}[kind](job)
+        {"stills": render_stills, "audio": render_audio, "fx": render_fx, "character": render_character, "skill": render_skill, "cues": find_cues, "place": prepare_place, "join": join_audio, "splice": splice}[kind](job)
 
 
 if __name__ == "__main__":

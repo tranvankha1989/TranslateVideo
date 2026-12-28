@@ -70,6 +70,7 @@ export const EPISODE_LENGTHS = [
   { value: "3", label: "Khoảng 3 phút" },
   { value: "5", label: "Khoảng 5 phút" },
   { value: "8", label: "Khoảng 8 phút" },
+  { value: "10", label: "Khoảng 10 phút" },
 ];
 export const DEFAULT_MINUTES = 5;
 /** Độ dài đang chọn không có sẵn trong danh sách thì thêm vào cuối. */
@@ -507,7 +508,7 @@ export const INTO: Record<SceneInto, { label: string; hint: string }> = {
 
 export function newScene(after?: FilmScene): FilmScene {
   return {
-    id: newId("c"), title: "", context: "", background: after?.background ?? "sunset",
+    id: newId("c"), title: "", context: "", background: after?.background ?? "sunset", place: after?.place ?? null,
     background_image: after?.background_image ?? null, background_frame: after?.background_frame ?? null, rain: after?.rain ?? false, prop: "none", air: after?.air ?? [], air_own: false, ambient: null, into: "auto", caption: "",
     music: after?.music ?? "tense", music_file: after?.music_file ?? null, music_volume: after?.music_volume ?? 1, music_follow: after?.music_follow ?? true, beats: [], approved_hash: "",
   };
