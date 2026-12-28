@@ -1,6 +1,6 @@
 {
-  "version": "3.30.0",
+  "version": "3.30.1",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-28",
-  "description": "Lam phim: boi canh rieng cho tung phim, danh nhau lien tuc kieu kiem hiep, chieu thuc 3D, moi vu khi mot loi danh, loi thoai day dan hon"
+  "description": "Lam phim: het danh thi cat vu khi, tranh boi canh khong con lo ngoi sao Gemini, nhan vat khong quy chong len nhau"
 }
