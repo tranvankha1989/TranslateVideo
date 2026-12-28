@@ -8,7 +8,7 @@ import numpy as np
 from . import draw as D
 from .draw import RR, U, bgr, circ, line, poly
 from .motion import CHEST, HEAD, HIP, LE, LF, LH, LK, NECK, RE, RF, RH, RK
-from .puppet import paste, read_rgba
+from .puppet import brow, paste, read_rgba
 
 # hệ: (kiểu chuyển động, mảnh bay kèm, dấu ấn, màu gốc, tiếng)
 KINDS = {
@@ -153,47 +153,124 @@ def _swirl(f, fx, v, x, y, rx, ry, a0, arc, col, w, rise=0.):
         _ribbon(f, fx, run, col, w)
 
 
-def mark(f, fx, v, c, p, q, form):
-    """Dấu ấn phát sáng trên trán, dùng khi hình thái không có hình riêng để hiện dấu ấn."""
+def lit(form, q) -> float:
+    """Dấu ấn vừa bừng lên thì loé mạnh rồi đập nhịp như tim, sau đó sáng đều. Trả về độ loé 0..1."""
+    s = q - form.get("born", -1e9)
+    return 0. if s < 0 or s > 200 else float(np.exp(-s / 6) + .55 * np.exp(-((s - 14) / 4) ** 2) + .55 * np.exp(-((s - 27) / 4) ** 2))
+
+
+def casting(c, q):
+    """Chiêu đang tung: (màu của chiêu, đã ngả sang màu đó bao nhiêu 0..1); không tung chiêu thì None."""
+    for t0, t1, col in reversed(c.glows):
+        if t0 - 3 <= q < t1 + 14:
+            return col, float(min(1., (q - t0 + 3) / 7, (t1 + 14 - q) / 14))
+    return None
+
+
+def where(v, c, p, q, i=0, mouth=0):
+    """(tâm dấu ấn trên màn hình, nửa bề cao, hướng lên, hướng trước mặt, dấu ấn vẽ sẵn hoặc None)."""
     z = v.z * c.k
     up = U(p[HEAD] - p[NECK])
     up = np.array([up[0], -up[1]])
     side = np.array([-up[1], up[0]])
     side = side if side[0] * c.f(q) > 0 else -side
     body = bool(c.look.get("body_image"))
-    o = np.array(v.p(*p[HEAD])) + (side * (0 if body else 13) + up * (24 if body else 22)) * z
-    deep, mid, light = tones(form["col"])
-    pulse = 1 + .08 * np.sin(q * .22)
-    if form["icon"]:
-        circ(fx, o / 2, 13 * z, _glow(form["col"], .5))
-        _icon(f, o, 17 * z * pulse, form["icon"])
+    if body:
+        from .stage import expression
+
+        own = brow(v, p, c.k, c.f(q), c.look, expression(c, i, q, mouth))
+        if own:
+            return np.array(own[0], float), own[1], up, side, own if own[2] is not None else None
+    return np.array(v.p(*p[HEAD])) + (side * (0 if body else 13) + up * (24 if body else 22)) * z, 14 * z, up, side, None
+
+
+def rays(f, fx, v, c, q, form, much=1.):
+    """Tia sáng mảnh và một vòng sáng toả ra từ dấu ấn lúc nó bừng lên."""
+    s = q - form["born"]
+    if s < 0:
         return
-    for r, col in ((14, deep), (11.5, mid), (7.5, light)):
+    o, r, *_ = where(v, c, c.at(q), q)
+    col = form["col"]
+    light = tones(col)[2]
+    g = much * min(1., s / 3) * (.5 + .5 * lit(form, q))
+    layer = f.copy()
+    for n in range(12):
+        a = n * np.pi / 6 + .012 * q
+        long = r * (1.6 + 1.6 * RR[n * 17 + 3][0]) * min(1., s / 7) * (1 + .12 * np.sin(q * .3 + n * 2))
+        d, e = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+        wide = r * (.10 if n % 2 else .06)
+        poly(layer, [o + d * r * 1.25 - e * wide, o + d * (r * 1.25 + long), o + d * r * 1.25 + e * wide], light)
+    cv2.addWeighted(layer, .42 * g, f, 1 - .42 * g, 0, f)
+    if s < 16:
+        w = 1 - s / 16
+        ring = f.copy()
+        cv2.circle(ring, tuple(int(k) for k in o), int(r * (1.2 + .42 * s)), light, max(1, int(r * .16 * w)), cv2.LINE_AA)
+        cv2.addWeighted(ring, w, f, 1 - w, 0, f)
+    circ(fx, o / 2, r * 1.5, _glow(col, .45 * g))
+
+
+def mark(f, fx, v, c, p, q, form=None, i=0, mouth=0):
+    """Dấu ấn phát sáng trên trán. Hình nhân vật có dấu ấn vẽ sẵn thì chính nó sáng lên.
+    Đang tung chiêu thì dấu ấn ngả sang màu của chiêu; form None là chưa thức tỉnh, chỉ dấu ấn vẽ sẵn mới sáng."""
+    z = v.z * c.k
+    o, r, up, side, own = where(v, c, p, q, i, mouth)
+    if form is None and not own:
+        return
+    flash, cast = lit(form, q) if form else 0., casting(c, q)
+    base = form["col"] if form else own[4]
+    col = tuple(a + (b - a) * cast[1] for a, b in zip(base, cast[0])) if cast else base
+    on = 1. if form else cast[1] if cast else 0.
+    if cast:
+        flash = max(flash, .45 * cast[1])
+    if own:
+        crop, M, was = own[2:]
+        g = (.18 + .08 * np.sin(q * .22) + .32 * min(1., flash)) * on
+        big = 1 + .30 * min(1., flash)
+        N = M.copy()
+        N[:, :2] *= big
+        N[:, 2] = o - N[:, :2] @ [crop.shape[1] / 2, crop.shape[0] / 2]
+        hot = crop.copy()
+        light = crop[..., :3].max(2, keepdims=True).astype(float) / max(was)  # giữ nét đậm nhạt của hình gốc, chỉ đổi màu
+        hue = crop[..., :3] * (1 - on) + np.clip(light, 0, 1) * np.array(col) * on
+        hot[..., :3] = np.clip(hue * (1 - g) + 255 * g, 0, 255)
+        circ(fx, o / 2, r * (.75 + .5 * min(1., flash)), _glow(col, (.30 + .35 * min(1., flash)) * on))
+        paste(f, hot, N)
+        return
+    deep, mid, light = tones(col)
+    pulse = 1 + .08 * np.sin(q * .22) + .8 * min(1., flash)
+    k = r / 14
+    if form["icon"]:
+        circ(fx, o / 2, 13 * k, _glow(col, .5))
+        _icon(f, o, 17 * k * pulse, form["icon"])
+        return
+    for r, tone in ((14, deep), (11.5, mid), (7.5, light)):
         for shape in MARKS[form["mark"]]:
-            poly(f, [o + (side * x * .85 + up * y) * r * z * pulse for x, y in shape], col)
-    circ(fx, o / 2, 11 * z, _glow(form["col"], .55))
+            poly(f, [o + (side * x * .85 + up * y) * r * k * pulse for x, y in shape], tone)
+    circ(fx, o / 2, 11 * k, _glow(col, .55))
 
 
-def around(f, fx, v, c, p, i, q, form):
+def around(f, fx, v, c, p, i, q, form, mouth=0):
     """Hiệu ứng thường trực quanh người khi đang ở một hình thái."""
     from .stage import quang
     el, col, k = form["el"], form["col"], c.k
     z = v.z * k
     quang(fx, np.array(v.p(*p[CHEST])) / 2, 210 * z, _glow(col, .16))
-    if not form["image"]:
-        mark(f, fx, v, c, p, q, form)
+    if not form["image"] or c.look.get("body_image") and (lit(form, q) > .02 or casting(c, q)):
+        mark(f, fx, v, c, p, q, form, i, mouth)
+    if q < form.get("free", -1e9):  # dấu ấn mới sáng, sức mạnh chưa bung ra
+        return
     if el == "lightning":
         s = [np.array(v.p(*a)) for a in p]
-        for n in range(3):
+        for n in range(3):  # tia nhỏ chạy sát người, không trùm lên người như bị sét đánh
             seed = (i // 3) * 6 + n * 97
             r = RR[seed % 6000]
-            if r[5] < .3:
+            if r[5] < .5:
                 continue
             a, b = BONES[int(r[0] * len(BONES)) % len(BONES)]
             a, b = s[a], s[b]
             e = U(b - a)
             side = np.array([-e[1], e[0]]) * (1 if r[1] < .5 else -1) * z
-            D.bolt(f, fx, a + (b - a) * .1 * r[2] + side * (10 + 14 * r[3]), b + side * (16 + 24 * r[4]) + e * 14 * z, col, 2.6 * z, seed, .24)
+            D.bolt(f, fx, a + (b - a) * .3 * r[2] + side * (9 + 6 * r[3]), b + side * (10 + 8 * r[4]), col, 1.5 * z, seed, .20)
     elif el == "fire":
         if c.wpn[-1][1] is None or not c.out(q) or c.riding(q):  # lửa chỉ ở vũ khí; tay không thì ở nắm đấm
             D.flame(f, fx, v, q, lambda t: c.at(t)[RH], 1.1, 15 * k, 60, 8, glow=.3, cols=tones(col))
@@ -250,39 +327,18 @@ def blade(f, fx, v, c, a, b, z, q, form):
             _chip(f, a + (b - a) * u + n * (8 if k % 2 else -8) * z, (7 - .6 * k) * z, form, k + 20, k)
 
 
-def gather(f, fx, v, o, g, i, q, form):
-    """Tụ lực trước khi đổi hình thái; g chạy từ 0 tới 1."""
-    el, col, z = form["el"], form["col"], v.z
-    if form["extra"]:
-        for k in range(9):
-            r = RR[(k * 61 + 4) % 6000]
-            a = (q * .03 * (.7 + .6 * r[1]) + r[0]) % 1
-            t = r[2] * 6.28 + a
-            _chip(f, v.p(*(o + np.array([np.cos(t), np.sin(t) * .8]) * (300 - 260 * a))), (8 + 10 * r[4]) * a * z, form, k, q * .1 + k)
-    if el == "lightning":
-        for k in range(int(2 + 6 * g)):
-            r = RR[((i // 2) * 11 + k * 53) % 6000]
-            e = np.array([np.cos(r[0] * 6.28), abs(np.sin(r[0] * 6.28))])
-            D.bolt(f, fx, v.p(*(o + e * (150 + 170 * r[1]))), v.p(*(o + e * 34)), col, (1.5 + 2 * g) * z, (i // 2) * 9 + k, .22)
-        return
-    for k in range(int(8 + 18 * g)):
-        r = RR[(k * 43 + 9) % 6000]
-        a = (q * .035 * (.7 + .6 * r[1]) + r[0]) % 1
-        t = r[2] * 6.28 + (2.2 * a if el in ("wind", "water") else .3 * a)
-        far = (300 - 260 * a) * (.7 + .5 * r[3])
-        at = lambda s: v.p(*(o + np.array([np.cos(t - s), np.sin(t - s) * .8]) * (far + 60 * s)))
-        c = np.array(at(0))
-        if el == "earth":
-            _chip(f, c, (6 + 13 * r[4]) * a * z, form, k, q * .1 + k)
-        elif el == "wind":
-            _ribbon(f, fx, [at(s) for s in np.linspace(0, .7, 6)], col, 3.2 * a * z)
-        elif el == "water":
-            circ(f, c, (4 + 9 * r[4]) * a * z, col)
-            circ(f, c - 2 * z, (1.5 + 3 * r[4]) * a * z, (255, 255, 255))
-        else:
-            line(f, c, at(.12), tones(col)[1], 6 * a * z)
-            circ(f, c, (3 + 6 * r[4]) * a * z, tones(col)[2])
-        circ(fx, c / 2, 7 * a * z, _glow(col, .4))
+def motes(f, fx, v, c, q, g, form):
+    """Đốm sáng nhỏ bay chậm về phía dấu ấn trước khi nó bừng lên; g chạy từ 0 tới 1."""
+    o, r, *_ = where(v, c, c.at(q), q)
+    col = form["col"]
+    for n in range(26):
+        k = RR[(n * 43 + 9) % 6000]
+        a = (q * .022 * (.7 + .6 * k[1]) + k[0]) % 1
+        t = k[2] * 6.28 + .8 * a
+        at = o + np.array([np.cos(t), np.sin(t)]) * r * (1 + 7 * (1 - a) ** 1.4)
+        s = r * (.05 + .09 * k[3]) * np.sin(np.pi * a) * min(1., g * 2)
+        circ(f, at, s, tones(col)[2])
+        circ(fx, at / 2, s * 1.6, _glow(col, .5))
 
 
 def erupt(f, fx, v, o, s, i, q, c1, form):
@@ -290,9 +346,13 @@ def erupt(f, fx, v, o, s, i, q, c1, form):
     el, col, z = form["el"], form["col"], v.z
     g = 1 - s / 20
     x, y = v.p(*o)
-    if el == "lightning":
-        for k in range(3 if s < 11 else 0):
-            D.bolt(f, fx, (x + (k - 1) * 170 * z + 40 * np.sin(i), -20), (x, y), col, (9 - 2.4 * k) * z * g, (i // 2) * 5 + k, .10, .9)
+    if el == "lightning":  # điện từ trong người toả ra ngoài rồi tan, không giáng từ trời xuống
+        for k in range(8 if s < 15 else 0):
+            r = RR[(k * 37 + 11) % 6000]
+            a = (-.22, .06, .34, .66)[k // 2]
+            d = np.array([np.cos(a) * (1 if k % 2 else -1), -np.sin(a)])  # chỉ toả sang hai bên
+            near = (70 + 15 * s) * z
+            D.bolt(f, fx, (x, y) + d * near, (x, y) + d * (near + (70 + 90 * r[0]) * z * g), col, 3.2 * z * g, (i // 2) * 5 + k, .20, .5)
     elif el == "fire":
         D.flame(f, fx, v, q, lambda t: (o[0] + 130 * np.sin(t * 5.1), 10), 9, 64, 7, 12, t0=c1 - 1, t1=c1 + 9, glow=.4, cols=tones(col))
     elif el == "wind":

@@ -15,7 +15,7 @@ STRONG = {"angry": 3, "scared": 3, "surprised": 2, "sad": 2}
 
 
 class Shot(NamedTuple):
-    kind: str  # establish, two, single, key, out
+    kind: str  # establish, hold, single, key, out
     size: float = CHEST_UP
     push: float = 1.  # nhanh gấp mấy lần nhịp tiến máy của thể loại
     rise: float = 0.  # máy thấp (dương: ngước lên, người trông mạnh), máy cao (âm: nhìn xuống, người trông yếu)
@@ -36,33 +36,31 @@ def key_line(beats: list) -> int:
 
 
 def plan(beats: list, foes: set) -> dict[int, Shot]:
-    """Vị trí câu thoại -> cách quay."""
+    """Vị trí câu thoại -> cách quay. Nói chuyện bình thường thì giữ nguyên một khung hai người ("hold"); chỉ cắt lại gần khi có cớ:
+    câu then chốt, hoặc cảm xúc mạnh bật lên sau ít nhất hai câu máy đứng yên."""
     lines, key, out = [k for k, b in enumerate(beats) if b.get("type") == "say" and (b.get("text") or "").strip()], key_line(beats), {}
-    last_who, last_size = None, 0.
+    calm, last_who, last_emo = 0, None, "normal"  # đã mấy câu liền không cắt máy
     for n, k in enumerate(lines):
         b, tension = beats[k], n / max(1, len(lines) - 1)
         who, emo = b.get("who"), b.get("emotion") or "normal"
         after = next((x for x in beats[k + 1:] if x.get("type") != "narrate"), {})
-        long = len(b["text"].split()) >= 9
         power = .55 if who in foes and emo in ("angry", "calm", "normal") else -.5 if emo in ("scared", "sad") else 0.
         shaky = 1. if emo == "scared" else .6 if emo == "angry" and tension > .4 else 0.
-        if k == key:
-            shot = Shot("key", CLOSE if emo in ("normal", "calm") else EXTREME, 2.2, power * .5, shaky, 4. if emo in ("surprised", "scared") else 0.)
+        bursts = emo in STRONG and (who, emo) != (last_who, last_emo) and calm >= 2 and key not in lines[n + 1:n + 2]
+        if k == key and (emo in STRONG and len(lines) > 2 or len(lines) > 4):
+            shot = Shot("key", CLOSE if emo in ("normal", "calm") else EXTREME, 2.2, power * .5, shaky, 4. if emo in ("surprised", "scared") else 0.,
+                        len(b["text"].split()) >= 9 and after.get("type") in ("say", "wait"))
         elif n == 0:
             shot = Shot("establish", MEDIUM, 0.)
         elif n == len(lines) - 1 and len(lines) > 3 and not after:
             shot = Shot("out", CHEST_UP, 0.)
-        elif n % 4 == 2 and last_who != who:
-            shot = Shot("two", MEDIUM, .6)
+        elif bursts:
+            shot = Shot("single", CHEST_UP + (CLOSE - CHEST_UP) * tension, 1.2, power, shaky)
         else:
-            size = MEDIUM + (CLOSE - MEDIUM) * (.25 + .6 * tension) * (1.12 if emo in STRONG else 1.)
-            if last_who == who and .78 < size / last_size < 1.28:  # cùng một người mà cỡ cảnh na ná thì thành giật hình
-                size = MEDIUM if last_size > CHEST_UP else CLOSE
-            shot = Shot("single", size, .5 if emo == "calm" else 1.2, power, shaky)
-        if long and shot.kind in ("single", "two") and after.get("type") == "say" and after.get("who") not in (b.get("target"),) or long and shot.kind == "single" and after.get("type") == "wait":
-            shot = shot._replace(react=True)
+            shot = Shot("hold", MEDIUM, .4)
         out[k] = shot
-        last_who, last_size = who, shot.size
+        calm = 0 if shot.kind in ("key", "single") else calm + 1
+        last_who, last_emo = who, emo
     return out
 
 
@@ -86,6 +84,14 @@ def two(a, o, t, push=0.):
         z = float(np.clip(W * .86 / (gap + 230) if TALL else W * .66 / (gap + 260), .6, 2.1)) + push * min(q - t, 400)
         return (a.x(q) + o.x(q)) / 2, head - .11 * Ht / z, z
     return view
+
+
+def loose(view, k=.84):
+    """Cùng khung ấy nhưng lùi ra một chút: giữ lâu quá thì máy thở nhẹ chứ không cắt."""
+    def wider(q):
+        x, y, z = view(q)
+        return x, y - .11 * Ht * (1 / (z * k) - 1 / z), z * k
+    return wider
 
 
 def glide(one, other, t0, t1):

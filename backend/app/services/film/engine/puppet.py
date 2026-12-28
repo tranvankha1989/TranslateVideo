@@ -898,6 +898,58 @@ def _skull_of(path, joints, cape):
     return _skull(_pieces(path, joints, cape)[0]["head"][0])
 
 
+@lru_cache(maxsize=64)
+def own_mark(face, path, joints, cape):
+    """Dấu ấn hoạ sĩ đã vẽ sẵn trên trán: (hình dấu ấn viền mềm, chỗ đặt trong hình đầu), không có thì None."""
+    if face:
+        img, put, _ = _face(face, path, joints, cape)
+    else:
+        img, put = _pieces(path, joints, cape)[0]["head"][0], np.eye(3)
+    c, r = _skull(img)
+    hsv = cv2.cvtColor(img[..., :3], cv2.COLOR_BGR2HSV)
+    vivid = ((hsv[..., 1] > 110) & (hsv[..., 2] > 170) & (img[..., 3] > 200)).astype(np.uint8)
+    n, lab, st, mid = cv2.connectedComponentsWithStats(vivid)
+    best = 0
+    for k in range(1, n):
+        x, y = (mid[k] - c) / r
+        size = st[k, cv2.CC_STAT_AREA] / (np.pi * r * r)
+        long = max(st[k, cv2.CC_STAT_WIDTH], st[k, cv2.CC_STAT_HEIGHT]) / r
+        if -.75 < y < .12 and abs(x) < .8 and .004 < size < .08 and long < .6 and (not best or size > best[0]):
+            best = (size, k)
+    if not best:
+        return None
+    x, y, w, h = st[best[1]][:4]
+    m = int(.12 * r) + 2
+    big = cv2.copyMakeBorder(np.dstack([img[..., :3], (lab == best[1]).astype(np.uint8) * 255]), m, m, m, m, cv2.BORDER_CONSTANT, value=(0, 0, 0, 0))
+    crop = big[y:y + h + 2 * m, x:x + w + 2 * m].copy()
+    col = np.median(img[lab == best[1]][:, :3], 0)
+    crop[..., 3] = cv2.GaussianBlur(cv2.dilate(crop[..., 3], np.ones((3, 3), np.uint8)), (0, 0), .8)
+    return crop, put @ np.array([[1, 0, x - m], [0, 1, y - m], [0, 0, 1.]]), tuple(float(k) for k in col)
+
+
+def brow(v, p, k, facing, look, face=None):
+    """Dấu ấn vẽ sẵn đang nằm đâu trên màn hình: (tâm, nửa bề cao, hình, phép đặt hình, màu); hình là None khi nhân vật chưa có dấu ấn vẽ sẵn."""
+    path, joints, cape = look["body_image"], key(look.get("joints")), look.get("cape")
+    pieces = _pieces(path, joints, cape)[0]
+    if "head" not in pieces:
+        return None
+    found = own_mark(face, path, joints, cape)
+    if found:
+        crop, put, col = found
+    else:  # chưa vẽ sẵn: chỗ giữa trán, dưới chân tóc
+        c, r = _skull(pieces["head"][0])
+        m = .24 * r
+        crop, put, col = None, np.array([[1, 0, c[0] + .26 * r - m], [0, 1, c[1] - .30 * r - m], [0, 0, 1.]]), None
+    _, a, b = pieces["head"]
+    neck, head = np.array(v.p(*p[NECK])), np.array(v.p(*p[HEAD]))
+    ue, uf = ((y - x) / (np.linalg.norm(y - x) + 1e-6) for x, y in ((a, b), (neck, head)))
+    ne, nf = np.array([-ue[1], ue[0]]), np.array([-uf[1], uf[0]]) * facing
+    L = (np.outer(uf, ue) + np.outer(nf, ne)) * frame_of(path, joints)[0] * k * v.z
+    M = np.column_stack([L, neck - L @ a]) @ put
+    h, w = crop.shape[:2] if found else (2 * m, 2 * m)
+    return M @ [w / 2, h / 2, 1], h / 2 * np.linalg.norm(M[:, 1]), crop, M, col
+
+
 def draw_fist(im, v, c, hand, grip, look, far=False):
     """Nắm tay ôm quanh chuôi vũ khí, vẽ sau vũ khí. grip = hướng chuôi trên màn hình."""
     joints = key(look.get("joints"))

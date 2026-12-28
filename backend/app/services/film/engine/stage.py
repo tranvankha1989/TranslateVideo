@@ -73,6 +73,7 @@ class NV(Actor):
         s.palms = []  # (từ, tới, tay nào, đặt lên đâu): bàn tay vẽ riêng từng ngón, xem hands.py
         s.flame = [(0, 1.0)]
         s.fists = [(0, 0)]
+        s.glows = []  # (từ, tới, màu chiêu): dấu ấn trên trán đổi màu theo chiêu đang tung
         s.awake = [(0, None)]  # hình thái đang mang (xem elements.py), None là dạng thường
         s.P = None
         s.lifts = []  # (từ, tới): giơ trượng phép niệm chú
@@ -1286,7 +1287,9 @@ def _stage(S, i):
             weapon(f, fx, u, c, p, q, 0.22 if kd == "sword" else 0)
         form = last(c.awake, q)
         if form:
-            elements.around(f, fx, u, c, p, i, q, form)
+            elements.around(f, fx, u, c, p, i, q, form, amp if who == c.id else 0)
+        elif c.glows and c.look.get("body_image") and elements.casting(c, q):
+            elements.mark(f, fx, u, c, p, q, None, i, amp if who == c.id else 0)
         if last(c.fists, q):
             for j, sd in ((LH, 4), (RH, 5)):
                 D.flame(f, fx, u, q, lambda t, j=j, c=c: c.at(t)[j], 1.6, 25, sd, 7, glow=0.22)

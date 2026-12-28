@@ -10,7 +10,7 @@ from . import arms, weapon_art
 from .draw import OX, OY, TALL, Ht, W
 
 KINDS = ("front", "back", "low", "high")
-GAP = {"front": 30, "low": 30, "back": 180, "high": 210}  # cách đoạn chen trước ít nhất bấy nhiêu nhịp để không thành trình chiếu ảnh; câu then chốt và cái trừng mắt được ưu tiên
+GAP = {"front": 30, "low": 240, "back": 180, "high": 210}  # cách đoạn chen trước ít nhất bấy nhiêu nhịp để không thành trình chiếu ảnh; câu then chốt và cái trừng mắt được ưu tiên
 STARE = 34      # khoảng lặng thêm vào sau câu nói để cho xem góc thấp, góc cao
 
 

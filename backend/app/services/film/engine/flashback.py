@@ -25,7 +25,7 @@ ACTS = {
     "stand": ([{"type": "stand"}], None),
     "duel": ([{"type": "fight", "length": "long"}], .92),
     "spell": ([{"type": "special", "result": "hit"}], .55),
-    "power": ([{"type": "awaken"}], .5),
+    "power": ([{"type": "awaken"}], .8),
     "train": ([{"type": "train", "result": "hit"}], .6),
     "wounded": ([{"type": "hurt"}], .45),
 }

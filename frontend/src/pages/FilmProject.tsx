@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
+import { ToTop } from "@/components/ToTop";
 import { filmApi } from "@/features/film/api";
 import { AutoVoices } from "@/features/film/components/AutoVoices";
 import { CharacterEditor } from "@/features/film/components/CharacterEditor";
@@ -216,6 +217,7 @@ export default function FilmProject() {
           onClose={() => setRemoving(null)}
         />
       )}
+      <ToTop className="fixed bottom-20 md:bottom-6 right-6 z-30" />
     </div>
   );
 }

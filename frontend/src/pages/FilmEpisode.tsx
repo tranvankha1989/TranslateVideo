@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "@/features/film/api";
 import { ArrangeScenes } from "@/features/film/components/ArrangeScenes";
+import { ToTop } from "@/components/ToTop";
 import { ProofDialog } from "@/features/film/components/ProofDialog";
 import { EndingStyle } from "@/features/film/components/EndingStyle";
 import { SubtitleSize } from "@/features/film/components/SubtitleSize";
@@ -248,6 +249,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
 
       {!!scenes.length && (
         <div style={bar} className="fixed bottom-4 z-30 rounded-2xl border border-white/10 bg-[#0d1322]/95 backdrop-blur shadow-2xl p-4 flex flex-col gap-3">
+          <ToTop className="absolute right-0 bottom-full mb-3" />
           {filmJob && (
             <div className="flex items-center gap-4">
               <div className="flex-1 flex flex-col gap-2 min-w-0">
