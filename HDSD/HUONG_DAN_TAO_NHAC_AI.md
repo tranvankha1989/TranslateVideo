@@ -211,7 +211,7 @@ Tab này chia thành 4 bước: **Lời bài hát**, **Giọng hát**, **Phong c
 
 Ô **Lời bài hát** nhận được ba kiểu nội dung:
 
-- **Lời trơn**: bấm **AI soạn hợp âm, giai điệu** để AI phổ nhạc cho lời đó.
+- **Lời trơn**: cứ bấm Tạo nhạc, máy hát tự đặt giai điệu. Muốn xem và sửa giai điệu trước khi hát thì bấm **AI soạn hợp âm, giai điệu**.
 - **Lời có hợp âm**: dạng `[Dm]Đêm nay [Gm]gió về`, hoặc hợp âm nằm ở dòng phía trên lời. App tự đưa hợp âm vào đúng tiếng, AI giữ nguyên hợp âm và chỉ soạn giai điệu.
 - **Ảnh tờ nhạc**: dán bằng Ctrl+V, kéo thả vào ô, hoặc bấm **Chọn ảnh tờ nhạc** (tối đa 4 trang). AI đọc lời, hợp âm và nốt. Ảnh cần thẳng, rõ chữ. Đọc xong hãy so lại với ảnh vì AI có thể nhầm vài nốt.
 

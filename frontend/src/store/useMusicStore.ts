@@ -147,7 +147,7 @@ export const useMusicStore = create<MusicState>()(
       sheet: null,
       meter: null,
       mode: null,
-      autoSheet: true,
+      autoSheet: false,
       style: EMPTY_STYLE,
       variants: 2,
       cot: "full",
