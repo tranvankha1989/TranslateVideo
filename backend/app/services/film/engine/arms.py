@@ -111,6 +111,16 @@ SHEATH = {
     "twin_blades": ("back", 14, bgr(112, 66, 42), bgr(190, 196, 208)),
     "heavy_blade": ("back", 26, bgr(110, 60, 44), IRON),
 }
+# Món không có vỏ thì lúc thôi đánh cất ở đâu: sling = khoác chéo sau lưng, shaft = cài dọc sau lưng, cross = chuôi ló trên vai, hip = giắt hông, hide = giấu trong người
+STOW = {k: "sling" if a.use == "bow" or k == "zither" else "shaft" if a.use == "pole" else "hip" if k == "gourd" else "hide" if a.use in ("throw", "palm") else
+        "cross" if k in ("umbrella", "hook_swords") else "hip" for k, a in ARMS.items() if k not in SHEATH and k != "broken"}
+KEPT = {*SHEATH, *STOW}
+
+
+def stowed(im, fx, kind, a, b, z, side, q, edge=None):
+    """Món không có vỏ đang cất trên người."""
+    if STOW[kind] != "hide":
+        draw(im, fx, kind, a, b, z, side, q, 0, True, edge)
 
 
 class Pen:

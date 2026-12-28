@@ -95,11 +95,13 @@ class NV(Actor):
 
     def out(s, t):
         """Vũ khí đang ở trên tay? Món có vỏ thì chỉ khi đã tuốt ra."""
-        return s.carried(t) not in arms.SHEATH or any(a <= t < b for a, b, _ in s.drawn)
+        return s.carried(t) not in arms.KEPT or any(a <= t < b for a, b, _ in s.drawn)
 
     def hilt(s, t, p, n=0):
         """(chỗ tay nắm chuôi, hướng từ chuôi tới mũi) khi kiếm nằm trong vỏ; n = 1 là chiếc thứ hai của món đi đôi."""
         kd = s.carried(t)
+        if kd in arms.STOW:
+            return s.stow(t, p, kd, n)
         if kd not in arms.SHEATH:  # kiếm đã gãy thì vẫn đeo vỏ cũ
             kd = next((w for a, w in reversed(s.wpn) if w in arms.SHEATH), "sword")
         up = U(p[NECK] - p[HIP])
@@ -115,6 +117,30 @@ class NV(Actor):
         a, L = mouth - d * 14 * s.k, (arms.ARMS[kd].tip + 10) * s.k * (.4 + .6 * abs(s.turn(t)))  # đang xoay thì vỏ chĩa về phía người xem, trông ngắn lại
         low = (4 - a[1]) / L
         if d[1] < low:  # quỳ hay nằm thì vỏ tì xuống đất chứ không xuyên qua
+            low = min(low, .95)
+            d = np.array([np.sqrt(1 - low * low) * (1 if d[0] >= 0 else -1), low])
+        return a, d
+
+    def stow(s, t, p, kd, n=0):
+        """Như hilt, cho món không có vỏ: (chỗ tay cầm, hướng) khi đang cất trên người."""
+        way, k = arms.STOW[kd], s.k
+        up = U(p[NECK] - p[HIP])
+        fw = np.array([up[1], -up[0]]) * s.turn(t)
+        if way == "sling":  # cánh cung ôm chéo sau lưng, dây quàng qua người
+            return p[HIP] + (p[NECK] - p[HIP]) * .62 - fw * 14 * k, U(-fw * .86 + up * .5)
+        if way == "shaft":
+            a, d = p[NECK] - (up * 6 + fw * 20) * k, U(up * .9 - fw * .44)
+            low = (a[1] - 5) / (arms.ARMS[kd].back * k)
+            if d[1] > low > 0:  # quỳ hay ngồi thì cán nghiêng đi, không đâm xuống đất
+                d = np.array([np.sqrt(1 - low * low) * (1 if d[0] >= 0 else -1), low])
+            return a, d
+        if way == "hide":
+            return p[NECK] - (up * 36 - fw * 12) * k, U(fw * .7 - up * .7)
+        if way == "cross":
+            return p[NECK] + (up * 14 + fw * (-40 if n == 0 else 26)) * k, U(fw * (.6 if n == 0 else -.6) - up * .8)
+        a, d = p[HIP] + (fw * 16 + up * 18) * k, U(-fw * .82 - up * .57)
+        low = (4 - a[1]) / (arms.ARMS[kd].tip * k)
+        if d[1] < low:
             low = min(low, .95)
             d = np.array([np.sqrt(1 - low * low) * (1 if d[0] >= 0 else -1), low])
         return a, d
@@ -252,7 +278,7 @@ class NV(Actor):
             if g[5]:  # tay kia nắm cùng cán
                 E, H = _reach(s.root(t, p, "L", -8), p[RH] + g[2] * g[4] * k, 52 * k, 52 * k, -s.f(t))
                 p[LE], p[LH] = mix_limb(s.root(t, p, "L"), p[LE], p[LH], E, H, w)
-        if tay and s.drawn and s.carried(t) in arms.SHEATH:
+        if tay and s.drawn and s.carried(t) in arms.KEPT:
             w, slide, _ = s.pull(t)
             if w > 0:  # tay đặt lên chuôi, kéo lưỡi ra khỏi vỏ
                 for n, (e, j) in enumerate(((RE, RH), (LE, LH))[:2 if arms.ARMS[s.carried(t)].dual else 1]):
@@ -319,8 +345,10 @@ class NV(Actor):
             i = max([k for k, g in enumerate(s.seg) if g[0] <= t] or [0])
             walk = lambda k: k >= 0 and s.seg[k][5] == "loop"
             moving = walk(i) or (walk(i - 1) and t - s.seg[i][0] < 10)  # đi, chạy thì để vũ khí chếch về phía sau
+            held = arms.ARMS.get(last(s.wpn, t))
+            prop = held and held.use == "pole" and (p[NECK] - p[HIP])[1] > 40 * s.k  # quỳ mà cầm món dài thì chống nó xuống đất, đầu hướng lên
             fresh = any(b <= t < b + 25 for _, b in s.hot)  # vừa đánh xong thì mũi còn hướng về đối thủ, không chúi xuống đất
-            v = np.array([-0.9, -0.42] if moving else [.66, .75] if fresh else [0.5, -0.95]) * [s.f(t), 1]
+            v = np.array([-0.9, -0.42] if moving else [.66, .75] if fresh else [.3, .95] if prop else [0.5, -0.95]) * [s.f(t), 1]
             w = s.calm(t)
             if w > 0:
                 g = s.grip(t)[2] * [s.f(t), 1]
@@ -343,7 +371,7 @@ class NV(Actor):
         up = s.lifted(t)
         if up > 0 and arm.group == "phapsu":
             v = U(U(v) * (1 - up) + np.array([.22 * s.f(t), 1.]) * (up + .2))
-        if s.carried(t) in arms.SHEATH:
+        if s.carried(t) in arms.KEPT:
             a, g = s.hilt(t, p)
             if not s.out(t):
                 return a, a + g * arm.tip * s.k
@@ -719,6 +747,12 @@ def gripping(c, q):
 def scabbards(im, v, c, p, q0, mono=None):
     """Vỏ kiếm đeo trên người; kiếm chưa tuốt thì chuôi ló ra ở miệng vỏ."""
     kd = c.carried(q0)
+    if kd in arms.STOW:
+        if mono is None and not c.out(q0) and not (c.riding(q0) and c.mount(q0)):
+            for n in (1, 0) if arms.ARMS[kd].dual else (0,):
+                a, d = c.hilt(q0, p, n)
+                arms.stowed(im, None, kd, v.p(*a), v.p(*(a + d * 100)), v.z * c.k, c.f(q0), q0, gem(c) if kd in arms.MAGIC else None)
+        return
     broken = kd == "broken"
     if broken:
         kd = next((w for a, w in reversed(c.wpn) if w in arms.SHEATH), "sword")
@@ -875,7 +909,7 @@ def weapon(im, fx, v, c, p, q0, E):
     form = last(c.awake, q0)
     kd = last(c.wpn, q0)
     z = v.z * c.k
-    if kd in arms.SHEATH and not c.out(q0) or c.riding(q0):  # ngự kiếm thì binh khí ở dưới chân, hai tay để không
+    if kd in arms.KEPT and not c.out(q0) or c.riding(q0):  # ngự kiếm thì binh khí ở dưới chân, hai tay để không
         return
     if kd == "guns":
         for h in ("L", "R"):
@@ -888,8 +922,8 @@ def weapon(im, fx, v, c, p, q0, E):
         arm, side, calm = arms.ARMS[kd], c.f(q0), c.calm(q0)
         a, b = (np.array(v.p(*o)) for o in c.sword(q0, p))
         d = U(b - a)
-        _, slide, turn = c.pull(q0) if kd in arms.SHEATH else (0, 0, 0)
-        top = 14 + 62 * slide if turn > .97 else None  # phần lưỡi chưa ra khỏi vỏ thì khuất trong vỏ
+        _, slide, turn = c.pull(q0) if kd in arms.KEPT else (0, 0, 0)
+        top = 14 + 62 * slide if turn > .97 and kd in arms.SHEATH else None  # phần lưỡi chưa ra khỏi vỏ thì khuất trong vỏ
         if arm.dual:  # tay kia một món giống hệt, vẽ trước cho nằm phía sau
             hot = any(x <= q0 < y for x, y in c.hot)
             g = c.hilt(q0, p, 1)[1] if turn > .4 else U(U(c.dirh(q0, "L", p)) * .35 + np.array([.92 * side, -.12])) if hot else np.array([.4 * side, -.95])

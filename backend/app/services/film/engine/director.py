@@ -536,6 +536,7 @@ class Director:
                     self.on[who].eye.append((self.t, "normal"))
                     if b.get("type") != "get_up":
                         self.do_get_up({"who": who})
+                self._bring(b)
                 self._spread(self.t)
                 if b.get("target") and b.get("type") != "say":  # sắp chạm tới nhau thì bước về cùng một hàng
                     for a in [self.on[w] for w in (b.get("who"), b["target"], b.get("shield")) if w in self.on]:
@@ -703,29 +704,51 @@ class Director:
     def _armed(self, who):
         """Vũ khí đang sẵn trên tay? Kiếm còn trong vỏ thì chưa."""
         a = self.on[who]
-        return self.weapons.get(who) not in arms.SHEATH or bool(a.drawn) and a.drawn[-1][1] >= 1e9
+        return self.weapons.get(who) not in arms.KEPT or bool(a.drawn) and a.drawn[-1][1] >= 1e9
 
     def _ready(self, a, t, end):
         """Vào trận từ t tới end: kiếm còn trong vỏ thì tuốt ra."""
         a.hot.append((t, end))
+        self._take(a, t)
+
+    def _take(self, a, t):
+        """Lấy vũ khí ra tay, nếu nó còn cất trên người."""
         if self._armed(a.id):
             return
         if a.drawn and a.drawn[-1][1] > t - 6:  # vừa định tra vào vỏ thì thôi
             a.drawn[-1][1] = 1e9
             return
         a.drawn.append([t + 8, 1e9, False])
-        self.S.sfx.append((t + 7, "unsheathe", .9, 0))
+        self.S.sfx.append((t + 7, "unsheathe", .9, 0) if self.weapons.get(a.id) in arms.SHEATH else (t + 5, "cloth", .7, 0))
 
     def _sheathe(self, t):
         """Hết đánh nhau: không còn địch nào đứng đó thì tra kiếm vào vỏ."""
         for who, a in self.on.items():
-            if self.weapons.get(who) not in arms.SHEATH or not self._armed(who) or self.state[who] != "stand":
+            if self.state[who] != "stand" and not (self.state[who] == "kneel" and self.weapons.get(who) in arms.STOW):
                 continue
             if any(self.state[o] == "stand" and self._rivals(who, o) for o in self.on):
                 continue
-            a.drawn[-1][1] = t + 16
-            self.S.sfx.append((t + 14, "sheathe", .8, 0))
-            self._idle(who, t, 10)
+            self._put(a, t)
+
+    def _put(self, a, t):
+        """Cất vũ khí: kiếm tra vào vỏ, món khác khoác lên lưng, giắt hông hay giấu vào người."""
+        kd = self.weapons.get(a.id)
+        if kd not in arms.KEPT or not self._armed(a.id):
+            return
+        a.drawn[-1][1] = t + 16
+        self.S.sfx.append((t + 14, "sheathe", .8, 0) if kd in arms.SHEATH else (t + 10, "cloth", .6, 0))
+        self._idle(a.id, t, 10)
+
+    def _bring(self, b):
+        """Sắp ra đòn: món đang khoác lưng, giắt hông, giấu trong người thì lấy ra trước đã (kiếm có vỏ thì từng đòn tự lo lúc tuốt)."""
+        kind, w = b.get("type"), self.weapons.get
+        who = {"fight": (b.get("who"), b.get("target")), "shoot": (b.get("who"),), "finish": (b.get("who"),), "train": (b.get("who"),),
+               "special": (b.get("who"),) if w(b.get("who")) in arms.MAGIC else ()}.get(kind, ())
+        late = [self.on[x] for x in who if x in self.on and w(x) in arms.STOW and not self._armed(x)]
+        for a in late:
+            self._take(a, self.t)
+        if late:
+            self.t += 14
 
     def _own_hold(self, who):
         """Thế cầm riêng của từng người, giữ nguyên qua mọi cảnh."""
@@ -1250,6 +1273,19 @@ class Director:
         foe = min((o for o in self.on.values() if self._rivals(o.id, v.id) and o is not a), key=lambda o: abs(o.x(t) - v.x(t)), default=None)
         if foe and not self._rivals(a.id, v.id):  # tới từ sau lưng đồng đội, không chen vào giữa người đó và kẻ địch
             way = 1 if foe.x(t) >= v.x(t) else -1
+        else:  # chỗ định tới đã có người quỳ thì sang phía bên kia, không chồng lên họ
+            low = [o for o in self.on.values() if o not in (a, v) and self.state[o.id] != "stand"]
+            taken = lambda side: min((abs(o.x(t) - (v.x(t) - side * gap)) for o in low), default=1e9)
+            if taken(way) < 90 * a.k and taken(-way) > taken(way):
+                way = -way
+            for o in low:  # phía nào cũng có người: người đang quỳ ở phía này đứng dậy nhường chỗ
+                if self.state[o.id] == "kneel" and abs(o.x(t) - (v.x(t) - way * gap)) < 90 * a.k:
+                    self._undip(o.id, t)
+                    up = o.act(t, *self._up_from(o, "stand"), bl=8)
+                    self.state[o.id] = "stand"
+                    t = max(t, self._travel(o, up, v.x(t) - way * (gap + 175 * o.k)) - 12)
+                    self._idle(o.id, t + 12, 10)
+                    self._face(o, v, t + 13)
         goal = v.x(t) - way * gap
         if self.state[a.id] == "kneel" and abs(abs(v.x(t) - a.x(t)) - gap) > 90:  # đang quỳ mà còn xa thì đứng dậy bước tới, không trượt đi
             t = a.act(t, *self._up_from(a, "stand"), bl=8)
@@ -1336,6 +1372,9 @@ class Director:
 
     def _act_tend(self, a, v, t):
         low = self.state[v.id] != "stand"
+        for c in (a, v):  # chữa thương cần cả hai tay
+            if self.state[c.id] == "stand":
+                self._put(c, t)
         if self.state[v.id] == "down":
             t = self._struggle(v.id, t)
         self._undip(v.id, t)
@@ -2053,7 +2092,7 @@ class Director:
         a, v = self._pair(b)
         if a is None:
             return
-        S, t = self.S, self._past(a, v, self.t)
+        S, t, borrowed = self.S, self._past(a, v, self.t), None
         self._bars(0)
         self._face(a, v, t)
         self._face(v, a, t)
@@ -2074,6 +2113,9 @@ class Director:
         if old not in arms.SHOOTS and self.genre_id in ("wuxia", "fairy"):  # thời kiếm khách làm gì có súng: phóng phi đao giấu trong tay áo
             old_, old = old, "knives"
             a.wpn.append((t + 6, "knives"))
+            if not self._armed(a.id):
+                a.drawn.append([t + 6, 1e9, True])
+                borrowed = a.drawn[-1]
         else:
             old_ = old
         own = old in arms.SHOOTS  # cung, ám khí, pháp bảo thì dùng chính món đó; còn lại rút súng
@@ -2144,6 +2186,8 @@ class Director:
         else:
             self._idle(v.id, end - 4, 10)
         a.wpn.append((end + 10, self._weapon_key(old_)))
+        if borrowed:
+            borrowed[1] = end + 10
         for c in (a, v):
             c.eye.append((end, "normal"))
         self._idle(a.id, end + 8, 10)
@@ -2717,7 +2761,7 @@ class Director:
         a.hot.append((t + 6, t + 36))
         a.wpn.append((t + 14, self._weapon_key(w)))
         self.weapons[a.id] = w
-        if w in arms.SHEATH and not self._armed(a.id):  # nhận kiếm thì cầm trên tay ngắm trước đã
+        if w in arms.KEPT and not self._armed(a.id):  # nhận kiếm thì cầm trên tay ngắm trước đã
             a.drawn.append([t + 14, 1e9, True])
         self._hold(a.id, t + 14, self._own_hold(a.id))
         if w != "none":

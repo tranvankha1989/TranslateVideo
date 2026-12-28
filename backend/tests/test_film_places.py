@@ -125,6 +125,17 @@ def test_form_round_trip():
     assert again["scenes"][0]["place"] == p.places[1].id
 
 
+def test_star_in_the_corner_is_found():
+    import cv2
+    import numpy as np
+
+    img = cv2.GaussianBlur(np.random.default_rng(1).integers(0, 160, (1024, 1024, 3), np.uint8), (0, 0), 3)
+    assert deep._star(img) == 0
+    y, x = np.abs(np.mgrid[:1024, :1024] - (1024 - 56)) / 24
+    img[x ** .6 + y ** .6 < 1] = 200
+    assert 78 <= deep._star(img) <= 95
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(f) for k, f in sorted(globals().items()) if k.startswith("test_"))
 

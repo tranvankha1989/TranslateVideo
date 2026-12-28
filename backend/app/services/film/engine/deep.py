@@ -12,13 +12,14 @@ import numpy as np
 
 from .draw import OX, OY, W, Ht
 
-VERSION = "sau2"  # tăng khi đổi cách dựng chiều sâu
+VERSION = "sau3"  # tăng khi đổi cách dựng chiều sâu
 ROW = 1024        # phân tích ở cỡ này
 SHARP = 3072      # hình cất lại cao chừng này để phóng gần vẫn nét
 SCALE = 1.45      # mỗi hàng điểm (ở cỡ phân tích) bằng bao nhiêu đơn vị phim
 STAND = .71       # người đứng ở hàng này của tranh: câu lệnh vẽ dặn chừa trống 40% phía dưới
 PAD = .34         # khung phim dọc cao hơn tranh: nối thêm trời phía trên
 CLOSE = 1.4 if Ht > W else 1.15  # máy quay gần ít nhất chừng này để không nhìn ra ngoài mép tranh
+STAR = .75        # giống hình ngôi sao từ chừng này trở lên thì coi là có
 LIFT = min(250., (Ht - OY) * .62)  # nâng máy nhiều nhất chừng này: chân nhân vật còn trong khung, và quá 250 thì cảnh chìm chậm hơn người (xem draw)
 MODEL = "depth-anything/Depth-Anything-V2-Small-hf"
 
@@ -169,11 +170,30 @@ def _outdoor(img, D):
     return hz / h, eye, layers[::-1]
 
 
+def _star(img) -> int:
+    """Gemini in một ngôi sao mờ ở góc phải dưới. Trả về bề rộng dải mép phải có ngôi sao, 0 là tranh không có."""
+    h, w = img.shape[:2]
+    k = 1024 / min(h, w)
+    g = cv2.cvtColor(img[int(h - 200 / k):, int(w - 200 / k):], cv2.COLOR_BGR2GRAY)
+    g = cv2.resize(g, (200, 200), interpolation=cv2.INTER_AREA).astype(np.float32)
+    best = (0., 0)
+    for r in range(12, 41, 2):
+        y, x = np.abs(np.mgrid[-r - 3:r + 4, -r - 3:r + 4]) / r
+        t = cv2.GaussianBlur((x ** .6 + y ** .6 < 1).astype(np.float32), (0, 0), .8)
+        m = cv2.matchTemplate(g, t, cv2.TM_CCOEFF_NORMED)
+        n = np.arange(len(m))
+        m[np.abs(n[:, None] - n) > 5] = 0  # ngôi sao cách mép phải và mép dưới bằng nhau
+        _, v, _, at = cv2.minMaxLoc(m)
+        best = max(best, (v, 200 - at[0] + 1))
+    return int(np.ceil(best[1] / k)) if best[0] > STAR else 0
+
+
 def build(path: Path) -> dict:
     """Phân tích một bức tranh. Chậm (vài chục giây) nên kết quả được cất lại."""
     whole = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
     if whole is None:
         raise ValueError("Không đọc được hình bối cảnh.")
+    whole = whole[:, :whole.shape[1] - _star(whole)]
     ratio = whole.shape[1] / whole.shape[0]
     size = (round(ROW * ratio), ROW)
     img = cv2.resize(whole, size, interpolation=cv2.INTER_AREA if whole.shape[0] > ROW else cv2.INTER_CUBIC)
@@ -270,6 +290,9 @@ def prepare(image: Path, cache: Path) -> Path:
         with open(tmp, "wb") as f:
             np.savez(f, **out)
         os.replace(tmp, to)
+        for old in cache.glob(f"sau*_{image.stem}_*.npz"):  # bản dựng theo cách cũ
+            if not old.name.startswith(VERSION):
+                old.unlink(missing_ok=True)
         return to
     finally:
         lock.unlink(missing_ok=True)

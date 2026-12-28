@@ -239,7 +239,7 @@ def render_character(job):
     """Hình xem thử nhân vật (đứng, đánh, chạy)."""
     from .backgrounds import load_background
     from .director import actor_look, form_of
-    from . import gear
+    from . import arms, gear
     from .stage import NV, Canh, cape, frame
 
     art = load_background("sunset", Path(job["cache_dir"]))
@@ -251,6 +251,7 @@ def render_character(job):
         a = NV(str(x), x, 1, look, w)
         a.play(-60, *seg)
         a.hot = [(-99, 99)] if x == 0 else []
+        a.drawn = [[-99, 1e9, True]] if x == 0 and w in arms.STOW else []
         a.awake = [(0, form_of(look, job.get("form")) if x > 0 and look["forms"] else None)]  # người bên phải: hình thái đang xem
         if look.get("faces"):
             a.eye = [(0, "angry" if x == 0 else "normal")]

@@ -534,6 +534,15 @@ def pool(x, t0, k, dip, shade=1., painted=False):
         return f
 
     def back(f, fx, w, q, i):
+        """Rút tay lên rồi thì vũng nước tan dần, không nằm lì dưới chân mọi người."""
+        left = 1 - float(ss((q - dip[1] - 8) / 26))
+        if left <= 0:
+            return f
+        if left < 1:
+            return cv2.addWeighted(still(f.copy(), fx, w, q, i), left, f, 1 - left, 0)
+        return still(f, fx, w, q, i)
+
+    def still(f, fx, w, q, i):
         if painted:
             return mirror(f, fx, w, q, i)
         poly(f, shape(w, 0, -3 * k, 1.08), bgr(92, 84, 78))
