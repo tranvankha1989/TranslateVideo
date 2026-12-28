@@ -242,7 +242,7 @@ def render_character(job):
     """Hình xem thử nhân vật (đứng, đánh, chạy)."""
     from .backgrounds import load_background
     from .director import actor_look, form_of
-    from . import arms, gear
+    from . import arms, gear, pets
     from .stage import NV, Canh, cape, frame
 
     art = load_background("sunset", Path(job["cache_dir"]))
@@ -266,6 +266,8 @@ def render_character(job):
     for a in S.nv:
         a.cape = cape(a, S.CLK) if look.get("cape") else None
         gear.setup(a, S.CLK)
+        if a is S.nv[0]:  # một con là đủ, đi sau người bên trái
+            pets.setup(a, S.CLK)
     img = cv2.resize(frame(S, S.N - 2 if flies else 2), (1280, 720), interpolation=cv2.INTER_AREA)[60:660]
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 88])
     Path(job["out"]).write_bytes(buf.tobytes())

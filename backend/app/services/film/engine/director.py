@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import angles, arenas, arms, camera, closing, duels, elements, gear, genres, hands, moves, noises, props, stances, tactics, terrain, things, vfx, weather, wounds
+from . import angles, arenas, arms, camera, closing, duels, elements, gear, genres, hands, moves, noises, props, stances, tactics, terrain, things, vfx, weather, wounds, pets
 from .backgrounds import INSIDE, base, is_dark, place_key
 from .barriers import Barrier
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
@@ -94,6 +94,9 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
                     faces={k: _file(files_dir, v) for k, v in (L.get("faces") or {}).items() if _file(files_dir, v)})
     look["gear"] = [{**g, "col": bgr(*_rgb(g.get("color") or gear.GEAR[g["kind"]][1]))} for g in L.get("gear") or []
                     if look.get("body_image") or g["kind"] not in ("hat", "scarf")]  # người que đã có nón và khăn riêng
+    look["arts"] = L.get("arts") or {}
+    mate = L.get("pet") or {}
+    look["pet"] = {**mate, "image": _file(files_dir, mate.get("image"))} if _file(files_dir, mate.get("image")) else None
     if L.get("arm_image") and L.get("arm_kind") in arms.ARMS and (files_dir / L["arm_image"]).is_file():
         look.update(arm_image=str(files_dir / L["arm_image"]), arm_kind=L["arm_kind"])
     normal = look.get("body_image") or look.get("head_image")
@@ -486,7 +489,7 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
         elif who and kind == "heal":
             for m in (WOUND, POSE, SORE):
                 out.pop(who + m, None)
-        if b.get("type") == "break_weapon" and out.get(who) in arms.BREAKABLE:
+        if b.get("type") == "break_weapon" and arms.base(out.get(who)) in arms.BREAKABLE:
             out[who] = "broken"
         elif b.get("type") == "get_weapon" and who:
             out[who] = b.get("weapon") or "none"
@@ -634,6 +637,7 @@ class Director:
             if a.look.get("cape"):
                 a.cape = cape(a, S.CLK, S.wind)
             gear.setup(a, S.CLK, S.wind)
+            pets.setup(a, S.CLK)
         return S
 
     def _mark(self, b, start, hits, cams):

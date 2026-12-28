@@ -6,13 +6,6 @@ from app.schemas.film import FilmProject
 from .engine import arms, genres
 from .store import approval_hash
 
-SPECIAL = {"none": "Tay không", "guns": "Hai súng"}
-
-
-def name_of(kind: str) -> str:
-    return arms.ARMS[kind].name if kind in arms.ARMS else SPECIAL.get(kind, kind)
-
-
 def swap(project: FilmProject, new: dict[str, str]) -> None:
     """Đổi vũ khí đầu phim; khung "Nhận vũ khí" đưa lại đúng món cũ thì đổi theo, dấu duyệt của cảnh giữ nguyên."""
     old = {c.id: c.weapon for c in project.characters if c.id in new and c.weapon != new[c.id]}
@@ -39,7 +32,7 @@ async def suggest(project: FilmProject, writer) -> list[dict]:
 
     must = breaks(project)
     people = [{"id": c.id, "tên": c.name, "vai trò": ROLES.get(c.role, c.role), "vóc dáng": "trẻ em" if c.look.size == "child" else "người lớn",
-               "tính cách": c.personality, "ngoại hình": c.appearance, "đang cầm": name_of(c.weapon),
+               "tính cách": c.personality, "ngoại hình": c.appearance, "đang cầm": arms.name(c.weapon),
                "chiêu thức": [{"tên": f.name, "hệ": ELEMENTS[f.element], "diễn giải": f.describe} for f in c.look.forms],
                **({"bắt buộc": "trong phim có cảnh gãy kiếm nên phải cầm một trong: " + ", ".join(k for k in arms.BREAKABLE if k != "broken")} if c.id in must else {})}
               for c in project.characters]
@@ -51,7 +44,7 @@ async def suggest(project: FilmProject, writer) -> list[dict]:
             cid, kind = str(r.get("id") or ""), arms.find(r.get("weapon"))
             if cid not in old or kind is None or kind == "broken" and old[cid] != "broken":
                 continue
-            if cid in must and kind not in arms.BREAKABLE:
+            if cid in must and arms.base(kind) not in arms.BREAKABLE:
                 continue
             out[cid] = {"id": cid, "weapon": kind, "why": " ".join(str(r.get("why") or "").split())[:200]}
         return out

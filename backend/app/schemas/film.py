@@ -11,9 +11,9 @@ from typing_extensions import TypedDict
 
 
 def _weapon(value: str) -> str:
-    from app.services.film.engine.arms import ARMS  # nạp muộn vì gói film cần schema này
+    from app.services.film.engine.arms import ARMS, base  # nạp muộn vì gói film cần schema này
 
-    if value not in ARMS and value not in ("none", "guns"):
+    if base(value) not in ARMS and value not in ("none", "guns"):
         raise ValueError("Vũ khí này không có trong kho.")
     return value
 
@@ -89,6 +89,15 @@ class FilmGear(_Model):
         return value
 
 
+class FilmPet(_Model):
+    """Thú cưng đi theo nhân vật, xem pets.py. Chưa có hình thì chỉ có trong kịch bản, chưa hiện trong phim."""
+    name: str = Field(default="", max_length=40)
+    way: Literal["run", "fly", "shoulder"] = "run"
+    describe: str = Field(default="", max_length=400)
+    image: Optional[str] = Field(default=None, pattern=FILE_NAME)
+    size: float = Field(default=1, ge=.5, le=2.5)
+
+
 class FilmLook(_Model):
     mode: Literal["design", "head", "body"] = "design"
     size: Literal["adult", "child"] = "adult"
@@ -106,6 +115,7 @@ class FilmLook(_Model):
     cape_style: Optional[Literal["plain", "royal", "feather", "split", "bat", "flame", "star", "short"]] = None  # trống là gấu rách như bản cũ
     cape_trim: Optional[str] = Field(default=None, pattern=HEX)       # màu viền, hoa văn
     gear: list[FilmGear] = Field(default_factory=list, max_length=6)
+    pet: Optional[FilmPet] = None
     awake_image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình có dấu ấn, dùng chung cho các hình thái, cùng dáng với hình thường
     forms: list[FilmForm] = Field(default_factory=list, max_length=MAX_FORMS)
     joints: dict[str, tuple[float, float]] = Field(default_factory=dict)
@@ -293,7 +303,7 @@ class CharacterMemory(_Model):
 
 class EpisodeMemory(_Model):
     """Những điều phải nhớ sau một tập để tập sau nối đúng."""
-    characters: list[CharacterMemory] = Field(default_factory=list, max_length=20)
+    characters: list[CharacterMemory] = Field(default_factory=list, max_length=60)
     threads: Optional[list[Annotated[str, Field(max_length=300)]]] = Field(default=None, max_length=30)  # None là không nói tới
 
 
@@ -359,7 +369,7 @@ class FilmProject(_Model):
     logo: Optional[FilmLogo] = None
     outro: Optional[FilmOutro] = None
     songs: list[FilmSong] = Field(default_factory=list, max_length=60)
-    characters: list[FilmCharacter] = Field(default_factory=list, max_length=20)
+    characters: list[FilmCharacter] = Field(default_factory=list, max_length=60)
     places: list[FilmPlace] = Field(default_factory=list, max_length=60)
     episodes: list[FilmEpisode] = Field(default_factory=list, max_length=100)
     created_at: str = ""
@@ -376,6 +386,10 @@ class CreateFilmRequest(_Model):
     voice_mode: VoiceMode = "dub"
     narrator: Optional[FilmVoice] = None  # bỏ trống thì app chọn sẵn
     folder: str = Field(default="", max_length=400)  # thư mục người dùng chọn, bỏ trống là chỗ mặc định
+
+
+class HideWeaponsRequest(_Model):
+    ids: list[str] = Field(default_factory=list, max_length=200)
 
 
 class FolderRequest(_Model):
@@ -448,11 +462,12 @@ class CharacterDraft(_Model):
     address: str = Field(default="", max_length=600)
     status: str = Field(default="", max_length=600)
     weapon: Optional[Weapon] = None
+    pet: Optional[FilmPet] = None
     forms: list[FilmForm] = Field(default_factory=list, max_length=MAX_FORMS)
 
 
 class CharacterDraftsRequest(_Model):
-    characters: list[CharacterDraft] = Field(min_length=1, max_length=20)
+    characters: list[CharacterDraft] = Field(min_length=1, max_length=60)
 
 
 class VoiceSuggestRequest(_Model):
@@ -465,7 +480,7 @@ class VoiceChoice(_Model):
 
 
 class SaveVoicesRequest(_Model):
-    voices: list[VoiceChoice] = Field(min_length=1, max_length=20)
+    voices: list[VoiceChoice] = Field(min_length=1, max_length=60)
 
 
 class WeaponSuggestRequest(_Model):
@@ -478,7 +493,7 @@ class WeaponChoice(_Model):
 
 
 class SaveWeaponsRequest(_Model):
-    weapons: list[WeaponChoice] = Field(min_length=1, max_length=20)
+    weapons: list[WeaponChoice] = Field(min_length=1, max_length=60)
 
 
 class ScriptFormRequest(_Model):

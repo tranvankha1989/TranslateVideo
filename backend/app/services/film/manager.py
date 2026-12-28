@@ -17,7 +17,7 @@ from uuid import uuid4
 from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
-from . import armory, joins, load, store, timing
+from . import armory, arsenal, joins, load, store, timing
 from .engine import arms
 from .engine.director import VIEW
 from .importer import MAX_TEXT, Importer, save_plan
@@ -275,6 +275,7 @@ class FilmManager:
     # ── Tiến trình vẽ ───────────────────────────────────────────────────────
     def _worker(self, job: Optional[Job], spec: dict, work_dir: Path, part: Optional[int] = None, on_line=None) -> None:
         """Chạy một tiến trình vẽ tới khi xong (gọi trong luồng phụ)."""
+        spec = arsenal.resolve(spec)
         path = work_dir / f"viec-{spec['kind']}.json"
         if part in (None, 0):
             path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")

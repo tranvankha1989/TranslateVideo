@@ -1,5 +1,11 @@
 /** Id trong kho vũ khí (WEAPON_LIST ở options.ts), "none" hoặc "guns". */
 export type Weapon = string;
+/** Kho vũ khí của người dùng: món riêng (đánh theo món gốc), món đã xóa, các cách đánh chọn được. */
+export interface Arsenal {
+  own: { id: Weapon; name: string; base: Weapon }[];
+  hidden: Weapon[];
+  styles: Weapon[];
+}
 export type Emotion = "normal" | "calm" | "angry" | "sad" | "scared" | "surprised";
 export type BeatType =
   | "say" | "narrate" | "enter" | "leave" | "fight" | "shoot" | "special" | "finish"
@@ -96,7 +102,17 @@ export interface FilmGear {
 
 export type Angle = "front" | "back" | "low" | "high";
 
+/** Thú cưng đi theo nhân vật; chưa có hình thì chỉ có trong kịch bản. */
+export interface FilmPet {
+  name: string;
+  way: "run" | "fly" | "shoulder";
+  describe: string;
+  image: string | null;
+  size: number;
+}
+
 export interface FilmLook {
+  pet?: FilmPet | null;
   mode: "design" | "head" | "body";
   size: "adult" | "child";
   color: string;
@@ -172,6 +188,7 @@ export interface CharacterDraft {
   address: string;
   status: string;
   weapon: Weapon | null;
+  pet: FilmPet | null;
   forms: FilmForm[];
 }
 

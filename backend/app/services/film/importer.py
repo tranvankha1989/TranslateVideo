@@ -21,7 +21,7 @@ from .store import NEW_SUB_SIZE, FilmError, change, load, project_dir
 MAX_TEXT = 600_000        # chừng 120.000 từ
 BLOCK = 28_000            # số ký tự mỗi lần đưa AI đọc
 MAX_PARAGRAPH = 700
-MAX_EPISODES, MAX_CHARACTERS = 100, 20
+MAX_EPISODES, MAX_CHARACTERS = 100, 60
 CHARS_PER_MINUTE = {"full": 1000, "short": 4000}  # giữ sát kịch bản / rút gọn truyện dài
 HEADINGS = ("tập", "chương", "hồi", "phần", "episode", "chapter")
 NUMBER = r"(?:\d+|[ivxlc]+|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười|nhất|nhị|tam|cuối)"
@@ -207,7 +207,7 @@ class Importer:
     def _character(name: str, raw: dict) -> dict:
         keep = {k: raw.get(k) for k in ("gender", "size", "weapon", "hair", "hat", "beard")}
         keep["weapon"] = arms.find(keep["weapon"])
-        allowed = {"gender": ("male", "female"), "size": ("adult", "child"), "weapon": ("none", "guns", *arms.ARMS),
+        allowed = {"gender": ("male", "female"), "size": ("adult", "child"), "weapon": ("none", "guns", *arms.ARMS, *arms.OWN),
                    "hair": ("none", "white", "spiky", "top", "fire"), "hat": (True, False), "beard": (True, False)}
         clean = {k: v for k, v in keep.items() if v in allowed[k]}
         return {"name": name, "personality": str(raw.get("personality") or "")[:400], "address": str(raw.get("address") or "")[:200], **clean}

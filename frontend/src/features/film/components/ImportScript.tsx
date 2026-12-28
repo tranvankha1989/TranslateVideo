@@ -220,7 +220,7 @@ function ImportReview({ film, plan, onClose, onGone, onDone }: {
               ))}
             </div>
             {!!plan.left_out.length && (
-              <p className="text-xs text-amber-200">Mỗi phim tối đa 20 nhân vật nên chưa thêm: {plan.left_out.join(", ")}. Người kể chuyện sẽ nhắc tới họ.</p>
+              <p className="text-xs text-amber-200">Mỗi phim tối đa 60 nhân vật nên chưa thêm: {plan.left_out.join(", ")}. Người kể chuyện sẽ nhắc tới họ.</p>
             )}
           </section>
         )}

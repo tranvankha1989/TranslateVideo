@@ -561,16 +561,9 @@ def _gourd(p):
     line(f.im, f.p(14, -20), f.p(24, 4 + 3 * np.sin(p.q / 6)), RED, 4 * f.z)
 
 
-def _bow(p, R, c1, c2, w, string, glow=None):
-    a = np.linspace(-1, 1, 15)
-    limb = [(14 - R * .36 * k * k + (R * .10 if abs(k) > .9 else 0), R * k) for k in a]
-    if glow is not None:
-        p.glow(limb, 26, glow, .8)
-    p.stroke(limb, w, c1)
-    p.stroke(limb, w * .35, c2)
-    p.stroke(limb[6:9], w + 3, WOOD)
+def _string(p, ends, string, glow=None):
+    """Dây cung: thẳng khi nghỉ, kéo về tay và gài sẵn mũi tên khi giương."""
     nock = p.nock if getattr(p, "nock", None) is not None else None
-    ends = [p.p(*limb[0]), p.p(*limb[-1])]
     if nock is None:
         line(p.im, ends[0], ends[1], string, 2 * p.z)
         return
@@ -580,6 +573,17 @@ def _bow(p, R, c1, c2, w, string, glow=None):
     f = Pen(p.im, p.fx, nock, d, p.z, 1, p.q, p.E)
     f.nock = None
     missile(f, "god_bow" if glow is not None else "long_bow", np.linalg.norm(p.p(14) - nock) / p.z + 20, glow)
+
+
+def _bow(p, R, c1, c2, w, string, glow=None):
+    a = np.linspace(-1, 1, 15)
+    limb = [(14 - R * .36 * k * k + (R * .10 if abs(k) > .9 else 0), R * k) for k in a]
+    if glow is not None:
+        p.glow(limb, 26, glow, .8)
+    p.stroke(limb, w, c1)
+    p.stroke(limb, w * .35, c2)
+    p.stroke(limb[6:9], w + 3, WOOD)
+    _string(p, [p.p(*limb[0]), p.p(*limb[-1])], string, glow)
 
 
 def _crossbow(p):
@@ -856,16 +860,31 @@ def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.replace("đ", "d")) if not unicodedata.combining(c))
 
 
+# Món người dùng tự thêm: mã "own-<món gốc>-<8 số>" nói luôn cách đánh theo món nào, nên có mất hình thì phim vẫn dựng được.
+OWN: dict[str, str] = {}   # mã -> tên, do arsenal.py nạp
+HIDDEN: set[str] = set()   # món đã xóa khỏi kho: không chọn, không gợi ý nữa, phim đang dùng thì vẫn dùng
+
+
+def base(kind):
+    """Món gốc quyết định cách cầm, cách đánh, cách tung chiêu."""
+    m = re.fullmatch(r"own-([a-z_]+)-[0-9a-f]{8}", str(kind or ""))
+    return m[1] if m and m[1] in ARMS else kind
+
+
+def name(kind) -> str:
+    return OWN.get(kind) or (ARMS[base(kind)].name if base(kind) in ARMS else {"none": "Tay không", "guns": "Hai súng"}.get(kind, kind))
+
+
 @lru_cache(maxsize=1)
 def _names() -> list[tuple[str, str]]:
-    out = [(_words(n), k) for k, a in ARMS.items() for n in (a.name, *MORE.get(k, "").split("|")) if n]
+    out = [(_words(n), k) for k, n in OWN.items() if k not in HIDDEN] + [(_words(n), k) for k, a in ARMS.items() for n in (a.name, *MORE.get(k, "").split("|")) if n]
     return sorted(out, key=lambda x: -len(x[0]))  # tên dài xét trước: "ma kiếm" không bị nhận thành "kiếm"
 
 
 def find(text) -> str | None:
     """Id của vũ khí được nhắc tới (nhận cả id lẫn tên, tên không dấu thì phải đủ hai tiếng). Không thấy thì None."""
     key = str(text or "").strip().lower()
-    if key in ARMS or key in ("none", "guns"):
+    if base(key) in ARMS or key in ("none", "guns"):
         return key
     v = _words(text)
     hit = None
@@ -877,4 +896,6 @@ def find(text) -> str | None:
 
 def listing() -> str:
     """Bảng vũ khí cho biên kịch AI."""
-    return "\n".join(f"  {g}: " + ", ".join(f"{k} = {a.name}" for k, a in ARMS.items() if a.group == i) for i, g in GROUPS.items() if i != "khac")
+    own = ", ".join(f"{k} = {n} (đánh như {ARMS[base(k)].name})" for k, n in OWN.items() if k not in HIDDEN)
+    rows = [(g, ", ".join(f"{k} = {a.name}" for k, a in ARMS.items() if a.group == i and k not in HIDDEN)) for i, g in GROUPS.items() if i != "khac"]
+    return "\n".join(f"  {g}: {r}" for g, r in [("Vũ khí riêng của phim, ưu tiên khi hợp", own), *rows] if r)

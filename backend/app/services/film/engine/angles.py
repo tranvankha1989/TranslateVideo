@@ -205,7 +205,7 @@ def _weapon(f, c, J, r, s, M, side, q, back):
             hand = J["hand_b" if n else "hand_a"]
             way = np.array([.42 if n else -.42, 1.])
             a, b = to(hand), to(hand + way * 100)
-            arms.draw(f, None, kd, a, b, z, side, q, 0)
+            weapon_art.show(c.look, f, None, kd, a, b, z, side, q)
         return
     hung = arms.STOW.get(kd)
     if hung == "hide":
@@ -223,7 +223,7 @@ def _weapon(f, c, J, r, s, M, side, q, back):
             else:
                 arms.scabbard(f, None, kd, to(a), to(b), z, side, q, True, None)
         else:
-            arms.stowed(f, None, kd, to(a), to(b), z, side, q, gem(c) if kd in arms.MAGIC else None)
+            weapon_art.show(c.look, f, None, kd, to(a), to(b), z, side, q, 0, True, gem(c) if kd in arms.MAGIC else None)
 
 
 def _person(f, S, c, kind, i, q, at, px, s, flip=False, mouth=0., blur=0.):

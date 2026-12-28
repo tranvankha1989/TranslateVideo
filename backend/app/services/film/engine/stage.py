@@ -7,7 +7,7 @@ import numpy as np
 
 from .backgrounds import base as base_of
 from . import draw as D
-from . import angles, arenas, arms, closing, elements, gear, genres, hands, things, weapon_art, weather, wounds
+from . import angles, arenas, arms, closing, elements, gear, genres, hands, pets, things, weapon_art, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, EDGE, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, _reach, mix_limb, ss, swing
 from .puppet import build, draw_fist, draw_head, draw_puppet, measure
@@ -751,7 +751,8 @@ def scabbards(im, v, c, p, q0, mono=None):
         if mono is None and not c.out(q0) and not (c.riding(q0) and c.mount(q0)):
             for n in (1, 0) if arms.ARMS[kd].dual else (0,):
                 a, d = c.hilt(q0, p, n)
-                arms.stowed(im, None, kd, v.p(*a), v.p(*(a + d * 100)), v.z * c.k, c.f(q0), q0, gem(c) if kd in arms.MAGIC else None)
+                if arms.STOW[kd] != "hide":
+                    weapon_art.show(c.look, im, None, kd, v.p(*a), v.p(*(a + d * 100)), v.z * c.k, c.f(q0), q0, 0, True, gem(c) if kd in arms.MAGIC else None)
         return
     broken = kd == "broken"
     if broken:
@@ -942,7 +943,7 @@ def weapon(im, fx, v, c, p, q0, E):
             if sw > 0:
                 g = U(g * (1 - sw) + sg[2] * sw)
             o = np.array(v.p(*p[LH]))
-            arms.draw(im, fx, kd, o, o + np.array([g[0], -g[1]]) * 100 * z, z, side, q0, E, top=top)
+            weapon_art.show(c.look, im, fx, kd, o, o + np.array([g[0], -g[1]]) * 100 * z, z, side, q0, E, top=top)
         if arm.use == "palm" and calm < 1:  # tay không đánh thì pháp bảo tự bay bên vai
             float_ = np.array(v.p(*(p[NECK] + np.array([-74 * side, 34 + 8 * np.sin(q0 / 8)]) * c.k)))
             a = float_ * (1 - calm) + a * calm
@@ -959,7 +960,7 @@ def weapon(im, fx, v, c, p, q0, E):
             view = weapon_art.pick(sg[7], sg[8]) if sw > .5 else "flat"
             weapon_art.draw(im, fx, art, kd, a, b, z, side, q0, view, None if top is None else top - 14 + weapon_art.lip(art, kd), long)
         else:
-            arms.draw(im, fx, kd, a, b, z, side, q0, E, calm > .5 or any(x <= q0 < y for x, y in c.bloom), form["col"] if form else gem(c) if kd in arms.MAGIC else None, back, nock, top, long, lag)
+            weapon_art.show(c.look, im, fx, kd, a, b, z, side, q0, E, calm > .5 or any(x <= q0 < y for x, y in c.bloom), form["col"] if form else gem(c) if kd in arms.MAGIC else None, back, nock, top, long, lag)
         if gripping(c, q0) and not (hands.busy(c, q0) and "a" in hands.busy(c, q0)):
             draw_fist(im, v, c, p[RH], d, c.look)
             if sw > .5 and sg[5]:
@@ -1102,7 +1103,7 @@ def ride(f, fx, v, c, p, q, t0, off):
         base = (a + b) / 2 - d * (arm.tip - tail) * .47 * size if q <= off else a
         glow = arms.Pen(f, fx, base, d, z, side, q, 0)
         glow.glow([(-tail * size / z, 0), (arm.tip * size / z, 0)], 34, bgr(120, 220, 255), .75)
-        arms.draw(f, fx, kd, base, base + d * 100 * size, size, side, q, .3)
+        weapon_art.show(c.look, f, fx, kd, base, base + d * 100 * size, size, side, q, .3)
         return
     pen = arms.Pen(f, fx, a + U(b - a) * 40 * z, U(b - a), z * 1.45, 1, q, 0)
     pen.glow([(-10, 0), (175, 0)], 30, bgr(120, 220, 255), .9)
@@ -1254,6 +1255,9 @@ def _stage(S, i):
     for c, t0, t1, end in S.rides:
         if t0 <= q < t1 and any(c is x for x in vis):
             ride(f, fx, v, c, Ps[id(c)], q, t0, end)
+    if not ring:
+        for c in vis:
+            pets.draw(f, beside(v, c, q), c, i, False)
     for c in vis:
         p, u = Ps[id(c)], beside(v, c, q)
         hr = last(c.hair, q)
@@ -1288,6 +1292,8 @@ def _stage(S, i):
                 D.flame(f, fx, u, q, lambda t, j=j, c=c: c.at(t)[j], 1.6, 25, sd, 7, glow=0.22)
     for c in vis:
         hands.draw(f, beside(v, c, q), c, Ps[id(c)], q)
+        if not ring:
+            pets.draw(f, beside(v, c, q), c, i, True)
     if ring:
         arenas.front(S, f, v, q, ring)
     wounds.spray(f, v, q, S.blood, False)
@@ -1339,7 +1345,7 @@ def _stage(S, i):
                     tl = np.array(v.p(*(hd - d * min(190, np.linalg.norm(hd - mz)))))
                     line(f, tl, p0, bgr(190, 224, 250), 2.6 * z)
                     line(fx, tl / 2, p0 / 2, (.5, .36, .14), 7 * z)
-                arms.missile(arms.Pen(f, fx, p0, U(p1 - p0), z * (1.3 if small else 1), 1, q, 0), kind)
+                weapon_art.missile(a.look, arms.Pen(f, fx, p0, U(p1 - p0), z * (1.3 if small else 1), 1, q, 0), kind)
                 continue
             tl = hd - d * min(230, np.linalg.norm(hd - mz))
             line(f, v.p(*tl), v.p(*hd), bgr(255, 120, 40), 5 * z)

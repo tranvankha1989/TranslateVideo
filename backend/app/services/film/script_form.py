@@ -89,7 +89,7 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
     elif b.type == "train":
         more = [BROKEN[b.obstacle or "rock"][b.result == "block"]] + [f"chiêu {form(b)}"] * bool(form(b))
     elif b.type == "get_weapon":
-        more = [arms.ARMS[b.weapon].name if b.weapon in arms.ARMS else "súng" if b.weapon == "guns" else "tay không"]
+        more = [arms.name(b.weapon) if arms.base(b.weapon) in arms.ARMS else "súng" if b.weapon == "guns" else "tay không"]
     elif b.type == "give":
         more = [props.ITEMS[b.item or "pouch"][0].lower()]
     elif b.type == "awaken":
@@ -121,8 +121,9 @@ def _people(project: FilmProject, episode: FilmEpisode) -> str:
     for c in project.characters:
         w = held.get(c.id, c.weapon)
         facts = [("vai trò", ROLES.get(c.role, c.role)), ("vóc dáng", "trẻ em" if c.look.size == "child" else ""), ("tính cách", c.personality), ("xưng hô", c.address),
-                 ("hiện trạng", CONDITIONS.get(c.condition, "")), ("tình trạng", c.status), ("đang cầm", arms.ARMS[w].name if w in arms.ARMS else {"guns": "hai súng", "broken": "kiếm gãy"}.get(w, "tay không")),
+                 ("hiện trạng", CONDITIONS.get(c.condition, "")), ("tình trạng", c.status), ("đang cầm", arms.name(w) if arms.base(w) in arms.ARMS else {"guns": "hai súng", "broken": "kiếm gãy"}.get(w, "tay không")),
                  ("chiêu thức, hình thái", "; ".join(f"{m.name or ELEMENTS[m.element]} (hệ {ELEMENTS[m.element]}, {m.describe or MOVES[move_of(m.element, m.style, m.move)]})" for m in c.look.forms)),
+                 ("thú cưng luôn đi theo, không biết nói tiếng người", f"{c.look.pet.name or 'chưa đặt tên'}, {c.look.pet.describe}".strip(" ,") if c.look.pet else ""),
                  ("đang thức tỉnh", next((m.name for m in c.look.forms if m.id == held.get(c.id + AWAKE)), ""))]
         rows.append(f"- {c.name}. " + ". ".join(f"{k.capitalize()}: {v.strip(' .')}" for k, v in facts if v.strip()) + ".")
     return "\n".join(rows)
@@ -144,7 +145,8 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
         last = f"\nCẢNH CUỐI CỦA TẬP TRƯỚC (tập này nối tiếp ngay sau đó):\n{scene_text(project, s[-1], len(s))}\n"
     count = min(MAX_SCENES, story_depth.scenes_for(minutes))
     spoken = "–".join(map(str, story_depth.words_for(minutes)))
-    groups = "\n".join(f"  {g}: {', '.join(w.name for w in arms.ARMS.values() if w.group == i)}" for i, g in arms.GROUPS.items() if i != "khac")
+    groups = "\n".join(f"  {g}: {', '.join(r)}" for g, r in [("Vũ khí riêng, viết đúng tên", [n for w, n in arms.OWN.items() if w not in arms.HIDDEN]),
+                       *((g, [a.name for w, a in arms.ARMS.items() if a.group == i and w not in arms.HIDDEN]) for i, g in arms.GROUPS.items() if i != "khac")] if r)
     known = {p.id: f"- {p.name}: {'trong nhà' if p.inside else 'ngoài trời'}{', mặt nước' if p.water else ''}. {p.text}{' Đồ vỡ được: ' + ', '.join(film_places.THINGS[t] for t in p.things) + '.' if p.things else ''}" for p in project.places if not p.id.startswith("noi_")}
     used = dict.fromkeys(x.background for e in project.episodes[:k + 1] for x in e.scenes if not x.place)
     known = "\n".join([*known.values(), *(f"- {PLACES[u]}" for u in used)])

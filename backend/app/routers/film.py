@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 
 from app.services import gemini_keys
 from app.schemas.film import (
+    HideWeaponsRequest,
     AiRequest,
     ApproveRequest,
     CharacterDraftsRequest,
@@ -44,7 +45,7 @@ from app.schemas.film import (
     WeaponSuggestRequest,
     new_id,
 )
-from app.services.film import armory, casting, folders, importer, pictures, places, profiles, script_form, songs, store
+from app.services.film import armory, arsenal, casting, folders, importer, pictures, places, profiles, script_form, songs, store
 from app.services.film.engine import angles, fitting, sheet, weather
 from app.services.film.engine.deep import file_name as deep_file
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
@@ -246,8 +247,8 @@ def save_character(pid: str, character: FilmCharacter):
         k = next((k for k, c in enumerate(p.characters) if c.id == character.id), None)
         if k is not None:
             p.characters[k] = character
-        elif len(p.characters) >= 20:
-            raise FilmError("Mỗi phim tối đa 20 nhân vật.")
+        elif len(p.characters) >= 60:
+            raise FilmError("Mỗi phim tối đa 60 nhân vật.")
         else:
             p.characters.append(character)
         if voices:
@@ -516,6 +517,32 @@ async def cut_angles(pid: str, file: UploadFile = File(...)):
         return await asyncio.to_thread(work)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/arsenal")
+def get_arsenal():
+    """Kho vũ khí: món riêng đã thêm, món đã xóa, các cách đánh chọn được."""
+    return arsenal.view()
+
+
+@router.post("/arsenal")
+async def add_weapon(name: str = Form(..., max_length=40), base: str = Form(..., max_length=24), file: UploadFile = File(...)):
+    data = await file.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE:
+        raise HTTPException(400, "Hình lớn quá 15 MB.")
+    with friendly():
+        return await asyncio.to_thread(arsenal.add, name, base, data)
+
+
+@router.put("/arsenal/hidden")
+def hide_weapons(req: HideWeaponsRequest):
+    return arsenal.hide(req.ids)
+
+
+@router.get("/arsenal/{kid}.png", include_in_schema=False)
+def weapon_icon(kid: str):
+    with friendly():
+        return FileResponse(arsenal.icon(kid), headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @router.post("/projects/{pid}/songs")

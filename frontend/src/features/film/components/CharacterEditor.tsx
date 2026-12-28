@@ -8,6 +8,7 @@ import { AngleSheet } from "./AngleSheet";
 import { CharacterSheet } from "./CharacterSheet";
 import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
+import { PetEditor } from "./PetEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
 import { WeaponPicker } from "./WeaponPicker";
 import { GearEditor } from "./GearEditor";
@@ -25,6 +26,7 @@ const ICON = "icon:";
 const HAIR = { none: "Không tóc", white: "Tóc xoã", spiky: "Tóc dựng", top: "Tóc búi", fire: "Tóc lửa" };
 
 interface CharacterEditorProps {
+  film: FilmOverview;
   projectId: string;
   character: FilmCharacter;
   isNew: boolean;
@@ -34,7 +36,7 @@ interface CharacterEditorProps {
   onSaved: (p: FilmOverview) => void;
 }
 
-export function CharacterEditor({ projectId, character, isNew, narration, onClose, onSaved }: CharacterEditorProps) {
+export function CharacterEditor({ film, projectId, character, isNew, narration, onClose, onSaved }: CharacterEditorProps) {
   const [c, setC] = useState(character);
   const [preview, setPreview] = useState("");
   const [found, setFound] = useState<CharacterDraft[]>([]); // đọc được nhiều người: chờ chọn
@@ -211,7 +213,7 @@ export function CharacterEditor({ projectId, character, isNew, narration, onClos
             <Btn icon="bolt" className="self-start" aria-expanded={filling} onClick={() => setFilling(!filling)}>{filling ? "Đóng điền nhanh" : "Điền nhanh"}</Btn>
             {filling && (
               <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-                <CharacterReader projectId={projectId} onRead={onRead} />
+                <CharacterReader film={film} onRead={onRead} />
               </div>
             )}
             {!!found.length && (
@@ -322,6 +324,7 @@ export function CharacterEditor({ projectId, character, isNew, narration, onClos
               </div>
             )}
             <GearEditor character={c} onChange={setLook} />
+            <PetEditor projectId={projectId} pet={look.pet} onChange={(pet) => setLook({ pet })} />
           </section>
 
           <section className="flex flex-col gap-3">

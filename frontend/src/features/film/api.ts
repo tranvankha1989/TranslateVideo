@@ -3,7 +3,7 @@ import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
   Related,
-  AiAction, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, SceneryPlace, ScenerySlot, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
+  AiAction, Arsenal, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, SceneryPlace, ScenerySlot, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
 const BASE = `${API_BASE_URL}/api/film`;
@@ -102,6 +102,16 @@ export const filmApi = {
     return request<{ files: string[]; joints: Record<string, Point> }>(`/projects/${pid}/sheet`, "POST", form);
   },
   /** Cắt tấm góc quay thành bốn hình, theo thứ tự ANGLE_ORDER. */
+  arsenal: () => request<Arsenal>("/arsenal"),
+  addWeapon: (name: string, base: Weapon, file: File) => {
+    const form = new FormData();
+    form.append("name", name);
+    form.append("base", base);
+    form.append("file", file);
+    return request<Arsenal>("/arsenal", "POST", form);
+  },
+  hideWeapons: (ids: Weapon[]) => request<Arsenal>("/arsenal/hidden", "PUT", { ids }),
+  weaponUrl: (id: Weapon) => `${BASE}/arsenal/${id}.png`,
   cutAngles: (pid: string, file: File) => {
     const form = new FormData();
     form.append("file", file);

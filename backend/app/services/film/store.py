@@ -400,8 +400,12 @@ def _cast(project: FilmProject, ids: list[str], voices: bool) -> list:
     keep = {"id", "look"} | ({"voice"} if voices else set())
     out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
     for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
-        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "cape_style", "cape_trim", "gear", "forms", "awake_image", "faces", "angles")}
+        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "cape_style", "cape_trim", "gear", "forms", "awake_image", "faces", "angles", "pet")}
         c["look"].pop("angles_of", None)
+        if c["look"].get("pet"):  # tên và lời tả không đổi hình vẽ; chưa có hình thì coi như chưa có
+            c["look"]["pet"] = {k: c["look"]["pet"][k] for k in ("way", "image", "size")}
+            if not c["look"]["pet"]["image"]:
+                c["look"].pop("pet")
         for f in c["look"].get("forms", []):
             f.pop("describe")  # lời tả chỉ để biên kịch và người dùng đọc
             for k in ("style", "icon", "move", "thing"):

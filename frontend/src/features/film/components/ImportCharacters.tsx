@@ -2,15 +2,16 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { CHARACTER_PROMPT, formName, moveOf, MOVES, roleName, WEAPONS } from "../options";
+import { characterPrompt, formName, moveOf, MOVES, PET_WAYS, roleName, WEAPON_LIST, weaponName } from "../options";
+import { usableNames } from "../arsenal";
 import type { CharacterDraft, FilmOverview } from "../types";
 import { Btn, Icon, inputClass, Modal } from "./ui";
 
 const ACCEPT = ".txt,.md,.docx";
 
-async function copyPrompt() {
+async function copyPrompt(film: FilmOverview, wish: string) {
   try {
-    await navigator.clipboard.writeText(CHARACTER_PROMPT);
+    await navigator.clipboard.writeText(characterPrompt(film, wish, usableNames(WEAPON_LIST)));
     toast.success("Đã chép câu lệnh. Dán vào ChatGPT hoặc Gemini.");
   } catch {
     toast.error("Không chép được. Hãy thử lại.");
@@ -18,8 +19,10 @@ async function copyPrompt() {
 }
 
 /** Chép câu lệnh cho AI → dán câu trả lời (hoặc chọn file) → trả về các nhân vật đọc được. */
-export function CharacterReader({ projectId, onRead }: { projectId: string; onRead: (found: CharacterDraft[]) => void }) {
+export function CharacterReader({ film, onRead }: { film: FilmOverview; onRead: (found: CharacterDraft[]) => void }) {
   const [text, setText] = useState("");
+  const [wish, setWish] = useState("");
+  const old = film.characters.length;
   const [busy, setBusy] = useState<"" | "text" | "file">("");
   const picker = useRef<HTMLInputElement>(null);
 
@@ -27,7 +30,7 @@ export function CharacterReader({ projectId, onRead }: { projectId: string; onRe
     if (!from) return;
     setBusy(typeof from === "string" ? "text" : "file");
     try {
-      onRead((await filmApi.readCharacters(projectId, from)).characters);
+      onRead((await filmApi.readCharacters(film.id, from)).characters);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -38,8 +41,15 @@ export function CharacterReader({ projectId, onRead }: { projectId: string; onRe
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-on-surface"><b>1.</b> Chép câu lệnh, dán vào ChatGPT hoặc Gemini, thay dòng cốt truyện bằng truyện của bạn. AI thiết kế luôn kỹ năng cho từng người.</p>
-        <Btn icon="content_copy" onClick={() => void copyPrompt()}>Chép câu lệnh cho AI</Btn>
+        <label className="flex w-full flex-col gap-2 text-sm text-on-surface">
+          <span><b>1.</b> Lần này cần thêm ai? Ghi càng rõ càng đúng ý.</span>
+          <textarea rows={3} className={inputClass} value={wish} maxLength={1500} placeholder={"Ví dụ: Phần 2 lên núi tuyết. Thêm một nữ đạo sĩ giúp Tiểu Lôi, hai tên cướp đường, và một con cáo trắng làm thú cưng cho Tiểu Lôi."} onChange={(e) => setWish(e.target.value)} />
+        </label>
+        <p className="text-xs text-on-surface-variant leading-relaxed">
+          {old ? `Câu lệnh kèm sẵn cốt truyện và ${old} nhân vật đang có, dặn AI không viết lại họ. ` : "Câu lệnh kèm sẵn cốt truyện của phim. "}
+          Bỏ trống thì AI tự nghĩ. Dán câu lệnh vào ChatGPT hoặc Gemini.
+        </p>
+        <Btn icon="content_copy" onClick={() => void copyPrompt(film, wish)}>Chép câu lệnh cho AI</Btn>
       </div>
       <div className="flex flex-col gap-2">
         <label className="flex flex-col gap-2 text-sm text-on-surface">
@@ -68,7 +78,7 @@ export function ImportCharacters({ film, onDone }: { film: FilmOverview; onDone:
       <Btn icon="group_add" onClick={() => setOpen(true)}>Nhập nhiều nhân vật</Btn>
       {open && (
         <Modal title="Nhập nhiều nhân vật" onClose={() => setOpen(false)}>
-          <CharacterReader projectId={film.id} onRead={(list) => { setFound(list); setOpen(false); }} />
+          <CharacterReader film={film} onRead={(list) => { setFound(list); setOpen(false); }} />
         </Modal>
       )}
       {found && <Review film={film} found={found} onClose={() => setFound(null)} onDone={onDone} />}
@@ -79,7 +89,8 @@ export function ImportCharacters({ film, onDone }: { film: FilmOverview; onDone:
 function Review({ film, found, onClose, onDone }: {
   film: FilmOverview; found: CharacterDraft[]; onClose: () => void; onDone: (film: FilmOverview) => void;
 }) {
-  const [picked, setPicked] = useState(() => new Set(found.map((c) => c.name)));
+  // AI lỡ viết lại cả hồ sơ người đã có thì để người dùng tự chọn, tránh ghi đè
+  const [picked, setPicked] = useState(() => new Set(found.filter((c) => !c.personality || !film.characters.some((o) => o.name.toLowerCase() === c.name.toLowerCase())).map((c) => c.name)));
   const [busy, setBusy] = useState(false);
   const exists = (name: string) => film.characters.some((c) => c.name.toLowerCase() === name.toLowerCase());
 
@@ -104,7 +115,7 @@ function Review({ film, found, onClose, onDone }: {
       <div className="flex flex-col gap-3">
         {found.map((c) => {
           const on = picked.has(c.name);
-          const tags = [roleName(c.role), c.gender && (c.gender === "male" ? "Nam" : "Nữ"), c.size && (c.size === "child" ? "Trẻ em" : "Người lớn"), c.weapon && (WEAPONS[c.weapon] ?? c.weapon)].filter(Boolean);
+          const tags = [roleName(c.role), c.gender && (c.gender === "male" ? "Nam" : "Nữ"), c.size && (c.size === "child" ? "Trẻ em" : "Người lớn"), c.weapon && weaponName(c.weapon)].filter(Boolean);
           return (
             <label key={c.name} className={cn("flex gap-3 rounded-xl border p-4 cursor-pointer", on ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5")}>
               <input
@@ -122,6 +133,7 @@ function Review({ film, found, onClose, onDone }: {
                 {c.appearance && <span><b>Ngoại hình:</b> {c.appearance}</span>}
                 {c.address && <span><b>Xưng hô:</b> {c.address}</span>}
                 {c.status && <span><b>Tình trạng:</b> {c.status}</span>}
+                {c.pet && <span><b>Thú cưng:</b> {[c.pet.name, PET_WAYS[c.pet.way].toLowerCase(), c.pet.describe].filter(Boolean).join(", ")}</span>}
                 {!!c.forms.length && <span><b>Kỹ năng:</b> {c.forms.map((f) => `${formName(f)} (${MOVES[moveOf(f)].split(" (")[0].toLowerCase()})`).join(", ")}</span>}
               </span>
             </label>

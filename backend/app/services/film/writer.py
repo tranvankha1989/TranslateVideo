@@ -180,11 +180,12 @@ def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
     for c in project.characters:
         w = (weapons or {}).get(c.id, c.weapon)
         rows.append({"id": c.id, "tên": c.name, "tính cách": c.personality, "xưng hô": c.address, "tình trạng": c.status,
-                     "vóc dáng": "trẻ em" if c.look.size == "child" else "người lớn", "đang cầm": f"{w} ({arms.ARMS[w].name})" if w in arms.ARMS else w,
+                     "vóc dáng": "trẻ em" if c.look.size == "child" else "người lớn", "đang cầm": f"{w} ({arms.name(w)})" if arms.base(w) in arms.ARMS else w,
                      **({"hiện trạng": CONDITIONS[c.condition]} if c.condition else {}),
                      **({"vai trò": ROLES.get(c.role, c.role)} if c.role else {}),
                      **({"các hình thái": [{"id": m.id, "tên": m.name or ELEMENTS[m.element], "hệ": ELEMENTS[m.element], "cách ra chiêu": MOVES[move_of(m.element, m.style, m.move)],
                                                **({"diễn giải": m.describe} if m.describe else {})} for m in c.look.forms]} if c.look.forms else {}),
+                     **({"thú cưng luôn đi theo, không biết nói": f"{c.look.pet.name}. {c.look.pet.describe}"} if c.look.pet else {}),
                      **({"đang ở hình thái": weapons[c.id + AWAKE]} if c.id + AWAKE in (weapons or {}) else {})})
     return json.dumps(rows, ensure_ascii=False, indent=0)
 
@@ -376,7 +377,7 @@ def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote
                 say("Có câu thoại còn trống.", "Điền lời thoại hoặc xoá bước đó.")
             if b.type in ("say", "narrate") and len(b.text.split()) > 32:
                 say(f"Câu quá dài: \"{b.text[:60]}…\"", "Tách thành hai câu ngắn.", "low")
-            if b.type == "break_weapon" and (now.get(b.who) == "broken" or now.get(b.who) not in arms.BREAKABLE):
+            if b.type == "break_weapon" and (now.get(b.who) == "broken" or arms.base(now.get(b.who)) not in arms.BREAKABLE):
                 state = "kiếm đã gãy từ trước" if now.get(b.who) == "broken" else "không cầm kiếm"
                 say(f"{who} {state} nên không thể gãy kiếm ở đây.", "Bỏ bước gãy kiếm, hoặc cho nhận kiếm mới trước đó.")
             for word, better in diction.lapses(project.genre, b.text) if b.type in ("say", "narrate") else ():

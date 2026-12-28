@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { roleName, WEAPONS } from "../options";
+import { roleName, weaponName } from "../options";
 import type { FilmOverview, Weapon } from "../types";
 import { Btn, Modal } from "./ui";
 import { WeaponPicker } from "./WeaponPicker";
@@ -78,8 +78,8 @@ export function ChooseWeapons({ film, onDone }: ChooseWeaponsProps) {
                   <div className="flex flex-col gap-1 min-w-0">
                     <WeaponPicker value={now} onChange={(w) => pick(c.id, w)} />
                     <div className="flex flex-wrap gap-x-4 text-xs">
-                      {moved && <button type="button" className="py-1 text-primary hover:underline cursor-pointer" onClick={() => pick(c.id, c.weapon)}>Giữ món cũ: {WEAPONS[c.weapon] ?? c.weapon}</button>}
-                      {tip && now !== tip.weapon && <button type="button" className="py-1 text-primary hover:underline cursor-pointer" onClick={() => pick(c.id, tip.weapon)}>Theo AI: {WEAPONS[tip.weapon] ?? tip.weapon}</button>}
+                      {moved && <button type="button" className="py-1 text-primary hover:underline cursor-pointer" onClick={() => pick(c.id, c.weapon)}>Giữ món cũ: {weaponName(c.weapon)}</button>}
+                      {tip && now !== tip.weapon && <button type="button" className="py-1 text-primary hover:underline cursor-pointer" onClick={() => pick(c.id, tip.weapon)}>Theo AI: {weaponName(tip.weapon)}</button>}
                     </div>
                   </div>
                 </div>

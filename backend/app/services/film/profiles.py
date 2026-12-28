@@ -5,7 +5,7 @@ from typing import Optional
 
 from pydantic import ValidationError
 
-from app.schemas.film import MAX_FORMS, CharacterDraft, FilmCharacter, FilmForm, FilmLook, FilmProject
+from app.schemas.film import MAX_FORMS, CharacterDraft, FilmCharacter, FilmForm, FilmLook, FilmPet, FilmProject
 
 from .casting import catalog, fill_missing
 from .engine import arms
@@ -13,7 +13,7 @@ from .engine.elements import COLORS as ELEMENT_COLORS
 from .store import FilmError, change
 
 MAX_TEXT = 60_000
-MAX_CHARACTERS = 20
+MAX_CHARACTERS = 60
 LONG = {"role": 60, "personality": 600, "appearance": 600, "address": 600, "status": 600}
 COLORS = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"]
 LABELS = {
@@ -26,6 +26,7 @@ LABELS = {
     "address": ("cach xung ho", "xung ho"),
     "status": ("tinh trang", "tinh trang hien tai", "trang thai", "trang thai hien tai", "tinh trang luc dau phim"),
     "weapon": ("vu khi", "vu khi luc dau phim", "vu khi ban dau"),
+    "pet": ("thu cung", "thu nuoi", "linh sung", "linh thu di theo", "thu cung di theo"),
     "forms": ("ky nang va hinh thai", "hinh thai", "cac hinh thai", "thuc tinh", "ky nang", "cac ky nang"),
 }
 FIELD = {label: key for key, labels in LABELS.items() for label in labels}
@@ -66,6 +67,17 @@ def _choice(key: str, value: str) -> Optional[str]:
     if has("gay kiem", "kiem gay"):
         return "broken"
     return "none" if v.strip() in NOTHING else arms.find(value)
+
+
+def _pet(value: str) -> Optional[dict]:
+    """Tên - Cách đi theo - Ngoại hình."""
+    if _fold(value) in NOTHING:
+        return None
+    parts = [x.strip(" .") for x in re.split(r"\s+[-–—|]\s+", value) if x.strip(" .")]
+    way = lambda x: next((w for w, words in (("shoulder", ("vai",)), ("fly", ("bay",)), ("run", ("chay", "di"))) if any(f" {k} " in f" {_fold(x)} " for k in words)), None)
+    k = next((i for i, x in enumerate(parts[1:], 1) if len(x) < 40 and way(x)), None)
+    rest = [x for i, x in enumerate(parts[1:], 1) if i != k]
+    return {"name": parts[0][:40], "way": way(parts[k]) if k else way(value) or "run", "describe": ", ".join(rest)[:400]}
 
 
 def _forms(value: str) -> Optional[list[dict]]:
@@ -144,6 +156,8 @@ def parse(text: str) -> tuple[list[dict], bool]:
                 people[-1][key] = value
             elif key == "forms":
                 people[-1][key] = value
+            elif key == "pet":
+                people[-1][key] = _pet(value)
             elif value:
                 got = _choice(key, value)
                 people[-1]["odd"] = people[-1].get("odd") or got is None
@@ -163,7 +177,7 @@ def parse(text: str) -> tuple[list[dict], bool]:
             p["forms"] = got or []
     odd = any(p.pop("odd", False) for p in people)
     # đủ mục rồi thì lời chào, lời dẫn thêm của AI không đáng kể
-    return people, bool(people) and not odd and all(len(p) >= (5 if stray else 3) for p in people)
+    return people, bool(people) and not odd and all(len(p) >= (5 if stray else 3) or p.get("pet") or p.get("forms") for p in people)
 
 
 def _clean(raw: dict) -> Optional[CharacterDraft]:
@@ -181,6 +195,11 @@ def _clean(raw: dict) -> Optional[CharacterDraft]:
                 data[k] = raw[k]
             except ValidationError:
                 pass
+    if isinstance(raw.get("pet"), dict):
+        try:
+            data["pet"] = FilmPet(**{k: raw["pet"][k] for k in ("name", "way", "describe") if raw["pet"].get(k)})
+        except ValidationError:
+            pass
     data["forms"] = []
     for f in raw.get("forms") if isinstance(raw.get("forms"), list) else []:
         if isinstance(f, dict) and f.get("element") in ELEMENT_COLORS and len(data["forms"]) < MAX_FORMS:
@@ -230,11 +249,21 @@ async def _ask(text: str, writer) -> list[dict]:
         'Trả về JSON: {"characters": [{"name", "role": "vai trò trong phim, vài chữ, như Nhân vật chính, Sư phụ, Trùm cuối", "gender": "male|female hoặc trống", '
         '"size": "adult|child hoặc trống", "personality": "tối đa 600 ký tự", "appearance": "ngoại hình, tóc, trang phục, phụ kiện, màu sắc, tối đa 600 ký tự", "address": "cách xưng hô với từng người, tối đa 600 ký tự", '
         '"status": "tình trạng lúc đầu phim, tối đa 600 ký tự", "weapon": "tên vũ khí đúng như trong hồ sơ, không có thì trống", '
+        '"pet": {"name": "tên thú cưng đi theo", "way": "run chạy theo|fly bay theo|shoulder đậu vai", "describe": "loài và ngoại hình"} hoặc null, '
         '"forms": [{"element": "lightning|fire|wind|water|earth|ice|poison|light|dark|custom", "name": "tên gọi của kỹ năng", "style": "kiểu hiệu ứng lightning|fire|wind|water|earth (tia chớp, bốc cháy, vòng xoáy, dòng chảy, mảnh bay) hoặc trống", "color": "#rrggbb hoặc trống", '
         '"move": "cách tung chiêu: beam luồng chưởng|bolt phóng tia|ball ném cầu|bind trói chân|sky giáng từ trời|rain mưa rơi|spikes gai đâm lên|tornado lốc cuốn|wave sóng tràn|slash chém bay|summon triệu hồi linh thú|drop vật khổng lồ giáng xuống|clone phân thân|array trận pháp", '
         '"describe": "diễn giải chiêu tung ra như thế nào, tối đa 300 ký tự"}]}]}\n'
         "forms là các hình thái, kỹ năng theo hệ sức mạnh; hệ nào ngoài danh sách thì ghi custom, không có thì để danh sách rỗng.", .1, check)
     return data["characters"]
+
+
+def pet_of(old: Optional[FilmPet], new: Optional[FilmPet]) -> Optional[FilmPet]:
+    """Vẫn con cũ thì giữ hình, chỉ điền thêm lời tả; con khác thì thay hẳn."""
+    if new is None or not (new.name or new.describe):
+        return old
+    if old and (not new.name or old.name.casefold() == new.name.casefold()):
+        return old.model_copy(update={"way": new.way, "describe": new.describe or old.describe})
+    return new
 
 
 def merge(old: FilmCharacter, new: CharacterDraft) -> None:
@@ -248,6 +277,7 @@ def merge(old: FilmCharacter, new: CharacterDraft) -> None:
         old.gender = new.gender
     if new.size:
         old.look.size = new.size
+    old.look.pet = pet_of(old.look.pet, new.pet)
     have = {(f.element, f.name.casefold()) for f in old.look.forms}
     old.look.forms += [f for f in new.forms if (f.element, f.name.casefold()) not in have][:MAX_FORMS - len(old.look.forms)]
 

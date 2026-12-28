@@ -1,4 +1,4 @@
-import type { Ambient, Act, Air, Angle, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon } from "./types";
+import type { Ambient, Act, Air, Angle, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon, FilmPet, FilmOverview } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -179,6 +179,9 @@ export const WEAPONS: Record<Weapon, string> = {
   ...Object.fromEntries(WEAPON_LIST.map(([id, name]) => [id, name])),
 };
 
+/** Món riêng có mã "own-<món gốc>-…": chưa biết tên thì gọi theo món gốc. */
+export const weaponName = (id: Weapon): string => WEAPONS[id] ?? WEAPONS[id.split("-")[1]] ?? id;
+
 export const CONDITIONS: Record<Known, string> = { alive: "Còn sống", hurt: "Bị thương", dead: "Đã chết", missing: "Mất tích" };
 const SAID: [Known, RegExp][] = [
   ["dead", /^(chết|qua đời|hy sinh|hi sinh|tử trận|bỏ mạng|bị giết|không còn sống|mất$|mất (rồi|từ|trong|ở|vì))/],
@@ -260,6 +263,34 @@ export function newForm(have: FilmForm[]): FilmForm {
   return { id: newId("ht"), name: "", element, style: element === "custom" ? "lightning" : null, color: ELEMENTS[element].color, image: null, thing: null, move: null, describe: "", icon: null };
 }
 
+export const PET_WAYS: Record<FilmPet["way"], string> = { run: "Chạy theo sau", fly: "Bay bên cạnh", shoulder: "Đậu trên vai" };
+
+/** Vẫn con cũ thì giữ hình, con khác thì thay hẳn. */
+function petOf(old: FilmPet | null | undefined, next: FilmPet | null): FilmPet | null {
+  if (!next) return old ?? null;
+  if (old && (!next.name || old.name.toLowerCase() === next.name.toLowerCase())) return { ...old, way: next.way, describe: next.describe || old.describe };
+  return next;
+}
+
+/** Câu lệnh vẽ thú cưng. */
+export function petPrompt(pet: FilmPet): string {
+  const about = [pet.name.trim(), pet.describe.trim()].filter(Boolean).join(". ") || "một con cáo trắng nhỏ, đuôi xù";
+  const green = /xanh (lá|lục|ngọc|rêu)|màu lục/i.test(about);
+  const pose = { run: "đang đứng bằng bốn chân hoặc đang bước đi, chân chạm đất", fly: "đang bay, dang cánh hoặc lơ lửng", shoulder: "đang ngồi hoặc đậu yên, thu gọn người, chân ở dưới cùng" }[pet.way];
+  return `Vẽ MỘT con thú cưng cho phim hoạt hình của tôi. Hình vuông tỉ lệ 1:1.
+
+CON VẬT: ${about}.
+TƯ THẾ: nhìn nghiêng, cả thân và mặt quay sang bên PHẢI, ${pose}. Vẻ mặt có hồn, dễ thương hoặc oai phong tùy con vật.
+
+PHONG CÁCH: hoạt hình 2D kiếm hiệp, viền đậm sắc nét, màu phẳng, một lớp bóng.
+
+BẮT BUỘC
+- Chỉ MỘT con, đủ cả người, không bị cắt ở mép, chừa khoảng trống xung quanh.
+- Nền phẳng một màu ${green ? "hồng cánh sen rực #FF00FF" : "xanh lá rực #00FF00"} trên toàn tấm hình, không chuyển màu. Không dùng màu nền này trên con vật.
+- Không có người, không chữ, không khung, không bóng đổ, không hào quang, không khói.
+`;
+}
+
 /** Điền mục có trong file vào nhân vật đang sửa; mục file không nhắc tới giữ nguyên. */
 export function fillCharacter(c: FilmCharacter, d: CharacterDraft): FilmCharacter {
   const same = (a: FilmForm, b: FilmForm) => a.element === b.element && a.name.toLowerCase() === b.name.toLowerCase();
@@ -277,15 +308,33 @@ export function fillCharacter(c: FilmCharacter, d: CharacterDraft): FilmCharacte
     look: {
       ...c.look,
       size: d.size || c.look.size,
+      pet: petOf(c.look.pet, d.pet),
       forms: [...c.look.forms, ...d.forms.filter((f) => !c.look.forms.some((o) => same(o, f)))].slice(0, MAX_FORMS),
     },
   };
 }
 
-/** Mẫu để đưa cho ChatGPT, Gemini… viết hồ sơ nhân vật mà app đọc được ngay. */
-export const CHARACTER_PROMPT = `Viết hồ sơ nhân vật cho phim người que của tôi.
-Cốt truyện: <dán cốt truyện vào đây>
+/** Phần đầu của câu lệnh: phim đã có ai, và lần này cần thêm ai. Không nói thì AI cứ viết lại đúng dàn nhân vật cũ. */
+function castBrief(film: FilmOverview, wish: string): string {
+  const last = [...film.episodes].reverse().find((e) => e.title || e.idea);
+  const have = film.characters.map((c) => `- ${c.name}${c.role ? `, ${roleName(c.role)}` : ""}${c.status ? `. ${c.status}` : ""}${c.look.pet?.name ? `. Có thú cưng ${c.look.pet.name}` : ""}`);
+  const want = wish.trim() || (have.length ? "Tự nghĩ 2 đến 4 nhân vật mới cho phần tiếp theo của truyện, có lý do rõ ràng để xuất hiện." : "Thiết kế đủ nhân vật cho cốt truyện.");
+  return `Phim: ${film.name}
+Cốt truyện: ${film.story.trim() || "<dán cốt truyện vào đây>"}${last ? `\nTập gần nhất: ${[last.title, last.idea].filter(Boolean).join(". ")}` : ""}
 
+YÊU CẦU LẦN NÀY, quan trọng nhất: ${want}
+${have.length ? `
+PHIM ĐÃ CÓ những nhân vật sau, chỉ để bạn biết mà viết cho khớp:
+${have.join("\n")}
+- TUYỆT ĐỐI KHÔNG viết lại hồ sơ của họ, không đặt tên trùng hay gần giống họ. Chỉ viết nhân vật MỚI.
+- Nhân vật mới phải khác hẳn về ngoại hình, vũ khí, tính cách, và ghi rõ quan hệ với người đã có trong mục Cách xưng hô.
+- Chỉ khi yêu cầu ở trên nói thêm thú cưng hay kỹ năng cho người ĐÃ CÓ thì viết một khối cho người đó, chỉ gồm dòng Tên và đúng mục cần thêm.
+` : ""}`;
+}
+
+/** Mẫu để đưa cho ChatGPT, Gemini… viết hồ sơ nhân vật mà app đọc được ngay. weapons: tên các món đang có trong kho. */
+export const characterPrompt = (film: FilmOverview, wish: string, weapons: string[]) => `Viết hồ sơ nhân vật cho phim người que của tôi.
+${castBrief(film, wish)}
 Trả lời ĐÚNG mẫu dưới đây, mỗi nhân vật một khối, các khối cách nhau một dòng trống.
 Giữ nguyên tên mục trước dấu hai chấm, mỗi mục viết trên một dòng (riêng Kỹ năng thì mỗi kỹ năng một dòng), không thêm mục khác.
 
@@ -297,7 +346,8 @@ Tính cách: (1–2 câu, tối đa 600 ký tự)
 Ngoại hình: (màu da hoặc màu thân, tóc, trang phục, phụ kiện, tối đa 600 ký tự, để vẽ hình)
 Cách xưng hô: (với từng người, tối đa 600 ký tự)
 Tình trạng hiện tại: (lúc đầu phim, tối đa 600 ký tự)
-Vũ khí: (chọn một: Tay không / Hai súng / ${WEAPON_LIST.filter(([id]) => id !== "broken").map(([, name]) => name).join(" / ")}. Hợp với vai trò, ví dụ pháp sư cầm Pháp trượng, cao thủ dùng kiếm cầm Thần kiếm)
+Vũ khí: (chọn một: Tay không / Hai súng / ${weapons.join(" / ")}. Hợp với vai trò, ví dụ pháp sư cầm Pháp trượng, cao thủ dùng kiếm cầm Thần kiếm)
+Thú cưng: (con vật luôn đi theo nhân vật này, viết trên một dòng theo thứ tự: Tên - Cách đi theo - Ngoại hình. Cách đi theo chọn một: Chạy theo / Bay theo / Đậu vai. Chỉ thiết kế khi yêu cầu có nhắc tới hoặc thật hợp, còn lại ghi Không. Thú cưng KHÔNG viết thành một nhân vật riêng)
 Kỹ năng: (mỗi kỹ năng một dòng, theo thứ tự: Hệ - Tên gọi - Cách tung chiêu - Kiểu hiệu ứng - Màu - Diễn giải. Không có thì ghi Không)
   Hệ: Lôi, Hỏa, Phong, Thủy, Thổ, Băng, Độc, Quang, Ám, hoặc hệ mới do bạn nghĩ ra (Hoa, Máu, Âm Thanh…).
   Tên gọi: tên chiêu nghe hay, hợp tính cách và cốt truyện, tối đa 40 ký tự.
@@ -323,6 +373,7 @@ Ngoại hình: Thân xanh đen, băng trán trắng có hai dải bay phía sau,
 Cách xưng hô: Gọi Kiếm Tôn Vô Danh là sư phụ, xưng con. Với Tiểu Hỏa: xưng tôi, gọi cậu.
 Tình trạng hiện tại: Khỏe mạnh, đang luyện kiếm trên đảo cùng sư phụ, chưa thức tỉnh.
 Vũ khí: Trường kiếm
+Thú cưng: Tiểu Bạch - Chạy theo - Cáo trắng nhỏ, tai to, đuôi xù có chóp xanh lam, mắt tròn tinh nghịch
 Kỹ năng:
 Lôi - Lôi Long Trảm - Phóng tia - Tia chớp - #35e0ff - Dồn sét vào tay rồi bắn những tia sét giật liên hồi, đối thủ tê cứng.
 Hỏa - Liệt Dương Cầu - Ném cầu - Bốc cháy - #ff7a1e - Tụ cục lửa lớn trên đầu, ném tới đối thủ rồi nổ tung.
@@ -628,7 +679,7 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     }
     case "kneel": return `${a} quỳ xuống`;
     case "break_weapon": return `Kiếm của ${a} bị gãy`;
-    case "get_weapon": return b.weapon === "none" ? `${a} cất vũ khí` : `${a} cầm ${WEAPONS[b.weapon].toLowerCase()}`;
+    case "get_weapon": return b.weapon === "none" ? `${a} cất vũ khí` : `${a} cầm ${weaponName(b.weapon).toLowerCase()}`;
     case "give": return `${a} đưa ${ITEMS[b.item ?? "pouch"].toLowerCase()} cho ${v}`;
     case "act": return DOINGS[b.doing ?? "look"].say(a, b.target ? v : "");
     case "awaken": return form ? `${a} thức tỉnh: ${form}` : `${a} thức tỉnh`;

@@ -196,7 +196,7 @@ export default function FilmProject() {
       <FilmFrame film={film} onSave={save} />
 
       {editing && (
-        <CharacterEditor projectId={projectId} character={editing.character} isNew={editing.isNew} narration={film.voice_mode === "narration"} onClose={() => setEditing(null)} onSaved={setFilm} />
+        <CharacterEditor film={film} projectId={projectId} character={editing.character} isNew={editing.isNew} narration={film.voice_mode === "narration"} onClose={() => setEditing(null)} onSaved={setFilm} />
       )}
       {removing?.character && (
         <Confirm

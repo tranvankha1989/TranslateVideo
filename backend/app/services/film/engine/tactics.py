@@ -4,7 +4,7 @@ Mọi hàm nhận `D` là đạo diễn; `t` là lúc đòn tới đích."""
 import cv2
 import numpy as np
 
-from . import arms, draw as DR, vfx, wield
+from . import arms, draw as DR, vfx, weapon_art, wield
 from .draw import RR, TALL, U, bgr, circ, line, poly
 from .elements import tones
 from .motion import CHEST, HEAD, NECK, RH, ss
@@ -347,16 +347,16 @@ def _present(D, a, kd, t0, t1, off, size=1.15):
     def fx_(f, fx, w, q, i):
         if span[0] < q < span[1]:
             u = min(1., (q - t0) / 6, max(0., (t1 - q) / 6))
-            _treasure(f, fx, w, kd, a.at(q)[RH] + [a.f(q) * off[0], off[1] + 60 * (1 - u)], size * a.k, q)
+            _treasure(a, f, fx, w, kd, a.at(q)[RH] + [a.f(q) * off[0], off[1] + 60 * (1 - u)], size * a.k, q)
         return f
     D.S.post.append(fx_)
 
 
-def _treasure(im, fx, w, kd, o, size, q, tilt=0.):
+def _treasure(a, im, fx, w, kd, o, size, q, tilt=0.):
     """Vẽ pháp bảo ở điểm o, phóng to `size` lần; tâm món đồ đặt đúng ở o."""
     z = w.z * size
     p = np.array(w.p(*o)) + [0, 46 * z]
-    arms.draw(im, fx, kd, p, p + np.array([np.sin(tilt), -np.cos(tilt)]) * 40 * z, z, 1, q, .3)
+    weapon_art.show(a.look, im, fx, kd, p, p + np.array([np.sin(tilt), -np.cos(tilt)]) * 40 * z, z, 1, q, .3)
 
 
 def _drop(D, t, a, v, result, big, kd):
@@ -392,7 +392,7 @@ def _drop(D, t, a, v, result, big, kd):
             ov = f.copy()
             cv2.ellipse(ov, (int(c[0]), int(c[1])), (max(1, int(130 * g * w.z)), max(1, int(26 * g * w.z))), 0, 0, 360, (20, 16, 24), -1, cv2.LINE_AA)
             cv2.addWeighted(ov, .45, f, .55, 0, f)
-        _treasure(f, fx, w, kd, o, s, q)
+        _treasure(a, f, fx, w, kd, o, s, q)
         if kd == "soul_bell" and t <= q < t + 26:  # tiếng chuông lan ra thành vòng
             for k in range(3):
                 r = (q - t - 5 * k) * 26
@@ -428,7 +428,7 @@ def _orb(D, t, a, v, result, big, kd):
         o = at(q)
         if o is not None:
             vfx.path(f, fx, w, q, at, 44 if big else 34, col, 11, 1., "fire", 1)
-            _treasure(f, fx, w, kd, o, 1.7 if big else 1.35, q)
+            _treasure(a, f, fx, w, kd, o, 1.7 if big else 1.35, q)
         return f
 
     S.post += [_gather(a, t - 28, go, col), fx_, _pop(t, spot, col, .6 if big else .3, False)]
