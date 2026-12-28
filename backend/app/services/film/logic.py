@@ -87,6 +87,8 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
                 gone.discard(b.who)
             if b.type in ("get_up", "heal", "awaken"):
                 down.discard(b.who)
+            elif b.type == "pet" and b.result != "hit":  # được thú cưng chữa hoặc che cho
+                down.discard(b.target if b.result is None and b.target else b.who)
             elif b.who in down and b.type in (*ATTACK, "say", "train", "leave"):
                 out.append(f"{label(n)}: {who} vừa ngã gục mà đã nói hoặc hành động tiếp. Thêm dòng [Đứng dậy], hoặc bỏ phần sau.")
                 down.discard(b.who)

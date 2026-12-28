@@ -11,7 +11,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import diction, flow, manners, pace, pictures, places, story_depth
+from . import diction, flow, manners, mates, newcomers, pace, pictures, places, retell, story_depth
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
@@ -54,6 +54,9 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
   Có người lao ra đỡ đòn thay cho target thì thêm "shield":"id người đỡ" (người đỡ trúng đòn, target bình an; KHÔNG viết thêm bước fall cho người đỡ).
   Chiêu quét trúng cả nhóm đang đứng cạnh target thì thêm "area":true; không có area thì chỉ một người trúng.
   Thêm "form":"id hình thái của who" để ra đúng chiêu của hình thái đó (xem "cách ra chiêu" và "diễn giải"); bỏ trống thì dùng hình thái đang mang.
+- {"type":"pet","who":"id người CHỦ","target","form":"mã chiêu của thú cưng"}  thú cưng của who tự ra tay. Chiêu đánh địch: target là địch, bị trúng đòn nặng. Chiêu che chắn: target là địch,
+  địch tung chiêu vào who và con thú đỡ trọn (đừng viết thêm bước special cho đòn đó). Chiêu chữa thương: target là người được chữa, bỏ trống là chính who.
+  who đang quỳ hay gục vẫn được. Chỉ dùng khi thú cưng có mã chiêu, mỗi tập 1–2 lần vào lúc ngặt nghèo, đừng để nó giải quyết hết phần của nhân vật chính
 - {"type":"finish","who","target"}  đòn quyết định, target ngã hẳn, không dậy nữa
 - {"type":"hurt","who"}  ho ra máu, khuỵu một gối ôm vết thương (vết thương cũ tái phát, trúng độc, dùng sức quá độ)
 - {"type":"heal","who"}  được chữa lành, hết vết thương, đứng dậy
@@ -185,7 +188,7 @@ def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
                      **({"vai trò": ROLES.get(c.role, c.role)} if c.role else {}),
                      **({"các hình thái": [{"id": m.id, "tên": m.name or ELEMENTS[m.element], "hệ": ELEMENTS[m.element], "cách ra chiêu": MOVES[move_of(m.element, m.style, m.move)],
                                                **({"diễn giải": m.describe} if m.describe else {})} for m in c.look.forms]} if c.look.forms else {}),
-                     **({"thú cưng luôn đi theo, không biết nói": f"{c.look.pet.name}. {c.look.pet.describe}"} if c.look.pet else {}),
+                     **({"thú cưng luôn đi theo, không biết nói": mates.told(c), **({"mã chiêu của thú cưng": {s.id: mates.label(s) for s in c.look.pet.skills}} if c.look.pet.skills else {})} if c.look.pet else {}),
                      **({"đang ở hình thái": weapons[c.id + AWAKE]} if c.id + AWAKE in (weapons or {}) else {})})
     return json.dumps(rows, ensure_ascii=False, indent=0)
 
@@ -232,7 +235,7 @@ def _script(scenes: list[FilmScene]) -> str:
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
                 "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing", "way"), "awaken": ("who", "form"),
-                "train": ("who", "result", "form", "obstacle")}
+                "train": ("who", "result", "form", "obstacle"), "pet": ("who", "target", "form")}
         d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area", "obstacle")}} for b in d["beats"]]
         for b in d["beats"]:
             if "pics" in b:
@@ -270,6 +273,11 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         b["text"] = str(b.get("text") or "").strip()[:400]
         kind = b.get("type")
         if kind in ("say", "narrate") and not b["text"]:
+            continue
+        if kind == "pet":
+            done = mates.settle(project, b["who"], b["target"], str(b.get("form") or ""))
+            if done:
+                beats.append(FilmBeat(**done))
             continue
         if kind not in ("narrate", "wait") and not b["who"]:
             continue
@@ -385,7 +393,7 @@ def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote
             now = next_weapons(now, {"beats": [b.model_dump()]})
     for k, problem, fix in pace.notes(project, episode.scenes):
         notes.append(ReviewNote(scene_id=episode.scenes[k].id if k >= 0 else "", severity="low" if k >= 0 else "high", problem=problem[0].upper() + problem[1:], fix=fix, auto=True))
-    return notes
+    return notes + newcomers.notes(project, episode)
 
 
 def score_of(notes: list[ReviewNote]) -> float:
@@ -460,7 +468,7 @@ class Writer:
         count, (low, high) = story_depth.scenes_for(minutes), story_depth.words_for(minutes)
         data = await self._ask(
             f"Bạn là biên kịch phim hoạt hình người que Việt Nam. Viết kịch bản Tập {project.episodes.index(episode) + 1}.\n"
-            f"{_story(project, episode)}\n{_source(episode)}"
+            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{retell.guide(project, episode, idea, minutes)}{_source(episode)}"
             f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ, tiếp nối hợp lý')}\n"
             f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp ngắn hơn. Tổng thoại và lời kể khoảng {low}–{high} tiếng. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
             "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. Viết ngắn hơn là phim bị thiếu giờ.\n"
@@ -782,6 +790,7 @@ class Writer:
             "3) lời thoại gượng, sáo, khó đọc thành tiếng, tối nghĩa, cụt lủn, ai cũng nói giọng giống nhau hoặc câu nào cũng hét; câu nói lệch tình cảnh: đùa hay nói chuyện vặt khi có người bị thương hoặc nguy hiểm, nghe tin dữ mà dửng dưng, tin người lạ ngay (loại này là high); 4) hành động vô lý (người đã ngã vẫn đánh, vũ khí gãy rồi lại lành,\n"
             "người chưa vào cảnh đã nói, bị thương nặng mà cảnh sau khoẻ re không lý do, trúng chiêu mà không ai chịu hậu quả, nói nhầm đối tượng, che chở người không gặp nguy); 5) nhịp phim lê thê hoặc nhảy cóc: cảnh sau không phải hậu quả của cảnh trước, kẻ địch hay biến cố lớn ập tới không có dấu hiệu, đổi nơi chốn hay thời gian mà không ai nói, người bị đánh gục rồi không biết ra sao; 6) nội dung không phù hợp để đăng công khai hoặc\n"
             "chép nhân vật, chiêu thức của phim truyện có sẵn; 7) nếu có kịch bản gốc: sai hoặc thiếu tình tiết chính so với gốc; 8) chữ sai chính tả, nhân vật được nhắc tới mà chưa giới thiệu tên, lời hứa bị bỏ quên, nói về một tiếng động mà không có khoảng lặng nào phát ra tiếng đó.\n"
+            f"{newcomers.guide(project, episode)}"
             f"{story}KỊCH BẢN TẬP NÀY (\"{episode.title}\"):\n{_script(episode.scenes)}\n{FORMAT}\n{again}"
             'Trả về JSON: {"verdict": "nhận xét chung 1–2 câu về kịch bản hiện tại, nói thẳng, không cho điểm", '
             + ('"old": [{"n": 1, "fixed": true}], ' if asked else "") + '"notes": [{"scene_id": "id cảnh", '
@@ -830,7 +839,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Sửa kịch bản theo góp ý của người kiểm duyệt. Chỉ trả về những cảnh có thay đổi, đủ toàn bộ các bước "
             "của cảnh đó; giữ nguyên phần không bị góp ý.\n"
-            f"{_story(project, episode)}\n{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [{"id": "id cảnh cần thay", ...phân cảnh}]}', .6, check)
         by_id = {s.id: k for k, s in enumerate(episode.scenes)}
         for raw in data["scenes"]:

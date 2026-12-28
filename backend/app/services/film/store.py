@@ -336,10 +336,21 @@ def recap(e: FilmEpisode) -> str:
     return text[:1200].strip() or "chưa có tóm tắt"
 
 
+def people_at(project: FilmProject, number: int) -> list:
+    """Nhân vật như ở tập số này: thú cưng về sau mới có thì chưa có."""
+    return [c.model_copy(update={"look": c.look.model_copy(update={"pet": None})}) if c.look.pet and c.look.pet.since > number else c for c in project.characters]
+
+
+def next_number(project: FilmProject) -> int:
+    """Tập sắp viết: tập đầu tiên chưa có cảnh nào sau những tập đã viết."""
+    return next((i + 1 for i in range(len(project.episodes), 0, -1) if project.episodes[i - 1].scenes), 1)
+
+
 def before(project: FilmProject, episode: FilmEpisode) -> FilmProject:
     """Phim như lúc sắp vào tập này: viết lại tập cũ thì nhân vật chưa biết, chưa bị gì của các tập về sau."""
     k = next((i for i, e in enumerate(project.episodes) if e.id == episode.id), len(project.episodes))
     start = next((e.start for e in project.episodes[k:] if e.start), None)
+    project = project.model_copy(update={"characters": people_at(project, k + 1)})
     if start is None:
         return project
     out = project.model_copy(update={"characters": [c.model_copy() for c in project.characters], "threads": list(start.threads or [])})
@@ -396,15 +407,20 @@ def speaker(project: FilmProject, beat):
     return next((c.voice for c in project.characters if c.id == beat.who), None) if beat.type == "say" else None
 
 
-def _cast(project: FilmProject, ids: list[str], voices: bool) -> list:
+def _cast(project: FilmProject, ids: list[str], voices: bool, scene: Optional[FilmScene] = None) -> list:
     keep = {"id", "look"} | ({"voice"} if voices else set())
-    out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
+    number = next((i for i, e in enumerate(project.episodes, 1) if any(s.id == scene.id for s in e.scenes)), 999) if scene else 999
+    out = [c.model_dump(include=keep) for c in (people_at(project, number) if scene else project.characters) if c.id in ids]
     for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
         c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "cape_style", "cape_trim", "gear", "forms", "awake_image", "faces", "angles", "pet")}
         c["look"].pop("angles_of", None)
         if c["look"].get("pet"):  # tên và lời tả không đổi hình vẽ; chưa có hình thì coi như chưa có
-            c["look"]["pet"] = {k: c["look"]["pet"][k] for k in ("way", "image", "size")}
-            if not c["look"]["pet"]["image"]:
+            mate, used = c["look"]["pet"], {b.form for b in scene.beats if b.type == "pet"} if scene else set()
+            c["look"]["pet"] = {k: mate[k] for k in ("way", "image", "size")}
+            tricks = [{k: v for k, v in s.items() if k not in ("name", "describe")} for s in mate["skills"] if s["id"] in used]  # chiêu không dùng trong cảnh thì không liên quan
+            if tricks:
+                c["look"]["pet"]["skills"] = tricks
+            elif not mate["image"]:
                 c["look"].pop("pet")
         for f in c["look"].get("forms", []):
             f.pop("describe")  # lời tả chỉ để biên kịch và người dùng đọc
@@ -433,7 +449,8 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
         b.update(text=bool(b["text"].strip()), take=0)
         b.pop("sound", None)
     ids = cast_ids(scene, weapons)
-    return digest(PICTURE_VERSION, data, _cast(project, ids, False), _carried(weapons, ids), *shape(project))
+    redo = ["vai"] * any(b.doing == "touch" for b in scene.beats)  # tranh vỗ vai cũ bị kéo dài tay: chỉ các cảnh này vẽ lại
+    return digest(PICTURE_VERSION, data, _cast(project, ids, False, scene), _carried(weapons, ids), *shape(project), *redo)
 
 
 def panels_dir(project: FilmProject, scene: FilmScene, weapons: dict) -> Path:
@@ -448,7 +465,7 @@ def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[
     beats = data.pop("beats")
     for k in ("title", "context", "caption", "music"):
         data.pop(k)
-    look, out = _cast(project, ids, False), {}
+    look, out = _cast(project, ids, False, scene), {}
     for n, (b, now) in enumerate(zip(scene.beats, beats)):
         if b.type == "narrate" and b.text.strip() and any(p.place or p.sign or p.image for p in b.pics):
             state = next_weapons(weapons, {"beats": [x.model_dump() for x in scene.beats[:n]]})
@@ -499,7 +516,7 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
     one = project.voice_mode == "narration"  # một giọng: đổi giọng nhân vật không ảnh hưởng gì
     told = recent and bool(scene.caption.strip())  # từ bản 8 người kể đọc cả dòng chữ hiện trên hình
     narrator = project.narrator.model_dump() if told or any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
-    return digest(version, data, _cast(project, ids, not one), _carried(weapons, ids, (AWAKE,) if old else MARKS, seated), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
+    return digest(version, data, _cast(project, ids, not one, scene), _carried(weapons, ids, (AWAKE,) if old else MARKS, seated), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
 
 
 def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
@@ -613,6 +630,8 @@ def script_hash(episode: FilmEpisode) -> str:
 
 def episode_view(project: FilmProject, episode: FilmEpisode) -> dict:
     """Mọi thứ trang làm việc của một tập cần."""
+    from .newcomers import cards  # newcomers dùng lại store
+
     out = episode.output
     ready = out and (project_dir(project.id) / out.file).is_file()
     return {
@@ -620,6 +639,7 @@ def episode_view(project: FilmProject, episode: FilmEpisode) -> dict:
         "number": project.episodes.index(episode) + 1,
         "episode": episode.model_dump(),
         "states": scene_states(project, episode),
+        "newcomers": cards(project, episode),
         "proofed": bool(episode.proof) and episode.proof.content_hash == lines_hash(episode),
         "review_stale": bool(episode.review) and episode.review.content_hash != script_hash(episode),
         "output_url": url(project_dir(project.id) / out.file) if ready else None,

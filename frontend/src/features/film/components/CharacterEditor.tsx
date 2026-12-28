@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, isSummon, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName, SUMMONS } from "../options";
+import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, isSummon, MAX_FORMS, moveOf, MOVES, newForm, petSkillName, ROLE_IDEAS, roleName, SUMMONS } from "../options";
 import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview, Move } from "../types";
 import { AngleSheet } from "./AngleSheet";
 import { CharacterSheet } from "./CharacterSheet";
@@ -69,7 +69,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
   };
 
   // Vẽ lại hình xem thử sau khi ngừng chỉnh một chút
-  const key = JSON.stringify([{ ...look, forms: look.forms.map((f) => ({ ...f, name: "", describe: "", move: null })) }, c.weapon, shown]);
+  const key = JSON.stringify([{ ...look, forms: look.forms.map((f) => ({ ...f, name: "", describe: "", move: null })), pet: look.pet && { ...look.pet, name: "", describe: "", skills: [], since: 1 } }, c.weapon, shown]);
   const latest = useRef({ c, shown });
   useEffect(() => {
     latest.current = { c, shown };
@@ -111,12 +111,12 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
     }
   };
 
-  const playSkill = async (f: FilmForm) => {
+  const playSkill = async (f: Pick<FilmForm, "id">, name: string) => {
     setBusy(`play${f.id}`);
-    setShown(f.id);
+    if (look.forms.some((x) => x.id === f.id)) setShown(f.id);
     try {
       const { url } = await filmApi.previewCharacter(projectId, c, f.id, true);
-      setClip({ name: formName(f), url });
+      setClip({ name, url });
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -324,7 +324,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
               </div>
             )}
             <GearEditor character={c} onChange={setLook} />
-            <PetEditor projectId={projectId} pet={look.pet} onChange={(pet) => setLook({ pet })} />
+            <PetEditor projectId={projectId} episodes={film.episodes} pet={look.pet} playing={busy.startsWith("play") ? busy.slice(4) : ""} onPlay={(s) => void playSkill(s, petSkillName(s))} onChange={(pet) => setLook({ pet })} />
           </section>
 
           <section className="flex flex-col gap-3">
@@ -386,7 +386,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
                   <textarea rows={2} className={inputClass} value={f.describe} maxLength={300} placeholder="Ví dụ: đập tay xuống đất, đá trồi lên siết chân đối thủ" onChange={(e) => setForm(f.id, { describe: e.target.value })} />
                 </Field>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Btn icon="play_circle" busy={busy === `play${f.id}`} disabled={!!busy} onClick={() => void playSkill(f)}>Xem tung chiêu</Btn>
+                  <Btn icon="play_circle" busy={busy === `play${f.id}`} disabled={!!busy} onClick={() => void playSkill(f, formName(f))}>Xem tung chiêu</Btn>
                   <Btn icon="visibility" disabled={f.id === shown} onClick={() => setShown(f.id)}>{f.id === shown ? "Đang xem" : "Xem thử"}</Btn>
                   <Btn icon="add_reaction" busy={busy === `awake${ICON}${f.id}`} onClick={() => pickAwake(ICON + f.id)}>{f.icon ? "Đổi biểu tượng" : "Tải biểu tượng"}</Btn>
                   {f.icon && <Btn icon="close" onClick={() => setForm(f.id, { icon: null })}>Bỏ biểu tượng</Btn>}

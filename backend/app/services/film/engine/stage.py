@@ -1234,7 +1234,7 @@ def _stage(S, i):
     f = weather.behind(S, f, i)
     if S.props and not ring:
         things.draw(S, f, v, q)
-    vis = sorted((c for c in S.nv if last(c.vis, q)), key=lambda c: (any(t0 <= q < t1 for t0, t1, *_ in c.palms), last(c.lane, q)))  # người đặt tay lên vai bạn thì vẽ sau
+    vis = sorted((c for c in S.nv if last(c.vis, q)), key=lambda c: (any(t0 <= q < t1 and h != "own" for t0, t1, h, _ in c.palms) - any(t0 <= q < t1 and h == "own" for t0, t1, h, _ in c.palms), last(c.lane, q)))  # người đặt tay lên vai bạn thì vẽ sau
     if ring:
         vis = [c for c in vis if c in ring["who"]]
     Ps = {id(c): c.at(q) for c in vis}
@@ -1257,7 +1257,7 @@ def _stage(S, i):
             ride(f, fx, v, c, Ps[id(c)], q, t0, end)
     if not ring:
         for c in vis:
-            pets.draw(f, beside(v, c, q), c, i, False)
+            pets.draw(f, fx, beside(v, c, q), c, i, False)
     for c in vis:
         p, u = Ps[id(c)], beside(v, c, q)
         hr = last(c.hair, q)
@@ -1293,7 +1293,7 @@ def _stage(S, i):
     for c in vis:
         hands.draw(f, beside(v, c, q), c, Ps[id(c)], q)
         if not ring:
-            pets.draw(f, beside(v, c, q), c, i, True)
+            pets.draw(f, fx, beside(v, c, q), c, i, True)
     if ring:
         arenas.front(S, f, v, q, ring)
     wounds.spray(f, v, q, S.blood, False)

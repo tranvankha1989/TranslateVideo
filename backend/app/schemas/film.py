@@ -21,7 +21,7 @@ def _weapon(value: str) -> str:
 Color = str
 Weapon = Annotated[str, AfterValidator(_weapon)]
 BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "special", "finish", "fall", "get_up",
-                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train", "give", "act"]
+                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train", "give", "act", "pet"]  # pet: thú cưng của who tung chiêu form, result hit = đánh target, block = đỡ chiêu của target, trống = chữa cho target
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
 Hour = Literal["day", "dusk", "night"]
 Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red", "abyss", "ruins", "storm",
@@ -89,6 +89,18 @@ class FilmGear(_Model):
         return value
 
 
+class PetSkill(_Model):
+    """Một chiêu của thú cưng: đánh địch, che chắn cho chủ hoặc chữa thương."""
+    id: str = Field(default_factory=lambda: new_id("tc"), max_length=40, pattern=r"^[A-Za-z0-9_]+$")
+    name: str = Field(default="", max_length=40)
+    does: Literal["attack", "guard", "heal"] = "attack"
+    element: Literal["lightning", "fire", "wind", "water", "earth", "ice", "poison", "light", "dark", "custom"] = "light"
+    style: Optional[Literal["lightning", "fire", "wind", "water", "earth"]] = None
+    color: str = Field(default="#ffd633", pattern=HEX)
+    move: Optional[Move] = None  # cách tung chiêu khi đánh địch; trống là theo hệ
+    describe: str = Field(default="", max_length=300)
+
+
 class FilmPet(_Model):
     """Thú cưng đi theo nhân vật, xem pets.py. Chưa có hình thì chỉ có trong kịch bản, chưa hiện trong phim."""
     name: str = Field(default="", max_length=40)
@@ -96,6 +108,8 @@ class FilmPet(_Model):
     describe: str = Field(default="", max_length=400)
     image: Optional[str] = Field(default=None, pattern=FILE_NAME)
     size: float = Field(default=1, ge=.5, le=2.5)
+    skills: list[PetSkill] = Field(default_factory=list, max_length=4)
+    since: int = Field(default=1, ge=1, le=999)  # có mặt từ tập mấy; các tập trước đó giữ nguyên, không vẽ nó
 
 
 class FilmLook(_Model):

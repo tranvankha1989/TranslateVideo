@@ -281,8 +281,13 @@ def render_skill(job):
     from .stage import frame
 
     dummy = {"id": "nguoi_tap", "look": {"mode": "design", "color": "#5a1430"}}
-    scene = {"id": "thu", "background": "night", "beats": [
-        {"id": "b1", "type": "special", "who": job["character"]["id"], "target": dummy["id"], "result": "hit", "form": job["form"]}]}
+    me = job["character"]["id"]
+    trick = next((s for s in (job["character"]["look"].get("pet") or {}).get("skills") or [] if s["id"] == job["form"]), None)
+    beat = {"id": "b1", "type": "special", "who": me, "target": dummy["id"], "result": "hit", "form": job["form"]}
+    if trick:  # chiêu của thú cưng: chữa thương thì chủ phải đang bị thương
+        beat.update(type="pet", result={"attack": "hit", "guard": "block"}.get(trick["does"]), target=None if trick["does"] == "heal" else dummy["id"])
+    beats = [{"id": "b0", "type": "hurt", "who": me}, beat] if trick and trick["does"] == "heal" else [beat]
+    scene = {"id": "thu", "background": "night", "beats": beats}
     S, _, _ = _load_scene({**job, "scene": scene, "characters": [job["character"], dummy],
                            "weapons": {job["character"]["id"]: job["character"].get("weapon") or "none"}, "subtitles": False})
     S.bar, S.fin, S.fout = [(0, 0)], 0, 0

@@ -1,4 +1,4 @@
-import type { Ambient, Act, Air, Angle, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon, FilmPet, FilmOverview } from "./types";
+import type { Ambient, Act, Air, Angle, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon, FilmPet, PetSkill, FilmOverview } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -254,6 +254,8 @@ export const formName = (f: FilmForm) => f.name.trim() || (f.element === "custom
 
 /** Tên hình thái của một người; không rõ id thì là hình thái đầu tiên, giống lúc dựng phim. */
 export function formNameOf(c: FilmCharacter | undefined, id: string | null | undefined): string {
+  const trick = c?.look.pet?.skills.find((s) => s.id === id);
+  if (trick) return petSkillName(trick);
   const form = c?.look.forms.find((f) => f.id === id) ?? c?.look.forms[0];
   return form ? formName(form) : "";
 }
@@ -265,10 +267,32 @@ export function newForm(have: FilmForm[]): FilmForm {
 
 export const PET_WAYS: Record<FilmPet["way"], string> = { run: "Chạy theo sau", fly: "Bay bên cạnh", shoulder: "Đậu trên vai" };
 
+export const PET_DOES: Record<PetSkill["does"], string> = { attack: "Đánh địch", guard: "Che chắn cho chủ", heal: "Chữa thương" };
+export const PET_RESULT: Record<PetSkill["does"], FilmBeat["result"]> = { attack: "hit", guard: "block", heal: null };
+export const MAX_PET_SKILLS = 4;
+/** Con thú không phân thân, không bày trận. */
+export const PET_MOVES = (Object.keys(MOVES) as Move[]).filter((m) => m !== "clone" && m !== "array");
+/** Khung "Thú cưng ra tay" chọn sẵn người có con thú biết chiêu; chưa ai có thì trả về null. */
+export function petBeat(beat: FilmBeat, characters: FilmCharacter[]): FilmBeat | null {
+  const owner = [characters.find((c) => c.id === beat.who), ...characters].find((c) => c?.look.pet?.skills.length);
+  const skill = owner?.look.pet?.skills[0];
+  if (!owner || !skill) return null;
+  const foe = beat.target && beat.target !== owner.id ? beat.target : (characters.find((c) => c.id !== owner.id)?.id ?? null);
+  return { ...beat, who: owner.id, target: skill.does === "heal" ? null : foe, form: skill.id, result: PET_RESULT[skill.does] };
+}
+export const NO_PET_SKILL = "Chưa thú cưng nào có chiêu. Vào phần sửa nhân vật để thêm chiêu trước nhé.";
+export const petSkillName = (s: PetSkill) => s.name.trim() || PET_DOES[s.does];
+
+export function newPetSkill(have: PetSkill[]): PetSkill {
+  const does = (["attack", "guard", "heal"] as const).find((d) => !have.some((s) => s.does === d)) ?? "attack";
+  const element: Element = { attack: "light" as const, guard: "wind" as const, heal: "water" as const }[does];
+  return { id: newId("tc"), name: "", does, element, style: null, color: ELEMENTS[element].color, move: does === "attack" ? "beam" : null, describe: "" };
+}
+
 /** Vẫn con cũ thì giữ hình, con khác thì thay hẳn. */
 function petOf(old: FilmPet | null | undefined, next: FilmPet | null): FilmPet | null {
   if (!next) return old ?? null;
-  if (old && (!next.name || old.name.toLowerCase() === next.name.toLowerCase())) return { ...old, way: next.way, describe: next.describe || old.describe };
+  if (old && (!next.name || old.name.toLowerCase() === next.name.toLowerCase())) return { ...old, way: next.way, describe: next.describe || old.describe, skills: [...old.skills, ...next.skills.filter((s) => !old.skills.some((o) => o.name.toLowerCase() === s.name.toLowerCase()))].slice(0, MAX_PET_SKILLS) };
   return next;
 }
 
@@ -348,6 +372,7 @@ Cách xưng hô: (với từng người, tối đa 600 ký tự)
 Tình trạng hiện tại: (lúc đầu phim, tối đa 600 ký tự)
 Vũ khí: (chọn một: Tay không / Hai súng / ${weapons.join(" / ")}. Hợp với vai trò, ví dụ pháp sư cầm Pháp trượng, cao thủ dùng kiếm cầm Thần kiếm)
 Thú cưng: (con vật luôn đi theo nhân vật này, viết trên một dòng theo thứ tự: Tên - Cách đi theo - Ngoại hình. Cách đi theo chọn một: Chạy theo / Bay theo / Đậu vai. Chỉ thiết kế khi yêu cầu có nhắc tới hoặc thật hợp, còn lại ghi Không. Thú cưng KHÔNG viết thành một nhân vật riêng)
+Kỹ năng thú cưng: (1–3 dòng, viết như Kỹ năng ở dưới: Hệ - Tên gọi - Cách tung chiêu - Kiểu hiệu ứng - Màu - Diễn giải. Cách tung chiêu có thêm hai lựa chọn: Che chắn (đỡ đòn cho chủ) / Chữa thương. Con vật nhỏ mà có phép riêng, hợp với loài của nó. Không có thú cưng thì bỏ mục này)
 Kỹ năng: (mỗi kỹ năng một dòng, theo thứ tự: Hệ - Tên gọi - Cách tung chiêu - Kiểu hiệu ứng - Màu - Diễn giải. Không có thì ghi Không)
   Hệ: Lôi, Hỏa, Phong, Thủy, Thổ, Băng, Độc, Quang, Ám, hoặc hệ mới do bạn nghĩ ra (Hoa, Máu, Âm Thanh…).
   Tên gọi: tên chiêu nghe hay, hợp tính cách và cốt truyện, tối đa 40 ký tự.
@@ -374,6 +399,9 @@ Cách xưng hô: Gọi Kiếm Tôn Vô Danh là sư phụ, xưng con. Với Ti�
 Tình trạng hiện tại: Khỏe mạnh, đang luyện kiếm trên đảo cùng sư phụ, chưa thức tỉnh.
 Vũ khí: Trường kiếm
 Thú cưng: Tiểu Bạch - Chạy theo - Cáo trắng nhỏ, tai to, đuôi xù có chóp xanh lam, mắt tròn tinh nghịch
+Kỹ năng thú cưng:
+Quang - Nguyệt Hồ Pháo - Luồng chưởng - Dòng chảy - #9fd8ff - Chóp đuôi sáng rực rồi há miệng phun một luồng sáng.
+Băng - Tuyết Vĩ Thuẫn - Che chắn - Mảnh bay - #7fe0ff - Xòe đuôi thành màn băng chắn trước mặt chủ.
 Kỹ năng:
 Lôi - Lôi Long Trảm - Phóng tia - Tia chớp - #35e0ff - Dồn sét vào tay rồi bắn những tia sét giật liên hồi, đối thủ tê cứng.
 Hỏa - Liệt Dương Cầu - Ném cầu - Bốc cháy - #ff7a1e - Tụ cục lửa lớn trên đầu, ném tới đối thủ rồi nổ tung.
@@ -531,9 +559,10 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   awaken: { label: "Thức tỉnh / đổi hình thái", icon: "flare" },
   calm_down: { label: "Hết thức tỉnh", icon: "nightlight" },
   wait: { label: "Khoảng lặng", icon: "hourglass_empty" },
+  pet: { label: "Thú cưng ra tay", icon: "pets" },
 };
 
-export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "finish", "give", "act"];
+export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "finish", "give", "act", "pet"];
 export const DOINGS: Record<Doing, { label: string; say: (a: string, v: string) => string }> = {
   look: { label: "Nhìn quanh, cảnh giác", say: (a) => `${a} nhìn quanh` },
   search: { label: "Cúi xem dấu vết", say: (a) => `${a} cúi xem dấu vết` },
@@ -615,7 +644,7 @@ export function newBeat(type: BeatType, who: string | null, target: string | nul
     who: NO_ACTOR.includes(type) ? null : who,
     target: NEEDS_TARGET.includes(type) && type !== "act" ? target : null,
     weapon: type === "get_weapon" ? "sword" : "none",
-    result: type === "shoot" ? "miss" : type === "special" || type === "train" ? "hit" : null,
+    result: type === "shoot" ? "miss" : type === "pet" || type === "special" || type === "train" ? "hit" : null,
   };
 }
 
@@ -683,6 +712,7 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     case "give": return `${a} đưa ${ITEMS[b.item ?? "pouch"].toLowerCase()} cho ${v}`;
     case "act": return DOINGS[b.doing ?? "look"].say(a, b.target ? v : "");
     case "awaken": return form ? `${a} thức tỉnh: ${form}` : `${a} thức tỉnh`;
+    case "pet": return b.result === "hit" ? `Thú cưng của ${a} tung${skill} trúng ${v}` : b.result === "block" ? `${v} ra chiêu, thú cưng của ${a} tung${skill} che chắn` : `Thú cưng của ${a} tung${skill} chữa thương cho ${b.target ? v : "chủ"}`;
     case "calm_down": return `${a} trở lại bình thường`;
     case "wait": return `Khoảng lặng ${b.seconds} giây${b.sound ? `, ${SOUNDS[b.sound].toLowerCase()}` : ""}`;
   }

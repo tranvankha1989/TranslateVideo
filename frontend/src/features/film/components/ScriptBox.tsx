@@ -3,6 +3,7 @@ import { useDraft } from "@/hooks/useDraft";
 import { cn } from "@/lib/utils";
 import { formatSeconds, lengthOptions } from "../options";
 import type { EpisodeView, FilmJob, ScriptDraft } from "../types";
+import { DebutPicker } from "./DebutPicker";
 import { SceneryButton } from "./FilmScenery";
 import { OutsideWriter } from "./OutsideWriter";
 import { Btn, Confirm, Field, Icon, inputClass, Progress, Select } from "./ui";
@@ -100,7 +101,7 @@ export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, on
               />
             </details>
           )}
-          <Field label={hasSource ? "Dặn thêm biên kịch (không bắt buộc)" : "Ý tưởng"} hint={hasSource ? "AI bám sát kịch bản gốc ở trên. Chỉ ghi khi bạn muốn đổi gì đó." : "Vài câu là đủ. AI đọc các tập trước, tính cách nhân vật và chuyện còn dang dở rồi viết tiếp."}>
+          <Field label={hasSource ? "Dặn thêm biên kịch (không bắt buộc)" : "Ý tưởng"} hint={hasSource ? "AI bám sát kịch bản gốc ở trên. Chỉ ghi khi bạn muốn đổi gì đó." : `Vài câu là đủ. AI đọc các tập trước, tính cách nhân vật và chuyện còn dang dở rồi viết tiếp.${view.number > 1 ? " Đầu tập tự có đoạn tóm tắt tập trước; không muốn thì ghi “không tóm tắt”." : ""}`}>
             <textarea
               rows={hasSource ? 2 : 4}
               maxLength={3000}
@@ -110,6 +111,7 @@ export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, on
               onChange={(e) => setIdea(e.target.value)}
             />
           </Field>
+          <DebutPicker newcomers={view.newcomers} idea={idea} onIdea={setIdea} />
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Độ dài"><Select value={minutes} options={lengths} onChange={pickLength} /></Field>
             {!outside && <Btn tone="primary" icon="auto_awesome" disabled={!project.characters.length} onClick={() => (none ? onWrite(idea, Number(minutes)) : setConfirming(true))}>Viết kịch bản</Btn>}

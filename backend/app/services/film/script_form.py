@@ -5,7 +5,7 @@ from typing import Optional
 
 from app.schemas.film import FilmBeat, FilmEpisode, FilmPlace, FilmProject, FilmScene
 
-from . import diction, flow, pace, pictures, places as film_places, story_depth
+from . import diction, flow, mates, newcomers, pace, pictures, places as film_places, retell, story_depth
 from .engine import arms, doings, genres, noises, props, weather
 from .engine.elements import move_of
 from .logic import problems
@@ -41,9 +41,10 @@ SIGN_PLACE = {s: p for _, s, p in reversed(pictures.RULES)}
 NOISES = {k: v[0].lower() + v[1:] for k, v in noises.WRITTEN.items()}
 # Hành động: loại bước → tên viết trong mẫu; các cách viết khác AI hay dùng nằm ở ACTION_WORDS
 ACTIONS = {"enter": "Vào", "leave": "Rời đi", "fight": "Đánh", "shoot": "Bắn", "special": "Tung chiêu", "finish": "Đòn quyết định", "hurt": "Bị thương", "heal": "Hồi phục", "fall": "Ngã",
-           "get_up": "Đứng dậy", "kneel": "Quỳ", "train": "Luyện tập", "break_weapon": "Gãy kiếm", "get_weapon": "Nhận vũ khí", "awaken": "Thức tỉnh", "calm_down": "Hết thức tỉnh", "wait": "Im lặng", "give": "Đưa đồ"}
+           "get_up": "Đứng dậy", "kneel": "Quỳ", "train": "Luyện tập", "break_weapon": "Gãy kiếm", "get_weapon": "Nhận vũ khí", "awaken": "Thức tỉnh", "calm_down": "Hết thức tỉnh", "wait": "Im lặng", "give": "Đưa đồ", "pet": "Thú cưng"}
 DOING_WORDS = {_fold(n): k for k, (n, _, _) in doings.DOINGS.items()} | {w: k for k, (_, ws, _) in doings.DOINGS.items() for w in ws.split("|")}
 ACTION_WORDS = {w: "act" for w in DOING_WORDS} | {_fold(v): k for k, v in ACTIONS.items()} | {
+    "thu cung tung chieu": "pet", "thu cung ra tay": "pet", "linh thu": "pet",
     "vao canh": "enter", "buoc vao": "enter", "xuat hien": "enter", "ra": "leave", "roi canh": "leave", "roi di": "leave", "danh nhau": "fight", "giao dau": "fight", "tan cong": "fight", "ban ten": "shoot", "phong": "shoot",
     "tung chuong": "special", "ra chieu": "special", "ket lieu": "finish", "mo duong": "train", "pha vat can": "train", "pha cua": "train", "pha tran": "train", "nga xuong": "fall", "guc xuong": "fall", "guc": "fall", "dung len": "get_up", "quy xuong": "kneel", "chua lanh": "heal",
     "cat vu khi": "get_weapon", "doi vu khi": "get_weapon", "doi hinh thai": "awaken", "dua": "give", "trao": "give", "trao do": "give", "dua vat": "give", "trao tay": "give", "khoang lang": "wait", "lang": "wait", "nghi": "wait"}
@@ -86,6 +87,8 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
         more = [f"{b.shots} phát", "trúng" if b.result == "hit" else "trượt"]
     elif b.type == "special":
         more = [f"chiêu {form(b)}"] * bool(form(b)) + (["bị đỡ được"] if b.result == "block" else [f"{name(b.shield)} đỡ thay"] if b.shield else ["trúng cả nhóm"] if b.area else [])
+    elif b.type == "pet":
+        more = [f"chiêu {form(b)}"] * bool(form(b))
     elif b.type == "train":
         more = [BROKEN[b.obstacle or "rock"][b.result == "block"]] + [f"chiêu {form(b)}"] * bool(form(b))
     elif b.type == "get_weapon":
@@ -98,7 +101,7 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
         more = ["sang trái" if b.way == "left" else "sang phải"]
     elif b.type == "wait":
         return [f"[Im lặng] {b.seconds:g} giây" + (f", {NOISES[b.sound]}" if b.sound else "")]
-    pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish", "give") or b.type == "act" and target else who
+    pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish", "give") or b.type in ("act", "pet") and target else who
     return [f"[{doings.DOINGS[b.doing or 'look'][0] if b.type == 'act' else 'Mở đường' if b.type == 'train' and b.obstacle not in (None, 'rock') else ACTIONS[b.type]}] {', '.join([pair, *more])}"]
 
 
@@ -123,7 +126,7 @@ def _people(project: FilmProject, episode: FilmEpisode) -> str:
         facts = [("vai trò", ROLES.get(c.role, c.role)), ("vóc dáng", "trẻ em" if c.look.size == "child" else ""), ("tính cách", c.personality), ("xưng hô", c.address),
                  ("hiện trạng", CONDITIONS.get(c.condition, "")), ("tình trạng", c.status), ("đang cầm", arms.name(w) if arms.base(w) in arms.ARMS else {"guns": "hai súng", "broken": "kiếm gãy"}.get(w, "tay không")),
                  ("chiêu thức, hình thái", "; ".join(f"{m.name or ELEMENTS[m.element]} (hệ {ELEMENTS[m.element]}, {m.describe or MOVES[move_of(m.element, m.style, m.move)]})" for m in c.look.forms)),
-                 ("thú cưng luôn đi theo, không biết nói tiếng người", f"{c.look.pet.name or 'chưa đặt tên'}, {c.look.pet.describe}".strip(" ,") if c.look.pet else ""),
+                 ("thú cưng luôn đi theo, không biết nói tiếng người", mates.told(c) if c.look.pet else ""),
                  ("đang thức tỉnh", next((m.name for m in c.look.forms if m.id == held.get(c.id + AWAKE)), ""))]
         rows.append(f"- {c.name}. " + ". ".join(f"{k.capitalize()}: {v.strip(' .')}" for k, v in facts if v.strip()) + ".")
     return "\n".join(rows)
@@ -138,6 +141,13 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
     a, b, friend = good[0], bad[0], (good[1:] or bad)[0]
     skill = next((m.name for c in project.characters if c.name == a for m in c.look.forms if m.name), "")
     genre = genres.style(project.genre)
+    keeper = next((c for c in project.characters if c.look.pet and c.look.pet.skills), None)
+    pets = ""
+    if keeper:
+        s = keeper.look.pet.skills[0]
+        pets = (f"  [Thú cưng] {keeper.name}{f' → {bad[0]}' if s.does != 'heal' else ''}, chiêu {mates.label(s)}   (tên người CHỦ đứng trước. Chiêu đánh địch: địch bị trúng đòn. Chiêu che chắn: "
+                "địch tung chiêu vào chủ và con thú đỡ trọn, đừng viết thêm dòng [Tung chiêu] cho đòn đó. Chiêu chữa thương: ghi thêm → tên người được chữa nếu không phải chủ. "
+                "Chủ đang quỳ hay gục thú vẫn ra tay được. Chỉ dùng chiêu có trong hồ sơ của nó, mỗi tập 1–2 lần vào lúc ngặt nghèo, đừng để nó giải quyết hết phần của nhân vật chính)\n")
     past = "\n".join(f"- Tập {i + 1}{f' «{e.title}»' if e.title else ''}: {recap(e)}" for i, e in enumerate(project.episodes[:k]))
     last = ""
     if k and project.episodes[k - 1].scenes:
@@ -161,8 +171,8 @@ CỐT TRUYỆN CHUNG: {project.story or '(chưa ghi)'}
 
 NHÂN VẬT (viết tên đúng từng chữ, không thêm nhân vật mới; người khác thì chỉ nhắc trong lời kể):
 {_people(project, episode)}
-
-CHUYỆN ĐÃ XẢY RA Ở CÁC TẬP TRƯỚC:
+{newcomers.guide(project, episode)}
+{'' if now else retell.guide(project, episode, idea, minutes)}CHUYỆN ĐÃ XẢY RA Ở CÁC TẬP TRƯỚC:
 {past or '(đây là tập đầu)'}
 {last}
 BỐI CẢNH ĐÃ CÓ TRONG PHIM (cảnh diễn ra ở đó thì ghi lại ĐÚNG TÊN ở dòng Nơi chốn, không khai lại):
@@ -276,7 +286,7 @@ BẢNG CHỌN:
   [Tung chiêu] {a} → {b}, chiêu tên chiêu (không ghi gì là TRÚNG, {b} bị thương nặng; né được hay chặn được thì phải ghi: bị đỡ được. Hoặc ghi: {friend} đỡ thay / trúng cả nhóm)
   [Bắn] {a} → {b}, 3 phát, trúng (hoặc trượt; chỉ cho cung nỏ, ám khí, pháp bảo, súng)
   [Đòn quyết định] {a} → {b} (người sau ngã hẳn)
-  [Bị thương] {a} / [Hồi phục] {a} / [Ngã] {a} / [Đứng dậy] {a} / [Quỳ] {a}
+{pets}  [Bị thương] {a} / [Hồi phục] {a} / [Ngã] {a} / [Đứng dậy] {a} / [Quỳ] {a}
   [Luyện tập] {a}, đá vỡ, chiêu tên chiêu (hoặc đá trơ ra; đánh vào đồ vật, tập phép một mình cũng dùng dòng này)
   [Mở đường] {a}, {BROKEN["door"][0]}, chiêu tên chiêu (hoặc {BROKEN["trees"][0]} / {BROKEN["fog"][0]}: phá đúng thứ ĐANG CHẮN LỐI, đã được nhắc tới trước đó; không dùng tảng đá luyện công)
   [Thức tỉnh] {a}, tên hình thái / [Hết thức tỉnh] {a}
@@ -421,6 +431,8 @@ def _spot(project: FilmProject, value: str) -> Optional[FilmPlace]:
 def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
     people, v = [cid for _, cid in r.who(rest)], r.rest(rest)
     has = lambda *words: any(f" {w} " in v for w in words)
+    if kind == "pet":
+        return mates.settle(r.project, *[*people, None, None][:2], rest) or {"type": "pet", "who": None}
     b: dict = {"type": kind, "who": people[0] if people else None}
     if kind in ("fight", "shoot", "special", "finish", "give"):
         b["target"] = next((p for p in people[1:] if p != b["who"]), None)
@@ -543,6 +555,8 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
 
     def add(beat: dict, line: str):
         kind = beat["type"]
+        if kind == "pet" and not beat.get("who"):
+            return skip(line, "chưa rõ thú cưng của ai, hoặc con thú chưa có chiêu này")
         if kind not in ("narrate", "wait") and not beat.get("who"):
             return skip(line, "chưa rõ nhân vật nào")
         if kind in ("fight", "shoot", "special", "finish") and not beat.get("target"):

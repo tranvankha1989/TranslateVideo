@@ -2,8 +2,9 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
 import { AmbientPicker } from "./AmbientPicker";
-import { AIR, AIR_KEYS, airOf, BEATS, formatSeconds, formNameOf, INTO, newBeat, withAir } from "../options";
+import { AIR, AIR_KEYS, airOf, BEATS, formatSeconds, formNameOf, INTO, newBeat, NO_PET_SKILL, petBeat, withAir } from "../options";
 import type { BeatType, FilmBase, FilmBeat, FilmJob, FilmScene, PanelImage, ReviewNote, SceneInto, SceneMusic, SceneState } from "../types";
+import { toast } from "sonner";
 import { ComicPanel } from "./ComicPanel";
 import { MusicBox } from "./MusicBox";
 import { PlacePicker } from "./PlacePicker";
@@ -85,7 +86,9 @@ export function SceneCard(props: SceneCardProps) {
     const talk = [...scene.beats].reverse().find((b) => b.who);
     const who = talk?.target ?? talk?.who ?? project.characters[0]?.id ?? null;
     const target = (talk && talk.who !== who ? talk.who : project.characters.find((c) => c.id !== who)?.id) ?? null;
-    onChange({ beats: [...scene.beats, newBeat(type, who, target)] });
+    const beat = type === "pet" ? petBeat(newBeat(type, who, target), project.characters) : newBeat(type, who, target);
+    if (!beat) return void toast.error(NO_PET_SKILL);
+    onChange({ beats: [...scene.beats, beat] });
     setAdding(false);
   };
 

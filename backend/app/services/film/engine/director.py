@@ -97,6 +97,12 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
     look["arts"] = L.get("arts") or {}
     mate = L.get("pet") or {}
     look["pet"] = {**mate, "image": _file(files_dir, mate.get("image"))} if _file(files_dir, mate.get("image")) else None
+    look["mate"] = {k: mate[k] for k in ("way", "size") if k in mate}
+    look["tricks"] = {}
+    for m in mate.get("skills") or []:
+        el = m.get("element")
+        move = {"clone": "slash", "array": "sky"}.get(m.get("move"), m.get("move"))  # con thú không phân thân, không bày trận
+        look["tricks"][m["id"]] = {**elements.make(el, bgr(*_rgb(m.get("color"), elements.COLORS.get(el, elements.COLORS["lightning"]))), None, m.get("style"), None, move), "blade": False}
     if L.get("arm_image") and L.get("arm_kind") in arms.ARMS and (files_dir / L["arm_image"]).is_file():
         look.update(arm_image=str(files_dir / L["arm_image"]), arm_kind=L["arm_kind"])
     normal = look.get("body_image") or look.get("head_image")
@@ -252,7 +258,7 @@ def infer_foes(beats: list, known, order: list) -> set:
     side: dict[str, int] = {}
     for b in beats:
         x, y = b.get("who"), b.get("target")
-        if b.get("type") in ("special", "shoot", "finish") and x and y and x in known and y in known and x != y:
+        if (b.get("type") in ("special", "shoot", "finish") or b.get("type") == "pet" and b.get("result")) and x and y and x in known and y in known and x != y:
             side.setdefault(x, 1 - side[y] if y in side else 0)
             side.setdefault(y, 1 - side[x])
     at = [[order.index(k) for k, v in side.items() if v == n and k in order] for n in (0, 1)]
@@ -407,7 +413,7 @@ def relapses(beats: list) -> set[int]:
     hit, out = set(), set()
     for k, b in enumerate(beats):
         who, v = b.get("who"), b.get("target")
-        if b.get("type") in ("fight", "special", "shoot", "finish"):
+        if b.get("type") in ("fight", "special", "shoot", "finish") or b.get("type") == "pet" and b.get("result") == "hit":
             hit.discard(who)
             if b["type"] in ("fight", "finish") or b.get("result") != "block":
                 hit.add(v)
@@ -465,6 +471,17 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
                     group += [x for x in here if x not in (who, target) and foe(x) == foe(target)]
                 for x in group:
                     hurt(x, 2, 1, "kneel")
+        if who and kind == "pet":  # thú cưng ra tay: chủ có gục cũng không cần đứng dậy, trừ khi nó đang đỡ đòn cho chủ
+            if b.get("result") == "hit" and target:
+                out.pop(target + POSE, None)
+                out.pop(target + HONOR, None)
+                hurt(target, 2, 1, "kneel")
+            elif b.get("result") == "block":
+                for x, m in ((x, m) for x in (who, target) for m in (POSE, HONOR)):
+                    out.pop(f"{x}{m}", None)
+            elif not b.get("result"):
+                for m in (WOUND, POSE, SORE):
+                    out.pop((target or who) + m, None)
         if who and kind == "fall":
             out[who + POSE] = "kneel" if out.get(who + WOUND, 0) > 1 else "down"
         elif who and kind == "kneel":
@@ -501,6 +518,8 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
 
 
 class Director:
+    ward = None  # (chủ, chiêu) khi thú cưng đang che chắn cho chủ
+
     def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None, sub_size=100, sub_pos=0):
         self.files, self.cache, self.genre_id = files_dir, cache_dir, genre
         self.scene, self.weapons = scene, dict(weapons)
@@ -614,7 +633,7 @@ class Director:
                     for who in (b.get("who"), b.get("target")):
                         self._hold(who, start, "guard")
                 self._mark(b, start, hits, cams)
-                if b.get("type") in ("fight", "special", "shoot", "finish", "awaken") or b.get("type") == "wait" and b.get("sound") in ("gale", "thunder"):
+                if b.get("type") in ("fight", "special", "shoot", "finish", "awaken", "pet") or b.get("type") == "wait" and b.get("sound") in ("gale", "thunder"):
                     S.gusts.append((start, self.t - 20))
         S.end = max(self.t + 14, 50)
         far = noises.distant(self.scene)
@@ -653,7 +672,7 @@ class Director:
             q = self.S.shots[-1][0] + .6
         elif kind == "break_weapon":
             q = start + 19
-        elif kind in ("awaken", "train"):
+        elif kind in ("awaken", "train", "pet"):
             q = self.peak
         self.marks[b["id"]] = q
 
@@ -1654,28 +1673,37 @@ class Director:
         if self.state[v.id] == "down":
             t = self._struggle(v.id, t)
         self._undip(v.id, t)
-        t = self._beside(a, v, t, 112 * (a.k + v.k) / 2 + (26 if low else 10))
+        drawn = bool(a.look.get("body_image"))
+        gap = (118 if drawn else 112) * (a.k + v.k) / 2 + (26 if low and not drawn else 10)
+        t = self._beside(a, v, t, gap)
         if low:  # người kia đang quỳ thì cũng quỳ xuống bên cạnh, tay mới với tới vai
             t = self._bow(a, t)
         foe = any(self._rivals(o.id, v.id) and self.state[o.id] == "stand" for o in self.on.values())
         if self.state[v.id] == "stand" and not foe:  # còn địch trước mặt thì vẫn nhìn địch
             self._face(v, a, t + 12)
-        end = t + 58
         side = 1 if v.x(t) >= a.x(t) else -1
-        hand = "L" if self._armed(a.id) and self.weapons.get(a.id) not in (None, "none", "") else "R"
-        self._lay_hand(a, v, side, hand, t + 2, end)
+        self._lay_hand(a, v, side, t + 2, t + 58)
+        short = float(np.hypot(*(a.at(t + 24)[LH] - a.reach[-1][3](t + 24))))
+        if short > 5 * a.k and not low:  # tay ngắn, chưa với tới vai thì bước sát thêm chứ không nối dài tay
+            a.reach.pop(), a.palms.pop()
+            t = self._beside(a, v, t, gap - min(short, 40 * a.k))
+            self._lay_hand(a, v, side, t + 2, t + 58)
+        end = t + 58
         a.looks.append((t + 4, end, .04))
         v.looks += [(t + 10, t + 26, -.14), (t + 32, end, .08)]
         self._cam(t, "cat", lambda q: ((a.x(q) + v.x(q)) / 2, v.at(t)[HEAD][1] - 34, (2.5 if TALL else 2.6) + .003 * (q - t)))
         self.S.sfx += [(t + 10, "cloth", .5, 0), (t + 24, "cloth", .25, 0)]
         self.t = end + 4
 
-    def _lay_hand(self, a, v, side, hand, t0, t1):
+    def _lay_hand(self, a, v, side, t0, t1):
+        """Luôn dùng tay phía gần người kia: tay bên kia mọc từ bờ vai xa nên với không tới."""
         spot = lambda q: hands.shoulder(v, q, side)
-        a.reach.append((t0, t1, hand, lambda q: spot(q) + [-side * 17 * a.k, 8 * a.k]))
-        a.palms.append((t0 + 5, t1 + 3, hand, spot))
-        if hand == "R":  # tay kia buông xuôi, khỏi thò ra sau cổ tay đang đặt lên vai
-            a.reach.append((t0, t1, "L", lambda q: a.at(q, False)[HIP] + [side * 10 * a.k, -4 * a.k]))
+        if a.look.get("body_image"):  # hình vẽ có sẵn bàn tay: để chính nó vòng ra sau vai, người được đặt tay vẽ phía trước che các ngón
+            a.reach.append((t0, t1, "L", lambda q: spot(q) + [-side * 5 * a.k, (7 - 3 * np.sin(np.clip((q - t0 - 14) / 16, 0, 1) * np.pi)) * a.k]))
+            a.palms.append((t0, t1 + 3, "own", spot))
+            return
+        a.reach.append((t0, t1, "L", lambda q: spot(q) + [-side * 17 * a.k, 8 * a.k]))
+        a.palms.append((t0 + 5, t1 + 3, "L", spot))
 
     def _step_in(self, a, foe, t):
         """Nói với địch mà đồng đội đang bị thương đứng giữa thì bước lên chắn trước mặt đồng đội."""
@@ -2355,6 +2383,77 @@ class Director:
         self.state[v.id] = "down"
 
     # ── Tung chiêu ──────────────────────────────────────────────────────────
+    def do_pet(self, b):
+        """Thú cưng tung chiêu: đánh địch, che chắn cho chủ hoặc chữa thương. Chủ đang quỳ hay gục vẫn được."""
+        o = self.on.get(b.get("who")) or self._need(b.get("who"))
+        if o is None:
+            return
+        self.peak = self.t + 30
+        form = o.look["tricks"].get(b.get("form")) or next(iter(o.look["tricks"].values()), None) or {**elements.make("light"), "blade": False}
+        other = b.get("target") if b.get("target") in self.cast and b.get("target") != o.id else None
+        if not b.get("result"):
+            return self._pet_heal(o, self.on.get(other) or self._need(other) if other else o, form)
+        other = other or self._other(o.id)
+        if other and b["result"] == "block":
+            self.ward = (o, form)
+            self.do_special({"type": "special", "who": other, "target": o.id, "result": "block"})
+            self.ward = None
+        elif other:
+            self._pet_strike(o, self._need(other), form)
+
+    def _pet_strike(self, o, v, form):
+        S, t, up = self.S, self.t, self.state[o.id] == "stand"
+        self._bars(0)
+        if up:
+            self._face(o, v, t)
+        self._face(v, o, t)
+        d = 1 if v.x(t) >= o.x(t) else -1
+        room = 560 if TALL else 680
+        if abs(v.x(t) - o.x(t)) < room - 40:
+            v.move(t, t + 16, max(self.limit[0], min(self.limit[1], o.x(t) + d * room)), "out")
+            v.act(t, ("stand", 0), ("guard", 12), bl=8)
+            S.sfx.append((t + 8, "step", .5, 0))
+        c0 = t + 8
+        c1, c2 = moves.times(form["move"], c0)
+        way = o.look["mate"].get("way", "fly")
+        m = pets.Mate(o, (o.x(t) + d * 92, 0. if way == "run" else 268.), d, t, c1, c2, form["col"])
+        if up:  # chủ chỉ tay ra lệnh
+            o.aim(t + 4, c1 + 12, "R", lambda q: v.goc(min(q, c2))[CHEST])
+        o.eye += [(t, "angry"), (c2 + 50, "normal")]
+        v.eye.append((t, "wide"))
+        S.sfx.append((t, "swoosh", .6, 0))
+        self._cast_spell(m, v, form, False, elements.tones(form["col"]), c0, c1, c2, False)
+        self._cam(t, "cat", lambda q: (o.x(q) + d * 60, 190, 1.5 if TALL else 1.4))
+        self._cam(c1 - 7, "cat", lambda q: self._push([o, v], q, c1, c2))
+        S.flash.append((c2 - 2, 8, elements.tones(form["col"])[2][::-1]))
+        S.shk.append((c2, 40))
+        S.dust.append((c2, v.x(c2), 16, 420, 38, 0))
+        self._knock_down(v, c2, -d, 340)
+        self._hurt(v.id, 2, c2, d, 26, 1)
+        self.late[v.id] = c2 + 50
+        if form["kind"] == "ice":
+            v.ice = [c2 + 30, 1e9]
+            S.post.append(vfx.frozen(v, v.ice, .3, False))
+        v.eye.append((c2 + 50, "normal"))
+        self.last_speaker, self.peak, self.t = None, c1 + 12, c2 + 46
+
+    def _pet_heal(self, o, a, form):
+        t = self.t
+        d = 1 if a is o or a.x(t) >= o.x(t) else -1
+        x = a.x(t) - d * 120
+        way = o.look["mate"].get("way", "fly")
+        m = pets.Mate(o, (x, 0. if way == "run" else 230.), d, t, t + 20, t + 58, form["col"])
+        self.S.post.append(pets.bless(m, a, form["col"]))
+        self.S.sfx.append((t, "swoosh", .4, 0))
+        self.t, self.peak = t + 16, t + 38
+        self.do_heal({"who": a.id})
+        self._cams_at(t, a)
+
+    def _cams_at(self, t, a):
+        """Máy nhìn cả con thú lẫn người được chữa ngay từ lúc nó lao tới."""
+        self.S.cams = [c for c in self.S.cams if c[0] < t]
+        self._cam(t, "cat", lambda q: (a.x(q) - 40, 165, 1.55 if TALL else 1.45))
+
     def do_special(self, b):
         a, v = self._pair(b)
         if a is None:
@@ -2406,6 +2505,13 @@ class Director:
             shield.eye.append((c1 - 22, "angry"))
             S.gh.append((shield, c1 - 22, c1 - 1, (180, 210, 240)))
             S.sfx += [(c1 - 22, "swoosh", 1., 0), (c1 - 21, "cloth", .8, 0)]
+        if self.ward:
+            keeper, trick = self.ward
+            way = keeper.look["mate"].get("way", "fly")
+            m = pets.Mate(keeper, (v.x(c1) - d * 70, 0. if way == "run" else 262.), -d, c0, c1, c2, trick["col"])
+            S.post.append(pets.ward(m, v, trick["col"]))
+            S.sfx += [(c0, "swoosh", .6, 0), (c0 + 12, "cast:light", .6, 0)]
+            self.peak = c2
         self._cast_spell(a, body, form, fire, cols, c0, c1, c2, blocked, group)
         self._cam_close(t, a, 1.45, -5)
         if high:
@@ -2465,10 +2571,13 @@ class Director:
     def _cast_spell(self, a, v, form, fire, cols, c0, c1, c2, blocked, group=()):
         """Phần tụ lực, tung ra và trúng đích, dùng chung cho đánh người lẫn luyện với đá."""
         S, move = self.S, form["move"] if form else "beam"
-        a.act(c0, *stances.keys(stances.pick(a.look, a.id, form, move), c0, c1), bl=6)
-        a.hot.append((c0 - 1, c2 + 8))  # đang tung chiêu thì tay theo dáng của chiêu, không về thế cầm lúc nghỉ
+        if not isinstance(a, pets.Mate):
+            a.act(c0, *stances.keys(stances.pick(a.look, a.id, form, move), c0, c1), bl=6)
+            a.hot.append((c0 - 1, c2 + 8))  # đang tung chiêu thì tay theo dáng của chiêu, không về thế cầm lúc nghỉ
         blade = self.weapons.get(getattr(v, "id", None)) in BLADES
-        if blocked and blade:
+        if self.ward:  # thú cưng che cho rồi, chủ chỉ đứng sau màn chắn
+            blade = True
+        elif blocked and blade:
             v.play(c1 - 5, "02_09", 184, 197, 1.4, bl=4)
             v.play(c1 + 8, "02_09", 195, 196, .02, bl=4)
             self._ready(v, c0, c2 + 10)

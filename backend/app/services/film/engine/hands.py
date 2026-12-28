@@ -8,7 +8,22 @@ from .motion import LE, LH, NECK, RE, RH, ss
 def shoulder(c, q, side):
     """Đỉnh bờ vai phía người kia đang đứng. side: người kia nhìn sang phía nào (1 phải, -1 trái)."""
     p = c.at(q, False)
-    return p[NECK] + np.array([-side * 6, -25]) * c.k
+    out = 6
+    if c.look.get("body_image"):  # hình vẽ có bờ vai rộng: lùi ra tới mỏm vai
+        from .puppet import frame_of, key
+
+        out = max(out, 1.05 * max(abs(at[0]) for at in frame_of(c.look["body_image"], key(c.look.get("joints")))[3].values()))
+    return p[NECK] + np.array([-side * out, -25]) * c.k
+
+
+def cuff(c, far, tone):
+    """Màu cổ tay: theo tay áo, băng quấn trong hình vẽ cho liền với cẳng tay."""
+    if not c.look.get("body_image"):
+        return tone
+    from .puppet import _strips, key
+
+    S = _strips(c.look["body_image"], key(c.look.get("joints")), c.look.get("cape"))[0]
+    return np.array(S["fist"]["b" if far else "a"][1], float) * (.84 if far else 1)
 
 
 def skin(c, far=False):
@@ -18,7 +33,8 @@ def skin(c, far=False):
 
         joints = key(c.look.get("joints"))
         S = _strips(c.look["body_image"], joints, c.look.get("cape"))[0]
-        r, tone, ink = S["fist"]["b" if far else "a"]
+        r, _, ink = S["fist"]["b" if far else "a"]
+        tone = S["hand"]["b" if far else "a"]
         return r * frame_of(c.look["body_image"], joints)[0], np.array(tone, float) * (.84 if far else 1), np.array(ink, float)
     tone = np.array(c.c2 if far else c.c, float)
     return 10., tone, tone * .45 if tone.sum() > 240 else np.minimum(255, tone * .5 + 90)
@@ -53,6 +69,9 @@ def rest(im, v, c, p, hand, spot, q, t0):
     z = c.k * v.z
     r, pen = r * z * .95, max(1.2, 2.2 * z)
     wrist, s = np.array(v.p(*p[LH if far else RH])), np.array(v.p(*spot))
+    away = np.linalg.norm(s - wrist)
+    if away > r * 2.2:  # tay chưa với tới thì bàn tay ở nguyên đầu tay, không nối dài cổ tay ra cho tới vai
+        s = wrist + (s - wrist) / away * r * 2.2
     d = np.array([np.sign(s[0] - wrist[0]) or 1., .18])
     d /= np.linalg.norm(d)
     down = np.array([d[0] * .16, 1.])
@@ -60,7 +79,7 @@ def rest(im, v, c, p, hand, spot, q, t0):
     o = s + np.array([-d[0] * r * .30, -r * .42])
     fore = np.array(v.p(*p[LE if far else RE]))
     way = (wrist - fore) / (np.linalg.norm(wrist - fore) + 1e-6)
-    finger(im, [wrist - way * r * .4, o], r * 1.05, tone, ink, pen)  # cổ tay
+    finger(im, [wrist - way * r * .4, o], r * 1.05, cuff(c, far, tone), ink, pen)  # cổ tay
     thumb = o + np.array([-d[0] * r * .35, r * .15])
     finger(im, [thumb, thumb + np.array([-d[0] * r * .20, r * .62]), thumb + np.array([d[0] * r * .02, r * 1.05])], r * .40, tone, ink, pen)
     for n in range(3, -1, -1):
@@ -109,6 +128,8 @@ def clasp(im, v, c, p, way):
 def draw(im, v, c, p, q):
     for t0, t1, hand, spot in c.palms:
         if t0 <= q < t1:
+            if hand == "own":  # bàn tay có sẵn trong hình, người kia vẽ phía trước che các ngón
+                continue
             if hand == "LR":
                 clasp(im, v, c, p, c.f(q))
             else:
@@ -117,4 +138,4 @@ def draw(im, v, c, p, q):
 
 def busy(c, q) -> str:
     """Tay nào đang vẽ riêng nên bỏ các ngón có sẵn trong hình: "a" gần, "b" xa."""
-    return "".join({"L": "b", "R": "a"}.get(h, "ab") for t0, t1, h, _ in c.palms if t0 <= q < t1)
+    return "".join({"L": "b", "R": "a", "own": ""}.get(h, "ab") for t0, t1, h, _ in c.palms if t0 <= q < t1)

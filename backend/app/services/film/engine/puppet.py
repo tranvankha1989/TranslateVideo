@@ -452,7 +452,7 @@ def _strips(src, joints: tuple, cape=None):
     px = img[img[..., 3] > 240][:, :3]
     lum = px.astype(float).sum(1)
     ink = np.median(px[lum <= np.percentile(lum, 4)], 0) if len(px) else np.zeros(3)
-    out, fists = {}, {}
+    out, fists, hands_ = {}, {}, {}
     coat = _long_coat(img, J)
     half = int(size * .16)
     for kind, x in (("arm", "a"), ("arm", "b"), ("leg", "a"), ("leg", "b")):
@@ -511,6 +511,10 @@ def _strips(src, joints: tuple, cape=None):
             palm = float(np.percentile(span, 60)) / 2 if len(span) else thick
             tone = np.median(S.mid(3)[(S.u > n1 * .4) & (S.u < n1 + n2 * .6)][..., :3].reshape(-1, 3), 0)
             fists[x] = (float(np.clip(palm, thick * 1.05, thick * 1.7)), tone, ink)
+            skin = S.tex[S.u > n1 + n2 * .97]  # màu ngón tay, không phải màu tay áo hay băng quấn cổ tay
+            skin = skin[skin[..., 3] > 200][:, :3].astype(float)
+            skin = skin[np.linalg.norm(skin - ink, axis=1) > 40]
+            hands_[x] = np.median(skin, 0) if len(skin) > 40 else tone
         if kind == "leg":
             d = (F - K) / (np.linalg.norm(F - K) + 1e-6)
             Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -524,7 +528,9 @@ def _strips(src, joints: tuple, cape=None):
                 piece = np.dstack([img[y0:y1, x0:x1, :3], m[y0:y1, x0:x1]])
                 toe = (np.where(piece[..., 3] > 110)[1] - at[0])
                 out[f"foot_{x}"] = (piece, at, 1 if not len(toe) or toe.max() >= -toe.min() else -1, float(ys.max() - F[1]))
-    out["fist"] = fists
+    if np.linalg.norm(hands_["a"] - hands_["b"]) < 70:  # hai tay cùng màu, chỉ khác bóng đổ
+        hands_["b"] = hands_["a"]
+    out["fist"], out["hand"] = fists, hands_
     if cape is not None:  # áo choàng vẽ sẵn che mất một tay, một chân: lấy tay, chân bên kia lật sang
         tone = np.median(np.vstack([out[f"leg_{x}"].mid(3)[-int(size * .15):, :, :3].reshape(-1, 3) for x in "ab"]), 0)
         for kind in ("arm", "leg"):
@@ -896,7 +902,8 @@ def draw_fist(im, v, c, hand, grip, look, far=False):
     """Nắm tay ôm quanh chuôi vũ khí, vẽ sau vũ khí. grip = hướng chuôi trên màn hình."""
     joints = key(look.get("joints"))
     S = _strips(look["body_image"], joints, look.get("cape"))[0]
-    r, tone, ink = S["fist"]["b" if far else "a"]
+    r, _, ink = S["fist"]["b" if far else "a"]
+    tone = S["hand"]["b" if far else "a"]
     g = frame_of(look["body_image"], joints)[0] * c.k * v.z
     r, tone = r * g, tone * (.84 if far else 1)
     o, d = np.array(v.p(*hand)), np.asarray(grip, float) / (np.linalg.norm(grip) + 1e-6)

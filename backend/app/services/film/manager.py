@@ -306,7 +306,7 @@ class FilmManager:
     def _spec(self, project: FilmProject, episode, scene, weapons: dict, **more) -> dict:
         cast = set(store.cast_ids(scene, weapons))
         weapons = {k: v for k, v in weapons.items() if k != store.OLD}
-        return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in project.characters if c.id in cast],
+        return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in store.people_at(project, project.episodes.index(episode) + 1) if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
                 "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "sub_pos": episode.sub_pos, "tall": project.aspect == "portrait", "genre": project.genre, **more}
 
@@ -528,7 +528,7 @@ class FilmManager:
             job.report(f"{name}: chuẩn bị bối cảnh", span(0))
             # Tiếng chạy trước một mình để bối cảnh được cất vào đĩa, tránh 6 tiến trình cùng vẽ lại một nền
             await asyncio.to_thread(self._worker, job, {**spec, "kind": "audio"}, tmp, None, on_line)
-            if any(b.get("type") in ("special", "train") for b in (spec.get("scene") or {}).get("beats") or []):
+            if any(b.get("type") in ("special", "train", "pet") for b in (spec.get("scene") or {}).get("beats") or []):
                 try:
                     await asyncio.to_thread(self._worker, job, {**spec, "kind": "fx"}, tmp, None, on_line)
                 except RuntimeError as exc:  # thiếu lớp 3D thì cảnh dùng hiệu ứng phẳng, không bỏ dở cả tập

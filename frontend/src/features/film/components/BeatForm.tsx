@@ -1,4 +1,4 @@
-import { ARRIVALS, CONDITIONS, conditionOf, BEATS, DOINGS, EMOTIONS, formName, ITEMS, NEEDS_TARGET, NO_ACTOR, OBSTACLES, PAIRED, newBeat, SOUNDS } from "../options";
+import { ARRIVALS, CONDITIONS, conditionOf, BEATS, DOINGS, EMOTIONS, formName, ITEMS, NEEDS_TARGET, NO_ACTOR, OBSTACLES, PAIRED, NO_PET_SKILL, petBeat, PET_RESULT, petSkillName, newBeat, SOUNDS } from "../options";
 import type { Arrival, BeatType, Doing, FilmBase, FilmBeat, Obstacle } from "../types";
 import { toast } from "sonner";
 import { playSound } from "../api";
@@ -25,9 +25,18 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
 
   const forms = characters.find((c) => c.id === beat.who)?.look.forms ?? [];
 
+  const tricks = characters.find((c) => c.id === beat.who)?.look.pet?.skills ?? [];
+  const trick = tricks.find((s) => s.id === beat.form) ?? tricks[0];
+
   const setType = (type: BeatType) => {
     const other = characters.find((c) => c.id !== beat.who)?.id ?? null;
     const fresh = newBeat(type, beat.who ?? characters[0]?.id ?? null, beat.target ?? other);
+    if (type === "pet") {
+      const ready = petBeat(fresh, characters);
+      if (ready) onChange({ ...ready, id: beat.id });
+      else toast.error(NO_PET_SKILL);
+      return;
+    }
     onChange({ ...fresh, id: beat.id, text: type === "say" || type === "narrate" ? beat.text : "" });
   };
 
@@ -37,15 +46,15 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
         <Select value={t} options={TYPES} onChange={setType} />
       </Field>
       {!NO_ACTOR.includes(t) && (
-        <Field label={t === "fight" ? "Người thắng" : t === "say" ? "Người nói" : "Nhân vật"}>
+        <Field label={t === "pet" ? "Thú cưng của ai" : t === "fight" ? "Người thắng" : t === "say" ? "Người nói" : "Nhân vật"}>
           <Select value={beat.who ?? ""} options={pick(beat.who)} onChange={(who) => onChange({ who: who || null, form: null, ...(who === beat.target ? { target: beat.who } : {}) })} />
         </Field>
       )}
       {NEEDS_TARGET.includes(t) && (t !== "act" || beat.doing === "bow" || PAIRED.includes(beat.doing ?? "look")) && (
-        <Field label={t === "say" ? "Nói với" : t === "fight" ? "Người thua" : t === "act" || t === "give" ? "Với ai" : "Đối thủ"}>
+        <Field label={t === "say" ? "Nói với" : t === "fight" ? "Người thua" : t === "act" || t === "give" ? "Với ai" : t === "pet" && trick?.does === "heal" ? "Chữa cho" : "Đối thủ"}>
           <Select
             value={beat.target ?? ""}
-            options={[...(t === "say" || !beat.target ? [{ value: "", label: t === "say" ? "Không ai" : "Chọn…" }] : []), ...people.filter((p) => p.value !== beat.who)]}
+            options={[...(t === "say" || !beat.target || (t === "pet" && trick?.does === "heal") ? [{ value: "", label: t === "say" ? "Không ai" : t === "pet" && trick?.does === "heal" ? "Chính chủ" : "Chọn…" }] : []), ...people.filter((p) => p.value !== beat.who)]}
             onChange={(target) => onChange({ target: target || null })}
           />
         </Field>
@@ -69,6 +78,18 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
             <Select value={String(beat.shots)} options={Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} onChange={(v) => onChange({ shots: Number(v) })} />
           </Field>
         </>
+      )}
+      {t === "pet" && (
+        <Field label="Chiêu" hint={!trick ? "Thú cưng của người này chưa có chiêu." : trick.does === "guard" ? "Đối thủ tung chiêu, con thú đỡ trọn cho chủ." : undefined}>
+          <Select
+            value={trick?.id ?? ""}
+            options={trick ? tricks.map((s) => ({ value: s.id, label: petSkillName(s) })) : [{ value: "", label: "Chưa có" }]}
+            onChange={(form) => {
+              const next = tricks.find((s) => s.id === form);
+              if (next) onChange({ form, result: PET_RESULT[next.does], ...(next.does === "heal" ? { target: null } : beat.target ? {} : { target: characters.find((c) => c.id !== beat.who)?.id ?? null }) });
+            }}
+          />
+        </Field>
       )}
       {t === "special" && (
         <>

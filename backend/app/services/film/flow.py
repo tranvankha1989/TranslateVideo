@@ -181,7 +181,7 @@ def unexplained(s: FilmScene) -> str:
     """Có người bỗng dưng bị thương mà cả cảnh không ai đánh, cũng không nhắc tới vết thương nào."""
     told = re.search(r"vết thương|rách|gân|độc|sốt|kiệt sức|quá sức|đau|máu|thương cũ|phản phệ", " ".join([s.context.lower(), *(b.text.lower() for b in s.beats)]))
     for k, b in enumerate(s.beats):
-        if b.type == "hurt" and not told and not any(x.target == b.who and x.type in ("fight", "special", "shoot", "finish") for x in s.beats[:k]):
+        if b.type == "hurt" and not told and not any(x.target == b.who and x.type in ("fight", "special", "shoot", "finish", "pet") for x in s.beats[:k]):
             return "Có người bị thương mà người xem không biết vì sao. Thêm một đòn trúng người đó, hoặc một câu nói tới vết thương cũ trước lúc ấy."
     return ""
 

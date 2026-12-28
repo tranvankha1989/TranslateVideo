@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { characterPrompt, formName, moveOf, MOVES, PET_WAYS, roleName, WEAPON_LIST, weaponName } from "../options";
+import { characterPrompt, formName, moveOf, MOVES, PET_DOES, PET_WAYS, petSkillName, roleName, WEAPON_LIST, weaponName } from "../options";
 import { usableNames } from "../arsenal";
 import type { CharacterDraft, FilmOverview } from "../types";
 import { Btn, Icon, inputClass, Modal } from "./ui";
@@ -134,6 +134,7 @@ function Review({ film, found, onClose, onDone }: {
                 {c.address && <span><b>Xưng hô:</b> {c.address}</span>}
                 {c.status && <span><b>Tình trạng:</b> {c.status}</span>}
                 {c.pet && <span><b>Thú cưng:</b> {[c.pet.name, PET_WAYS[c.pet.way].toLowerCase(), c.pet.describe].filter(Boolean).join(", ")}</span>}
+                {!!c.pet?.skills.length && <span><b>Chiêu của thú cưng:</b> {c.pet.skills.map((s) => `${petSkillName(s)} (${PET_DOES[s.does].toLowerCase()})`).join(", ")}</span>}
                 {!!c.forms.length && <span><b>Kỹ năng:</b> {c.forms.map((f) => `${formName(f)} (${MOVES[moveOf(f)].split(" (")[0].toLowerCase()})`).join(", ")}</span>}
               </span>
             </label>

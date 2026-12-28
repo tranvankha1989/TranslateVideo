@@ -5,7 +5,7 @@ from typing import Optional
 
 from pydantic import ValidationError
 
-from app.schemas.film import MAX_FORMS, CharacterDraft, FilmCharacter, FilmForm, FilmLook, FilmPet, FilmProject
+from app.schemas.film import MAX_FORMS, CharacterDraft, FilmCharacter, FilmForm, FilmLook, FilmPet, FilmProject, PetSkill
 
 from .casting import catalog, fill_missing
 from .engine import arms
@@ -27,6 +27,7 @@ LABELS = {
     "status": ("tinh trang", "tinh trang hien tai", "trang thai", "trang thai hien tai", "tinh trang luc dau phim"),
     "weapon": ("vu khi", "vu khi luc dau phim", "vu khi ban dau"),
     "pet": ("thu cung", "thu nuoi", "linh sung", "linh thu di theo", "thu cung di theo"),
+    "tricks": ("ky nang thu cung", "ky nang cua thu cung", "chieu thu cung", "chieu cua thu cung"),
     "forms": ("ky nang va hinh thai", "hinh thai", "cac hinh thai", "thuc tinh", "ky nang", "cac ky nang"),
 }
 FIELD = {label: key for key, labels in LABELS.items() for label in labels}
@@ -134,6 +135,26 @@ def _forms(value: str) -> Optional[list[dict]]:
     return out
 
 
+def _trick(form: dict) -> dict:
+    """Chiêu của thú cưng viết như kỹ năng của người; chữ "Che chắn", "Chữa thương" nằm ở chỗ Cách tung chiêu."""
+    words = f" {_fold(form['name'])} {_fold(form['describe'])} "
+    does = "heal" if re.search(r" (chua thuong|chua lanh|chua tri|hoi phuc|tri thuong|hoi mau) ", words) else "guard" if re.search(r" (che chan|la chan|man chan|bao ve chu|ho chu|do don) ", words) else "attack"
+    form = {**form, "does": does if not form.get("move") or form["describe"] and _fold(form["describe"]).startswith(("che chan", "chua thuong")) else "attack"}
+    form["describe"] = re.sub(r"^(che chắn|chữa thương)\s*,\s*", "", form["describe"], flags=re.I)
+    return form
+
+
+def _skills(raw) -> list[PetSkill]:
+    out = []
+    for f in raw if isinstance(raw, list) else []:
+        if isinstance(f, dict) and f.get("element") in ELEMENT_COLORS and len(out) < 4:
+            out.append(PetSkill(name=str(f.get("name") or "").strip()[:40], element=f["element"], does=f.get("does") if f.get("does") in ("attack", "guard", "heal") else "attack",
+                                color=f["color"] if re.fullmatch(r"#[0-9a-fA-F]{6}", str(f.get("color") or "")) else "#%02x%02x%02x" % ELEMENT_COLORS[f["element"]],
+                                move=f.get("move") if f.get("move") in MOVES.values() else None, describe=" ".join(str(f.get("describe") or "").split())[:300],
+                                style=f.get("style") if f.get("style") in STYLES.values() else "lightning" if f["element"] == "custom" else None))
+    return out
+
+
 def parse(text: str) -> tuple[list[dict], bool]:
     """(các hồ sơ đọc được, có hiểu trọn file không)."""
     people: list[dict] = []
@@ -154,7 +175,7 @@ def parse(text: str) -> tuple[list[dict], bool]:
             field = key
             if key in LONG:
                 people[-1][key] = value
-            elif key == "forms":
+            elif key in ("forms", "tricks"):
                 people[-1][key] = value
             elif key == "pet":
                 people[-1][key] = _pet(value)
@@ -163,7 +184,7 @@ def parse(text: str) -> tuple[list[dict], bool]:
                 people[-1]["odd"] = people[-1].get("odd") or got is None
                 if got:
                     people[-1][key] = got
-        elif field == "forms":  # mỗi kỹ năng một dòng
+        elif field in ("forms", "tricks"):  # mỗi kỹ năng một dòng
             people[-1][field] += "\n" + line
         elif field in LONG:  # nội dung viết tiếp xuống dòng
             people[-1][field] = f"{people[-1][field]} {line}".strip()
@@ -175,6 +196,9 @@ def parse(text: str) -> tuple[list[dict], bool]:
             got = _forms(p["forms"])
             p["odd"] = p.get("odd") or got is None
             p["forms"] = got or []
+        tricks = _forms(p.pop("tricks", "")) or []
+        if tricks and p.get("pet"):
+            p["pet"]["skills"] = [_trick(f) for f in tricks[:4]]
     odd = any(p.pop("odd", False) for p in people)
     # đủ mục rồi thì lời chào, lời dẫn thêm của AI không đáng kể
     return people, bool(people) and not odd and all(len(p) >= (5 if stray else 3) or p.get("pet") or p.get("forms") for p in people)
@@ -197,7 +221,7 @@ def _clean(raw: dict) -> Optional[CharacterDraft]:
                 pass
     if isinstance(raw.get("pet"), dict):
         try:
-            data["pet"] = FilmPet(**{k: raw["pet"][k] for k in ("name", "way", "describe") if raw["pet"].get(k)})
+            data["pet"] = FilmPet(**{k: raw["pet"][k] for k in ("name", "way", "describe") if raw["pet"].get(k)}, skills=_skills(raw["pet"].get("skills")))
         except ValidationError:
             pass
     data["forms"] = []
@@ -262,11 +286,12 @@ def pet_of(old: Optional[FilmPet], new: Optional[FilmPet]) -> Optional[FilmPet]:
     if new is None or not (new.name or new.describe):
         return old
     if old and (not new.name or old.name.casefold() == new.name.casefold()):
-        return old.model_copy(update={"way": new.way, "describe": new.describe or old.describe})
+        return old.model_copy(update={"way": new.way, "describe": new.describe or old.describe,
+                                      "skills": [*old.skills, *(s for s in new.skills if s.name.casefold() not in {o.name.casefold() for o in old.skills})][:4]})
     return new
 
 
-def merge(old: FilmCharacter, new: CharacterDraft) -> None:
+def merge(old: FilmCharacter, new: CharacterDraft, number: int = 1) -> None:
     """Điền mục có trong file vào nhân vật đã có; hình, giọng và mục file không nhắc tới giữ nguyên."""
     for k in ("role", "personality", "appearance", "address", "status", "weapon"):
         if getattr(new, k):
@@ -277,7 +302,10 @@ def merge(old: FilmCharacter, new: CharacterDraft) -> None:
         old.gender = new.gender
     if new.size:
         old.look.size = new.size
-    old.look.pet = pet_of(old.look.pet, new.pet)
+    pet = pet_of(old.look.pet, new.pet)
+    if pet and not (old.look.pet and pet.name == old.look.pet.name and pet.image == old.look.pet.image):
+        pet = pet.model_copy(update={"since": number})  # con mới: các tập đã viết giữ nguyên
+    old.look.pet = pet
     have = {(f.element, f.name.casefold()) for f in old.look.forms}
     old.look.forms += [f for f in new.forms if (f.element, f.name.casefold()) not in have][:MAX_FORMS - len(old.look.forms)]
 
@@ -289,13 +317,13 @@ def apply(project_id: str, drafts: list[CharacterDraft]) -> FilmProject:
         for d in drafts:
             old = next((c for c in p.characters if c.name.casefold() == d.name.casefold()), None)
             if old:
-                merge(old, d)
+                merge(old, d, next_number(p))
                 continue
             n = len(p.characters)
             if n >= MAX_CHARACTERS:
                 raise FilmError(f"Mỗi phim tối đa {MAX_CHARACTERS} nhân vật. Hãy bỏ chọn bớt.")
             c = FilmCharacter(name=d.name, look=FilmLook(color=COLORS[n % len(COLORS)]))
-            merge(c, d)
+            merge(c, d, next_number(p))
             p.characters.append(c)
         fill_missing(p, voices)
 

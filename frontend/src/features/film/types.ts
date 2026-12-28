@@ -10,7 +10,7 @@ export type Emotion = "normal" | "calm" | "angry" | "sad" | "scared" | "surprise
 export type BeatType =
   | "say" | "narrate" | "enter" | "leave" | "fight" | "shoot" | "special" | "finish"
   | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait"
-  | "hurt" | "heal" | "train" | "give" | "act";
+  | "hurt" | "heal" | "train" | "give" | "act" | "pet";
 /** Việc nhỏ nhân vật làm ngoài đánh nhau. */
 export type Doing = "look" | "search" | "tend" | "lift" | "ready" | "bow" | "walk" | "shield" | "touch" | "soak";
 /** Bước "Luyện tập, phá vật cản": đánh vào vật gì. */
@@ -103,12 +103,27 @@ export interface FilmGear {
 export type Angle = "front" | "back" | "low" | "high";
 
 /** Thú cưng đi theo nhân vật; chưa có hình thì chỉ có trong kịch bản. */
+/** Chiêu của thú cưng: đánh địch, che chắn cho chủ hoặc chữa thương. */
+export interface PetSkill {
+  id: string;
+  name: string;
+  does: "attack" | "guard" | "heal";
+  element: Element;
+  style: EffectStyle | null;
+  color: string;
+  move: Move | null;
+  describe: string;
+}
+
 export interface FilmPet {
   name: string;
   way: "run" | "fly" | "shoulder";
   describe: string;
   image: string | null;
   size: number;
+  skills: PetSkill[];
+  /** Có mặt từ tập mấy. */
+  since: number;
 }
 
 export interface FilmLook {
@@ -478,6 +493,8 @@ export interface EpisodeView {
   number: number;
   episode: FilmEpisode;
   states: SceneState[];
+  /** Chưa có mặt ở tập nào trước đó. owner: thú cưng của ai. */
+  newcomers: { name: string; owner: string | null }[];
   review_stale: boolean;
   /** Lời hiện tại đã được soát. */
   proofed: boolean;
