@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName } from "../options";
+import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, isSummon, MAX_FORMS, moveOf, MOVES, newForm, ROLE_IDEAS, roleName, SUMMONS } from "../options";
 import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview, Move } from "../types";
+import { AngleSheet } from "./AngleSheet";
 import { CharacterSheet } from "./CharacterSheet";
 import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
 import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
 import { WeaponPicker } from "./WeaponPicker";
 import { GearEditor } from "./GearEditor";
+import { SummonPicture } from "./SummonPicture";
 import { VoicePicker } from "./VoicePicker";
 
 const MODES = [
@@ -258,6 +260,7 @@ export function CharacterEditor({ projectId, character, isNew, narration, onClos
           <section className="flex flex-col gap-3">
             <h3 className="text-sm font-semibold text-on-surface">Hình nhân vật</h3>
             <CharacterSheet projectId={projectId} character={c} onApply={setLook} />
+            {look.mode === "body" && image && <AngleSheet projectId={projectId} character={c} onApply={setLook} />}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {MODES.map((m) => (
                 <button
@@ -375,6 +378,7 @@ export function CharacterEditor({ projectId, character, isNew, narration, onClos
                     onChange={(move) => setForm(f.id, { move: move || null })}
                   />
                 </Field>
+                {isSummon(moveOf(f)) && <SummonPicture projectId={projectId} form={f} move={moveOf(f) as keyof typeof SUMMONS} onChange={(thing) => setForm(f.id, { thing })} />}
                 <Field label="Diễn giải" hint="Biên kịch AI đọc phần này để đưa chiêu vào đúng lúc.">
                   <textarea rows={2} className={inputClass} value={f.describe} maxLength={300} placeholder="Ví dụ: đập tay xuống đất, đá trồi lên siết chân đối thủ" onChange={(e) => setForm(f.id, { describe: e.target.value })} />
                 </Field>

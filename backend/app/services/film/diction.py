@@ -8,6 +8,7 @@ WUXIA = [  # (mẫu nhận ra, nên nói thế nào)
     (r"\b(nghỉ|lành|khỏi|dưỡng)\b[^.!?]{0,22}\b(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|vài|mấy) (ngày|hôm|tuần|tháng)\b|\b(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười) (ngày|tuần|tháng)( nữa)?\b[^.!?]{0,22}\b(mới lành|mới khỏi|là lành|là khỏi)\b"
      r"|\bphải (\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười) (ngày|tuần|tháng), (không|chứ)", "phải tịnh dưỡng một thời gian; thương thế chưa lành, chưa thể động võ (đừng đếm ngày như giấy nghỉ ốm)"),
     (r"\b(sườn|bụng|lưng|tay|chân|vai|ngực|đầu|người)( của)?( (tôi|ta|con|đệ|huynh|muội|tớ|mình))? (đang |vẫn |còn )*(đau|nhức|ê) (lắm|quá|ghê|dữ|kinh khủng)\b|\bđau (chết đi được|muốn chết|không chịu nổi)\b", "chút sức cuối cùng này có lẽ chỉ đủ cho một đòn; ta còn trụ được (nói về quyết định, đừng kể chỗ đau)"),
+    (r"\bmượn (cái |gương |khuôn )?mặt\b", "giả dạng, mạo danh, thuật dịch dung (Ngươi dám giả dạng sư phụ ta!)"),
     (r"\b(bác sĩ|y tá)\b", "đại phu, thầy thuốc"),
     (r"\bbệnh viện\b", "y quán"),
     (r"\b(phẫu thuật|tiêm thuốc|vi trùng|nhiễm trùng|băng gạc)\b", "trị thương, bôi thuốc, vết thương nhiễm độc, dải băng"),

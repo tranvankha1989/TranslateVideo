@@ -11,7 +11,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import diction, flow, pace, pictures, places, story_depth
+from . import diction, flow, manners, pace, pictures, places, story_depth
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
@@ -91,7 +91,9 @@ QUY TẮC VIẾT:
     không tự nhiên khoẻ lại đánh tiếp: phải có lý do (đồng đội che chở, thức tỉnh, được chữa) và lời thoại cho thấy họ đang gắng gượng.
   + Trúng đòn thì có bên chịu hậu quả ngay trong cảnh đó. Chiêu lớn mà không ai hề hấn gì thì đừng dùng.
   + Mỗi câu "target" phải là đúng người đang được nói tới: doạ kẻ địch thì target là kẻ địch, hỏi han sư phụ thì target là sư phụ.
-  + Quỳ trước sư phụ, bề trên là để tỏ lòng kính: máy cho người quỳ quay mặt về người đó. Người đó bị lộ là giả hay thành kẻ địch thì người quỳ phải "get_up" ngay.
+  + Gặp sư phụ, bề trên thì "act" bow (ôm quyền trước ngực, cúi đầu), và BẮT BUỘC có câu "say" của chính người đó ngay sau, nói rõ vì sao: "Đệ tử bái kiến sư phụ.", "Đa tạ tiền bối cứu mạng.", "Thuộc hạ tuân lệnh."
+    "kneel" trước ai chỉ dành cho lúc nặng nề: nhận tội, cầu xin, thề, bái sư, cũng phải có câu nói nêu lý do. Không bao giờ quỳ hay cúi chào mà im lặng.
+  + Quỳ trước sư phụ, bề trên: máy cho người quỳ quay mặt về người đó. Người đó bị lộ là giả hay thành kẻ địch thì người quỳ phải "get_up" ngay.
   + Đồng đội bị thương thì ở yên phía sau, người còn khoẻ bước lên chắn trước mặt rồi mới đánh. Đòn của ai người nấy ra: không để người khác chạy tới thi triển chiêu của bạn mình.
   + Lời thoại nhắc tới sương, mê trận, đi vòng thì cảnh đó phải có "fog" trong "air" và có bước walk để thấy cả nhóm đi rồi quay lại chỗ cũ. Nhúng tay xuống suối thì phải có act soak.
   + Che chở ai thì người đó phải đang gặp nguy trước mắt người xem. Kẻ địch nói xong câu đe doạ thì phải ra tay hoặc bị chặn lại.
@@ -105,6 +107,7 @@ QUY TẮC VIẾT:
   + Kẻ địch được nhắc tên thế nào thì giữ đúng một tên đó. Ai bị đánh gục thì phải cho biết sau đó họ ra sao.
   + Trời đất đổi giữa hai cảnh liền nhau cùng chỗ (bình minh → trời đỏ máu) phải do biến cố trong truyện gây ra và có người nhận ra. Máy tự làm đoạn mây kéo tới giữa hai cảnh.
 - HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại (walk kèm "way":"left") và phải có câu nói rõ là đang quay về.
+- Mỗi "fight" máy tự dựng một kiểu khác nhau và đã có đòn phân thắng bại ở cuối (truyện kiếm hiệp thường là chiêu tung từ trên không). Muốn kết bằng chiêu có tên thì cho "special" của người thắng ngay sau; đừng viết hai "fight" y hệt nhau, mỗi lần đánh phải khác chỗ, khác thế, khác cái được mất.
 - Đánh nhau phải có lý do và làm thay đổi tình thế. Xen lời thoại giữa các hiệp đánh; không quá 2 bước đánh liền nhau.
 - Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối theo đúng phần KẾT TẬP.
 - Tiếp nối đúng tóm tắt các tập trước và tình trạng nhân vật. Không để chuyện dang dở biến mất vô cớ.
@@ -167,7 +170,9 @@ ELEMENTS = {"lightning": "lôi", "fire": "hoả", "wind": "phong", "water": "thu
 CONDITIONS = {"alive": "còn sống", "hurt": "đang bị thương", "dead": "ĐÃ CHẾT", "missing": "đang mất tích"}
 MOVES = {"beam": "phóng luồng chưởng thẳng", "bolt": "phóng tia giật liên hồi", "ball": "ném quả cầu lớn rồi nổ", "bind": "trồi lên từ đất trói chân đối thủ",
          "sky": "giáng đòn từ trên trời", "rain": "mưa mảnh nhọn rơi xuống", "spikes": "gai đâm lên từ đất chạy tới đối thủ", "tornado": "lốc xoáy cuốn đối thủ lên",
-         "wave": "sóng lớn tràn tới", "slash": "các nhát chém bay liên tiếp"}
+         "wave": "sóng lớn tràn tới", "slash": "các nhát chém bay liên tiếp",
+         "summon": "mở cổng triệu hồi linh thú (rồng, phượng, hổ) lao vào đối thủ", "drop": "gọi vật khổng lồ (cự kiếm, chuông, núi) treo trên đầu đối thủ rồi giáng xuống",
+         "clone": "phân thân thành nhiều người cùng lao vào chém đối thủ", "array": "bày trận pháp vây đối thủ vào giữa rồi khép lại"}
 
 
 def _characters(project: FilmProject, weapons: Optional[dict] = None) -> str:
@@ -344,7 +349,7 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
     if not scene.air_own:
         air = raw.get("air") if isinstance(raw.get("air"), list) else weather.of(old) if old else []
         weather.give(scene, {k for k in [*air, *weather.of(scene)] if isinstance(k, str)} | set(weather.guess(scene.context)))
-    return scene
+    return manners.speak(project, scene)
 
 
 def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote]:
@@ -357,6 +362,10 @@ def machine_notes(project: FilmProject, episode: FilmEpisode) -> list[ReviewNote
         say = lambda problem, fix="", severity="high": notes.append(ReviewNote(scene_id=s.id, severity=severity, problem=problem[:500], fix=fix, auto=True))
         if s.id in leaps:
             say(leaps[s.id], "Thêm Chữ hiện đầu cảnh như \"Hai ngày sau, dưới chân núi\", hoặc một câu kể nói vì sao họ tới đây.", "low")
+        for n, who, target in manners.silent(project, s):
+            line = manners.words(project, s, n, who, target)
+            say(f"{names[who]} quỳ hay cúi chào {names[target]} mà không nói câu nào, người xem không hiểu để làm gì.",
+                f"Thêm ngay sau đó một câu {names[who]} nói với {names[target]}" + (f", như \"{line}\"" if line else " cho biết vì sao chào.") , "low")
         if not s.beats:
             say("Cảnh này chưa có bước nào.", "Thêm bước hoặc xoá cảnh.")
         for b in s.beats:

@@ -24,7 +24,7 @@ KINDS = {
     "custom": ("lightning", None, "star", (255, 213, 74), "thunder"),
 }
 # cách tung chiêu (vẽ trong moves.py)
-MOVES = ("beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash")
+MOVES = ("beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash", "summon", "drop", "clone", "array")
 BY_ELEMENT = {"lightning": "bolt", "fire": "ball", "wind": "tornado", "water": "wave", "earth": "bind",
               "ice": "spikes", "poison": "rain", "light": "sky", "dark": "slash"}
 BY_STYLE = {"lightning": "bolt", "fire": "ball", "wind": "tornado", "water": "wave", "earth": "rain"}
@@ -51,7 +51,7 @@ def move_of(element, style, move) -> str:
     return move if move in MOVES else BY_ELEMENT.get(element) or BY_STYLE.get(style, "beam")
 
 
-def make(element: str, col=None, image=None, style=None, icon=None, move=None) -> dict:
+def make(element: str, col=None, image=None, style=None, icon=None, move=None, thing=None) -> dict:
     """Thông số vẽ của một hình thái. style đổi kiểu chuyển động của hệ; icon là đường dẫn biểu tượng người dùng tải lên."""
     move = move_of(element, style, move)
     motion, chip, sign, base, sound = KINDS.get(element) or KINDS["lightning"]
@@ -62,7 +62,7 @@ def make(element: str, col=None, image=None, style=None, icon=None, move=None) -
             sound = KINDS[style][4]
     if motion == "earth":
         chip = chip or "rock"
-    return {"el": motion, "kind": element if element in KINDS else "lightning", "chip": chip, "mark": sign, "col": col or bgr(*base), "sound": sound, "image": image, "icon": icon, "move": move,
+    return {"el": motion, "kind": element if element in KINDS else "lightning", "chip": chip, "mark": sign, "col": col or bgr(*base), "sound": sound, "image": image, "icon": icon, "move": move, "thing": thing,
             "extra": motion != "earth" and bool(chip or icon)}  # mảnh hay biểu tượng bay thêm bên cạnh hiệu ứng chính
 
 

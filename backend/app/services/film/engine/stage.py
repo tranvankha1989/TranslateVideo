@@ -7,7 +7,7 @@ import numpy as np
 
 from .backgrounds import base as base_of
 from . import draw as D
-from . import arenas, arms, closing, elements, gear, genres, hands, things, weapon_art, weather, wounds
+from . import angles, arenas, arms, closing, elements, gear, genres, hands, things, weapon_art, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, EDGE, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, _reach, mix_limb, ss, swing
 from .puppet import build, draw_fist, draw_head, draw_puppet, measure
@@ -403,7 +403,7 @@ class NV(Actor):
         return p[RH], p[RH] + U(tip - p[RH]) * L
 
 
-KIND = {"miss": 0, "punch": 3, "kick": 5, "slash": 4, "final": 11}
+KIND = {"miss": 0, "punch": 1, "kick": 1, "slash": 1, "final": 2}  # khựng mấy khung hình lúc trúng đòn: lâu hơn là người xem tưởng phim bị giật
 
 
 class Canh:
@@ -428,7 +428,7 @@ class Canh:
         s.drops = []  # (từ, tới, sức): nhạc nền lặng đi trong khoảng này rồi bùng lên
         s.say = []
         s.txt = []
-        s.slow = []
+        s.inserts = []  # đoạn chen bằng hình góc khác: chính diện, sau lưng, máy thấp, máy cao; xem angles.py
         s.roll = []  # (từ, tới, độ): máy quay nghiêng
         s.stop = []
         s.shk = []
@@ -498,11 +498,7 @@ class Canh:
         done = set()
         while q < s.end:
             out.append(q)
-            v = 1.0
-            for a, b, k in s.slow:
-                if a < q < b:
-                    v = k
-            n = q + v
+            n = q + 1.
             for i, (h, k) in enumerate(st):
                 if q < h <= n and i not in done:
                     done.add(i)
@@ -644,6 +640,10 @@ def cape(c, CLK, wind=0.0):
         if P is None or np.linalg.norm(P[0] - r) > 260:
             P = np.array([r + [-side * 3.5 * k, -seg * k] for k in range(n)], float)
             Q = P.copy()
+        jump = r - P[0]
+        far = np.linalg.norm(jump)
+        if far > 45:  # rơi, lao đi quá nhanh: cả tấm áo đi theo người, chỉ trễ lại một đoạn chứ không bị kéo dài ra
+            P, Q = P + jump * (1 - 45 / far), Q + jump * (1 - 45 / far)
         up = 1.0 if last(c.awake, q) else 0.0
         for _ in range(3):
             w = np.array([-side * (0.62 + 0.30 * np.sin(i / 9.0) + 0.55 * up), 0.16 * np.sin(i / 4.6) + 0.42 * up * (1 + np.sin(i / 3.1)) / 2])
@@ -768,6 +768,17 @@ def scabbards(im, v, c, p, q0, mono=None):
             arms.scabbard(im, None, kd, v.p(*a), v.p(*(a + d * 100)), size, c.f(q0), q0, inside, mono)
 
 
+def flexing(c, p, q):
+    """(ngực, eo) lệch khỏi trục thân bao nhiêu lúc đang vung người: vai lao tới thì ngực trễ lại một nhịp, hông bật đi thì eo dẫn trước; đứng yên thì thở nhẹ."""
+    a, b = c.at(q - 3.5, False), c.at(q - 7, False)
+    f, k = c.f(q), 48 * c.k
+    whip = ((p[NECK, 0] - p[HIP, 0]) - (a[NECK, 0] - a[HIP, 0])) * f / k
+    push = (p[HIP, 0] - 2 * a[HIP, 0] + b[HIP, 0]) * f / k
+    if abs(p[HIP, 0] - a[HIP, 0]) > 160 * c.k or c.f(q - 7) * f < 0:  # vừa đổi chỗ hoặc đang quay người
+        whip = push = 0
+    return -.17 * np.tanh(whip * 1.3) + .012 * np.sin(q / 15), .16 * np.tanh(push * .9) - .010 * np.sin(q / 15 + .9)
+
+
 def man(im, v, c, p, i, q0, mono=None, mouth=0):
     k = c.k
     z = v.z * k
@@ -791,7 +802,7 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
         face = None if form or mono else expression(c, i, q0, mouth)
-        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0), wear, yaw)
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0), wear, yaw, flexing(c, p, q0))
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -1174,6 +1185,31 @@ def view(S, i):
 
 
 def _world(S, i):
+    cut = angles.active(S, S.CLK[i])
+    if not cut:
+        return _stage(S, i)
+
+    def world(i, cam, without):
+        """Sân khấu như thường nhưng quay từ máy khác và bớt một người."""
+        kept, crew, way = S.CAM[i].copy(), S.nv, S.GOC[i]
+        S.CAM[i], S.nv, S.GOC[i] = cam, [c for c in crew if c is not without], 0
+        try:
+            return _stage(S, i)
+        finally:
+            S.CAM[i], S.nv, S.GOC[i] = kept, crew, way
+
+    f = angles.shot(S, i, cut, world)
+    if cut["kind"] == "high" and "fog" in S.air:  # sương phủ đều, để không trong veo giữa hai khung mờ sương
+        f = blend(f, (150, 142, 132) if S.thick or weather.is_dark(S.nen) or S.rain else (238, 234, 228), .3)
+    if cut["kind"] != "back":  # khung qua vai đã có mưa gió của sân khấu
+        if S.rain:
+            f = rain(f, i, S.rain * (.35 + .5 * weather.level(S, S.CLK[i])), -0.18 - 0.3 * S.wind)
+        if S.air and cut["kind"] != "high":  # nhìn từ trên xuống thì không có màn sương ngang chân trời
+            f = weather.draw(S, f, i, view(S, i))
+    return f
+
+
+def _stage(S, i):
     q = S.CLK[i]
     z = S.CAM[i][2]
     v = view(S, i)

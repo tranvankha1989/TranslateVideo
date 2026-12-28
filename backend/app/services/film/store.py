@@ -25,11 +25,11 @@ from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD,
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "10"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 10: hết đánh thì cất vũ khí
+ENGINE_VERSION = "11"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 11: góc quay, thân mềm, nhớ chỗ đứng
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("8", "7", "6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
 MUSIC_VERSION = "nhạc 3"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 _places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
@@ -291,6 +291,7 @@ def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[st
     now = ({OLD: 1} if old else {}) | {c.id: c.weapon for c in project.characters} | {c.id + FOE: 1 for c in project.characters if is_foe(c.role)}
     out: dict[str, dict[str, str]] = {}
     names, seen = {c.name: c.id for c in project.characters}, Counter()
+    bowed: set[str] = set()  # kịch bản ghi quỳ nhưng app cho cúi chào: lời tả cảnh sau còn nhắc "đang quỳ" thì bỏ qua
     for e in project.episodes:
         now, heading = rested(now), 1
         for n, s in enumerate(e.scenes):
@@ -301,6 +302,8 @@ def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[st
             here, ice, side = flow.staging(s, names, now.get(ORDER) or [], now.get(PLACE) != spot or bool(s.caption.strip()))
             place = joins.place(s)[0]
             for who, how in flow.postures(s.context, names).items():  # lời tả nói rõ thì theo lời tả, đừng giữ dáng của cảnh trước
+                if how == "kneel" and who in bowed and not old:
+                    continue
                 now.pop(who + POSE, None)
                 if how != "kneel":
                     now.pop(who + HONOR, None)
@@ -316,6 +319,9 @@ def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[st
                 out[s.id] = {k: v for k, v in now.items() if k != OLD}
             seen[place] += 1
             now = next_weapons(now, s.model_dump())
+            up = {b.who for b in s.beats if b.type == "get_up"}
+            here = {b.who for b in s.beats if b.who}
+            bowed = {w for w in bowed - here | {b.who for b in s.beats if b.type == "kneel"} | (bowed & here) if w not in up and w + POSE not in now}
         if e.id == episode_id:
             break
     return out
@@ -394,10 +400,11 @@ def _cast(project: FilmProject, ids: list[str], voices: bool) -> list:
     keep = {"id", "look"} | ({"voice"} if voices else set())
     out = [c.model_dump(include=keep) for c in project.characters if c.id in ids]
     for c in out:  # mục ngoại hình thêm sau này mà chưa dùng thì bỏ qua, để cảnh đã dựng từ bản cũ không phải dựng lại
-        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "cape_style", "cape_trim", "gear", "forms", "awake_image", "faces")}
+        c["look"] = {k: v for k, v in c["look"].items() if v or k not in ("cape", "cape_style", "cape_trim", "gear", "forms", "awake_image", "faces", "angles")}
+        c["look"].pop("angles_of", None)
         for f in c["look"].get("forms", []):
             f.pop("describe")  # lời tả chỉ để biên kịch và người dùng đọc
-            for k in ("style", "icon", "move"):
+            for k in ("style", "icon", "move", "thing"):
                 if f[k] is None:
                     f.pop(k)
     return out

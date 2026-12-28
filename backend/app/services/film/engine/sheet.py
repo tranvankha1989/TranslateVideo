@@ -7,6 +7,21 @@ from .puppet import SIZE, _cut_out, decode, separate
 MAX_PIECES = 30
 
 
+def single(data: bytes) -> np.ndarray:
+    """Hình một vật duy nhất (linh thú, thần binh): bỏ nền, bỏ ngôi sao và chữ lẻ ở góc, cắt sát."""
+    img = _clear(decode(np.frombuffer(data, np.uint8)))
+    n = max(3, int(max(img.shape[:2]) * .02)) | 1
+    _, label, stat, _ = cv2.connectedComponentsWithStats(cv2.dilate((img[..., 3] > 110).astype(np.uint8), np.ones((n, n), np.uint8)))
+    if len(stat) < 2 or stat[1:, 4].max() < img.shape[0] * img.shape[1] * .01:
+        raise ValueError("Không tách được vật nào trong hình. Hãy dùng hình có nền một màu, vật nằm gọn trong khung.")
+    keep = [i for i in range(1, len(stat)) if stat[i, 4] > stat[1:, 4].max() * .06]
+    img = np.dstack([img[..., :3], np.where(np.isin(label, keep), img[..., 3], 0).astype(np.uint8)])
+    ys, xs = np.where(img[..., 3] > 20)
+    img = img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    k = 1000 / max(img.shape[:2])
+    return cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else img
+
+
 def _clear(img: np.ndarray) -> np.ndarray:
     """Bỏ nền. Nền xanh hoặc hồng rực thì lọc theo màu (sạch cả khe hở giữa tay chân), nền khác thì tô loang từ viền."""
     if img.shape[2] == 4 and (img[..., 3] < 128).mean() > .2:

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { filmApi } from "../api";
+import { clipboardImage } from "../clipboard";
 import { drawingPrompt, FACE_ORDER, FACES, formName, MAX_EMBLEMS } from "../options";
 import type { Face, FilmCharacter, FilmLook } from "../types";
 import { Btn, Icon, Select } from "./ui";
@@ -85,15 +86,8 @@ export function CharacterSheet({ projectId, character, onApply }: CharacterSheet
   };
 
   const pasteNow = async () => {
-    try {
-      for (const item of await navigator.clipboard.read()) {
-        const type = item.types.find((t) => t.startsWith("image/"));
-        if (type) return void cut(new File([await item.getType(type)], "hinh", { type }));
-      }
-      toast.error("Chưa có hình trong bộ nhớ tạm. Hãy bấm chuột phải vào hình AI vẽ, chọn Sao chép hình ảnh.");
-    } catch {
-      toast.error("Trình duyệt không cho đọc hình. Hãy bấm Ctrl+V hoặc chọn file hình.");
-    }
+    const file = await clipboardImage();
+    if (file) void cut(file);
   };
 
   const rename = (index: number, use: string) => {

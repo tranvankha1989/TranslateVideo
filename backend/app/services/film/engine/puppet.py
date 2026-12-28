@@ -278,6 +278,26 @@ def _curve(a, k, b, round_):
     return np.vstack([a, bend, b]), np.concatenate([[0.], t, [2.]])
 
 
+def _spine(neck, hip, up, ahead, legs, lean, flex, share):
+    """Đường sống lưng có hai khớp mềm, một ở ngực và một ở eo: hông xoay theo chân, ngực theo vai nên thân uốn như chữ S chứ không cứng một khúc.
+    legs = hướng hai đùi, lean = đang cúi tới đâu, flex = (ngực trễ lại, eo đưa tới) lúc đang vung người, tính theo phần chiều dài thân."""
+    long = np.linalg.norm(neck - hip)
+    tip = 0.
+    if legs is not None:
+        tip = float(np.clip(legs @ ahead / (np.linalg.norm(legs) + 1e-6), -.7, .7)) * .13  # đùi đưa ra trước thì hông cuộn theo
+    base = up - ahead * float(np.clip(tip + .11 * lean - flex[1], -.24, .24))
+    base = base / np.linalg.norm(base)
+    top = hip + base * long * .26  # khúc hông đi thẳng để vạt áo không bị xén
+    c1 = neck - up * long * .30 + ahead * long * (-.15 * lean + flex[0])
+    c2 = top + base * long * .22
+    s = np.linspace(0, 1, 13)[:, None]
+    pts = np.vstack([(1 - s) ** 3 * neck + 3 * s * (1 - s) ** 2 * c1 + 3 * s * s * (1 - s) * c2 + s ** 3 * top, hip])
+    d = np.concatenate([[0.], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    d = d / (d[-1] + 1e-9)
+    top = 1 - share  # phần thân nằm trên eo của hình vẽ
+    return pts, np.where(d < top, d / top, 1 + (d - top) / share)
+
+
 def _along(pts, ts, t):
     """Điểm và hướng trên đường cong tại các t (ngoài 0..2 thì kéo dài thẳng, tính theo điểm ảnh)."""
     t = np.asarray(t, float)
@@ -620,9 +640,9 @@ def _strips(src, joints: tuple, cape=None):
     return out, size
 
 
-def _bend(im, S: _Strip, a, k, b, g, facing, flat, shade=1., halves=True, round_=13):
-    """Vẽ một dải theo đường a → k → b trên màn hình. g = tỉ lệ hình → màn hình."""
-    pts, ts = _curve(a, k, b, round_ * g / .5)
+def _bend(im, S: _Strip, a, k, b, g, facing, flat, shade=1., halves=True, round_=13, path=None):
+    """Vẽ một dải theo đường a → k → b trên màn hình, hoặc theo đường cong có sẵn `path`. g = tỉ lệ hình → màn hình."""
+    pts, ts = path or _curve(a, k, b, round_ * g / .5)
     tex = S.small if g < .8 else S.tex
     m = S.half * g + 2
     seg, d = pts[:-1], np.diff(pts, axis=0)
@@ -737,7 +757,7 @@ def _windy(which, face, path, joints, cape, facing, i):
     return blow(img, c, r, -facing, i), np.array([[1, 0, -m], [0, 1, -m], [0, 0, 1.]])
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None, yaw=1.):
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None, yaw=1., flex=(0., 0.)):
     """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân. yaw < 1 = đang xoay người: mặt và ngực trượt về phía người xem, hai vai dang ra."""
     turned = 1 - yaw
     joints = key(joints)
@@ -796,10 +816,9 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
         chest.tex = _fold(rounded(chest.tex, chest.half, max(4., chest.half * .62), turned * .8), chest.half, yaw)
         chest.small = cv2.GaussianBlur(chest.tex, (0, 0), .8)
     # lưng cong theo thế người: cúi thì khum ra sau, ngửa thì ưỡn ra trước
-    trunk = np.linalg.norm(q[NECK] - q[HIP])
     share = float(np.clip(chest.n2 / (chest.n1 + chest.n2), .2, .8))
-    waist = q[HIP] + (q[NECK] - q[HIP]) * share - ahead * trunk * .15 * float(np.clip(up[0] * facing, -.9, .9)) * yaw
-    _bend(im, chest, q[NECK], waist, q[HIP], g, facing, flat, halves=False, round_=40)
+    spine = _spine(q[NECK], q[HIP], up, ahead, (q[LK] + q[RK]) / 2 - q[HIP], float(np.clip(up[0] * facing, -.9, .9)) * yaw, [x * yaw for x in flex], share)
+    _bend(im, chest, None, None, None, g, facing, flat, halves=False, path=spine)
     if wear:
         wear("body")
     if "head" in pieces:

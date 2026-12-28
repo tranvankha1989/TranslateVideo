@@ -57,7 +57,7 @@ export interface FilmVoice {
 export type EffectStyle = "lightning" | "fire" | "wind" | "water" | "earth";
 export type Element = EffectStyle | "ice" | "poison" | "light" | "dark" | "custom";
 
-export type Move = "beam" | "bolt" | "ball" | "bind" | "sky" | "rain" | "spikes" | "tornado" | "wave" | "slash";
+export type Move = "beam" | "bolt" | "ball" | "bind" | "sky" | "rain" | "spikes" | "tornado" | "wave" | "slash" | "summon" | "drop" | "clone" | "array";
 export type Face = "normal" | "talk" | "closed" | "angry" | "angry_talk" | "sad" | "sad_talk" | "scared" | "surprised";
 
 /** Một hình thái sau khi thức tỉnh. */
@@ -76,6 +76,8 @@ export interface FilmForm {
   describe: string;
   /** Biểu tượng riêng: làm dấu ấn trên trán và bay quanh người. */
   icon: string | null;
+  /** Hình linh thú, thần binh hay cột trận mà chiêu gọi ra. */
+  thing: string | null;
 }
 
 export type CapeStyle = "plain" | "royal" | "feather" | "split" | "bat" | "flame" | "star" | "short";
@@ -91,6 +93,8 @@ export interface FilmGear {
   x: number;
   y: number;
 }
+
+export type Angle = "front" | "back" | "low" | "high";
 
 export interface FilmLook {
   mode: "design" | "head" | "body";
@@ -115,6 +119,10 @@ export interface FilmLook {
   joints: Record<string, Point>;
   /** Các nét mặt thay cho cái đầu của hình toàn thân. */
   faces: Partial<Record<Face, string>>;
+  /** Hình các góc quay: chính diện, sau lưng, máy thấp, máy cao. */
+  angles: Partial<Record<Angle, string>>;
+  /** Các góc quay được vẽ theo hình toàn thân nào. */
+  angles_of: string | null;
 }
 
 export interface FilmCharacter {

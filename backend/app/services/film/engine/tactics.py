@@ -158,7 +158,7 @@ def _land(D, t, a, v, result, big, kind, joint, way):
         if result == "block":
             p = v.at(t)[CHEST] + [-d * 60, 0]
             S.shk.append((t, 9))
-            S.stop.append((t, 2))
+            S.stop.append((t, 1))
             from .director import _spark
             S.post.append(_spark(t, p[0], p[1], (170, 230, 255)))
             v.move(t, t + 9, max(D.limit[0], min(D.limit[1], v.x(t) - -d * 44)), "out")

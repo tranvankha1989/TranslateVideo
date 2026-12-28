@@ -39,9 +39,12 @@ ACCENTED = {w: ELEMENTS[k] for k, words in {
 STYLES = {"tia chop": "lightning", "boc chay": "fire", "vong xoay": "wind", "dong chay": "water", "manh bay": "earth"}
 MOVES = {"luong chuong": "beam", "phong luong chuong": "beam", "phong tia": "bolt", "tia set": "bolt", "ban tia": "bolt", "ban tia set": "bolt", "nem cau": "ball", "qua cau": "ball",
          "nem cau no": "ball", "troi chan": "bind", "troi": "bind", "giang tu troi": "sky", "giang troi": "sky", "mua roi": "rain", "mua": "rain", "gai dam len": "spikes", "gai dam": "spikes",
-         "loc cuon": "tornado", "loc xoay": "tornado", "song tran": "wave", "song": "wave", "chem bay": "slash", "chem": "slash"}
+         "loc cuon": "tornado", "loc xoay": "tornado", "song tran": "wave", "song": "wave", "chem bay": "slash", "chem": "slash", "trieu hoi linh thu": "summon", "trieu hoi": "summon", "linh thu": "summon", "vat khong lo giang xuong": "drop", "vat khong lo": "drop",
+         "cu vat giang xuong": "drop", "phan than": "clone", "tran phap": "array", "bay tran": "array", "kiem tran": "array"}
 # chỉ có lời diễn giải thì đoán cách tung chiêu theo chữ trong đó
-GUESS = (("bind", r"trói|giam|khóa chân|khoá chân|quấn chân|cùm"), ("rain", r"mưa|trút xuống|rơi xuống như"), ("sky", r"từ (trên )?trời|giáng xuống|thiên thạch"),
+GUESS = (("clone", r"phân thân|phân ảnh|(nhiều|vô số) (bản sao|cái bóng)"), ("array", r"trận pháp|kiếm trận|bày trận|kết trận|bát quái trận"),
+         ("drop", r"(kiếm|chuông|tháp|núi|bàn tay|ấn) (khổng lồ|to lớn).{0,40}(giáng|rơi|đè|ập)|cự kiếm|thái sơn áp đỉnh"),
+         ("summon", r"triệu hồi|gọi ra (con )?(rồng|phượng|hổ|sói|linh thú)|(rồng|phượng hoàng|bạch hổ|linh thú).{0,30}(lao|bay|vồ)"), ("bind", r"trói|giam|khóa chân|khoá chân|quấn chân|cùm"), ("rain", r"mưa|trút xuống|rơi xuống như"), ("sky", r"từ (trên )?trời|giáng xuống|thiên thạch"),
          ("tornado", r"lốc|cuốn (đối thủ|địch|bay)|vòi rồng"), ("wave", r"sóng|tràn tới|cuồn cuộn"), ("spikes", r"gai|cọc|nhọn.*(đất|mọc)|đâm lên"),
          ("ball", r"quả cầu|cầu lửa|cục|ném"), ("slash", r"nhát chém|chém|lưỡi"), ("bolt", r"tia sét|tia điện|bắn tia|phóng tia"), ("beam", r"luồng|chùm"))
 NOTHING = ("", "khong", "khong co", "chua co", "chua ro", "none", "-")
@@ -228,7 +231,7 @@ async def _ask(text: str, writer) -> list[dict]:
         '"size": "adult|child hoặc trống", "personality": "tối đa 600 ký tự", "appearance": "ngoại hình, tóc, trang phục, phụ kiện, màu sắc, tối đa 600 ký tự", "address": "cách xưng hô với từng người, tối đa 600 ký tự", '
         '"status": "tình trạng lúc đầu phim, tối đa 600 ký tự", "weapon": "tên vũ khí đúng như trong hồ sơ, không có thì trống", '
         '"forms": [{"element": "lightning|fire|wind|water|earth|ice|poison|light|dark|custom", "name": "tên gọi của kỹ năng", "style": "kiểu hiệu ứng lightning|fire|wind|water|earth (tia chớp, bốc cháy, vòng xoáy, dòng chảy, mảnh bay) hoặc trống", "color": "#rrggbb hoặc trống", '
-        '"move": "cách tung chiêu: beam luồng chưởng|bolt phóng tia|ball ném cầu|bind trói chân|sky giáng từ trời|rain mưa rơi|spikes gai đâm lên|tornado lốc cuốn|wave sóng tràn|slash chém bay", '
+        '"move": "cách tung chiêu: beam luồng chưởng|bolt phóng tia|ball ném cầu|bind trói chân|sky giáng từ trời|rain mưa rơi|spikes gai đâm lên|tornado lốc cuốn|wave sóng tràn|slash chém bay|summon triệu hồi linh thú|drop vật khổng lồ giáng xuống|clone phân thân|array trận pháp", '
         '"describe": "diễn giải chiêu tung ra như thế nào, tối đa 300 ký tự"}]}]}\n'
         "forms là các hình thái, kỹ năng theo hệ sức mạnh; hệ nào ngoài danh sách thì ghi custom, không có thì để danh sách rỗng.", .1, check)
     return data["characters"]

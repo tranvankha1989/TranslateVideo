@@ -81,7 +81,7 @@ export const filmApi = {
   poses: (pid: string, image: string, joints: Record<string, Point>, cape: string | null) =>
     request<{ joints: Record<string, Point>; poses: { label: string; image: string }[] }>(`/projects/${pid}/poses`, "POST", { image, joints, cape }),
   joints: () => request<Record<string, Point>>("/joints"),
-  upload: (pid: string, kind: "head" | "body" | "icon" | "logo" | "background", file: File, keep = false) => {
+  upload: (pid: string, kind: "head" | "body" | "icon" | "logo" | "background" | "thing", file: File, keep = false) => {
     const form = new FormData();
     form.append("kind", kind);
     form.append("keep", String(keep));
@@ -100,6 +100,12 @@ export const filmApi = {
     const form = new FormData();
     form.append("file", file);
     return request<{ files: string[]; joints: Record<string, Point> }>(`/projects/${pid}/sheet`, "POST", form);
+  },
+  /** Cắt tấm góc quay thành bốn hình, theo thứ tự ANGLE_ORDER. */
+  cutAngles: (pid: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ files: string[] }>(`/projects/${pid}/angles`, "POST", form);
   },
   /** Đưa một bài nhạc vào phim: file trên máy hoặc bài đã làm ở trang Tạo nhạc. */
   addSong: (pid: string, from: File | { track_id: string }) => {

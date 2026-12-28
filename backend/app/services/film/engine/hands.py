@@ -87,12 +87,34 @@ def fist(im, o, d, r, tone, ink, pen):
     finger(im, [a, a + n * r * .55 + d * r * .12, a + n * r * 1.0 - d * r * .10], r * .34, tone, ink, pen * .75)
 
 
+def clasp(im, v, c, p, way):
+    """Ôm quyền: nắm tay gần áp vào lòng bàn tay kia dựng đứng phía trước."""
+    r, tone, ink = skin(c)
+    _, dark, _ = skin(c, True)
+    z = c.k * v.z
+    r, pen = r * z * .95, max(1.2, 2.2 * z)
+    o = (np.array(v.p(*p[LH])) + np.array(v.p(*p[RH]))) / 2
+    for e, h, t, dx in ((LE, LH, dark, .5), (RE, RH, tone, -.2)):  # cổ tay
+        elbow = np.array(v.p(*p[e]))
+        d = (o - elbow) / (np.linalg.norm(o - elbow) + 1e-6)
+        finger(im, [o - d * r * 1.1, o + np.array([way * r * dx, r * .2])], r * 1.1, t, ink, pen)
+    palm = o + np.array([way * r * .72, -r * .1])
+    for n in (1, 0):  # các ngón tay kia khép lại, dựng thẳng
+        a = palm + np.array([way * r * (.10 + .22 * n), -r * .3])
+        finger(im, [a, a + np.array([way * r * .03, -r * .45]), a + np.array([way * r * .05, -r * (.92 - .14 * n)])], r * .50, dark, ink, pen * .8)
+    _palm(im, palm, np.array([0., 1.]), r * .85, r * .42, dark, ink, pen)
+    fist(im, o + np.array([-way * r * .22, 0]), np.array([0., -1.]), r * .92, tone, ink, pen)
+
+
 def draw(im, v, c, p, q):
     for t0, t1, hand, spot in c.palms:
         if t0 <= q < t1:
-            rest(im, v, c, p, hand, spot(q), q, t0)
+            if hand == "LR":
+                clasp(im, v, c, p, c.f(q))
+            else:
+                rest(im, v, c, p, hand, spot(q), q, t0)
 
 
 def busy(c, q) -> str:
     """Tay nào đang vẽ riêng nên bỏ các ngón có sẵn trong hình: "a" gần, "b" xa."""
-    return "".join("b" if h == "L" else "a" for t0, t1, h, _ in c.palms if t0 <= q < t1)
+    return "".join({"L": "b", "R": "a"}.get(h, "ab") for t0, t1, h, _ in c.palms if t0 <= q < t1)

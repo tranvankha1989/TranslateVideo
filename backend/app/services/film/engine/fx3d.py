@@ -172,6 +172,10 @@ def _lamps(D, k, q, i):
             go(s / (span - 5), 90)
         elif move == "wave":
             go(s / span, 200, 170, 360, 1.2)
+        elif move == "summon":
+            go(s / 22, 260, p=.9)
+        elif move in ("drop", "clone", "array"):
+            out.append((X, 300, 140, 380, (.4 + .7 * min(1, s / 40)) * shake))
         else:  # bolt, beam
             last_beat = 0 if move == "beam" else min(s - t for t in (0, 14, 28, 41) if s >= t)
             m = max(.45, 1 - last_beat / 12) * shake
@@ -255,6 +259,8 @@ def _wire(S, spell, D, back, front):
                     if last(c.vis, q):
                         stage.man(mask, stage.beside(w, c, q), c, c.at(q), i, q, mono=(255, 255, 255))
                 f = _cast(f, w, lights, tint, mask[..., 0])
+            if spell.get("middle"):  # linh thú, phân thân, trận: hiện cùng lớp 3D
+                f = spell["middle"](f, fx, w, q, i)
             f = _lay(f, front.get(at[i]))
             fx *= .25  # ánh sáng 2D sẵn có nhường cho ánh sáng của chiêu
             if i == end:

@@ -72,6 +72,7 @@ def render_stills(job):
     """Khung truyện tranh: mỗi bước một hình, kèm vị trí đầu người nói để đặt bong bóng."""
     from .draw import Ht, W
     from .motion import HEAD
+    from . import angles
     from .stage import frame, last, view
 
     S, _, marks = _load_scene(job, stills=True)
@@ -88,6 +89,8 @@ def render_stills(job):
         (out / f"{beat}.jpg").write_bytes(buf.tobytes())
         v = view(S, i)
         info[beat] = {c.id: [round(k, 3) for k in (np.array(v.p(*c.at(q)[HEAD])) / (W, Ht)).tolist()] for c in S.nv if last(c.vis, q)}
+        if cut := angles.active(S, q):
+            info[beat] = angles.heads(S, q, cut)
         print("PANEL", beat, flush=True)
     (out / "panels.json").write_text(json.dumps(info), encoding="utf-8")
 

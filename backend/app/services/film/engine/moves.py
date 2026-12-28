@@ -6,10 +6,10 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import vfx
+from . import conjure, vfx
 from .draw import RR, U, bgr, circ, line, poly
 from .elements import _chip, _glow, _icon, _ribbon, _swirl, tones
-from .motion import CHEST, HIP, LH, RH
+from .motion import CHEST, LH, NECK, RH
 from .stage import quang
 
 
@@ -204,31 +204,49 @@ def vfx_bolt(f, fx, a, b, col, w, seed, jag=.12):
             line(f, run[k], run[k + 1], (255, 255, 255), wide * .8 * (1 - .45 * k / n))
 
 
+def palms(p, move, r, k=1.):
+    """Khí tụ ở đâu lúc vận công: chụm hai tay thì ở giữa, dang tay thì mỗi bàn tay một khối, tia và cầu thì ở tay đang giơ. Trả về [(tâm, bán kính)], không che mặt người tung chiêu."""
+    a, b = p[RH], p[LH]
+    if np.hypot(*(a - b)) < 72 * k:
+        spots, r = [(a + b) / 2], r
+    elif move in ("bolt", "ball", "sky", "rain"):
+        spots = [a if move == "bolt" or a[1] >= b[1] else b]
+    else:
+        spots, r = [a, b], r * .62
+    over = lambda o: [0, r * .95] if o[1] > p[NECK][1] else [0, 0]  # tay giơ cao thì khối khí nằm trên lòng bàn tay
+    return [(o + over(o), r) for o in spots]
+
+
+GROUNDED = ("bind", "spikes", "wave", "summon", "drop", "clone", "array")  # đứng vững trên đất mà tung, không nhún mình lên giữa trời
+EARTHEN = ("bind", "spikes", "wave")  # chiêu chạy trên mặt đất: chân phải chạm đất mới tung được
+CHARGE = 28  # tụ lực gọn, không đứng gồng lâu
+FLIGHT = {"beam": 30, "ball": 34, "wave": 40, "spikes": 40, "bolt": 42, "rain": 44, "bind": 46, "clone": 46, "drop": 40}  # từ lúc ra chiêu tới cú nổ cuối; chưa ghi là 50
+
+
+def times(move, c0):
+    """Mốc ra chiêu và mốc nổ cuối của một chiêu bắt đầu tụ lực lúc c0."""
+    return c0 + CHARGE, c0 + CHARGE + FLIGHT.get(move, 50)
+
+
+def touches(move, c1):
+    """Những lúc chiêu chạm vào người trước cú nổ cuối: chạm lúc nào thì trúng thương lúc đó. Chiêu bay tới một lần là nổ thì không có."""
+    return [c1 + k for k in {"beam": (7, 17), "bolt": (2, 16, 30), "sky": (10, 24), "rain": (8, 20, 32), "slash": (13, 25, 37), "tornado": (24, 38), "bind": (15, 27, 36), "summon": (22,), "drop": (), "clone": (12, 22, 32), "array": (14, 27, 40)}.get(move, ())]
+
+
 def prepare(S, a, v, move, form, c0, c1, c2, blocked, d):
     """Tư thế tay và chuyển động của đích riêng cho từng chiêu."""
-    up = lambda q: a.goc(q)[CHEST] + [30 * d, 260]
-    down = lambda q: a.goc(q)[HIP] + [120 * d, -70]
-    ahead = lambda q: v.goc(min(q, c2))[CHEST]
-    if move in ("sky", "rain"):
-        a.aim(c0 + 4, c1 + 14, "R", up)
-        a.aim(c0 + 4, c1 + 14, "L", up)
-    elif move in ("bind", "spikes"):
-        a.aim(c1 - 14, c2 - 6, "R", down)
-        a.aim(c1 - 14, c2 - 6, "L", down)
-    elif move in ("bolt", "tornado"):
-        a.aim(c1 - 5, c2 - 4, "R", ahead)
+    if move == "bolt":  # tia luôn đi từ đầu ngón tay tới đúng ngực kẻ địch
+        a.aim(c1 - 4, c2 - 4, "R", lambda q: v.goc(min(q, c2))[CHEST])
     hits = {"bolt": (c1, c1 + 14, c1 + 28), "ball": (c1 + 4,), "bind": (c1, c1 + 14, c2 - 1), "sky": (c1 + 8, c1 + 22, c2 - 2),
             "rain": (c1 + 6, c1 + 18, c1 + 30, c2 - 4), "spikes": (c1, c1 + 16, c1 + 32), "tornado": (c1, c1 + 18, c1 + 34),
-            "wave": (c1, c1 + 24), "slash": (c1, c1 + 12, c1 + 24)}[move]
+            "wave": (c1, c1 + 24), "slash": (c1, c1 + 12, c1 + 24), "summon": (c1 - 4, c1 + 22), "drop": (c1, c1 + 16), "clone": touches(move, c1),
+            "array": (c1 + 4, *touches(move, c1))}[move]
     S.shk += [(t, 11) for t in hits]
     if blocked:
         return
     if move == "tornado":
         v.yk.append((c1 + 20, c2 + 6, 210))
-    elif move == "bind":
-        v.hits += [(c1 + k, (-1) ** n * 16, 12) for n, k in enumerate((18, 27, 36))]
-    elif move in ("bolt", "rain", "sky", "slash"):
-        v.hits += [(t + (12 if move == "slash" else 2), 13, 10) for t in hits[:-1]]
+    v.hits += [(t, (-1) ** n * 16 if move == "bind" else 13, 10) for n, t in enumerate(touches(move, c1))]
 
 
 def guard(v, d, c2, form):
@@ -240,7 +258,7 @@ def guard(v, d, c2, form):
     return run
 
 
-def paint(move, a, v, form, c0, c1, c2, blocked):
+def paint(S, move, a, v, form, c0, c1, c2, blocked):
     """Hàm vẽ chồng lên từng khung hình của chiêu."""
     d = a.f(c0 + 1)
     x0, X = a.x(c1), v.x(c1)
@@ -255,8 +273,8 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
         g = _ease((q - c0) / (c1 - c0))
         p = a.at(q)
         hands = p[[LH, RH]].mean(0)
-        ground = move in ("bind", "spikes", "wave")
-        _seal(f, fx, w, [x0, 10.] if ground else hands + [0, 50] if move != "slash" else p[CHEST] + [0, 30], 190 if ground else 128, min(1, g * 1.6), q, seal, .24 if ground else 1.)
+        ground = move in EARTHEN or move == "array"
+        _seal(f, fx, w, [x0, 10.] if ground else palms(p, move, 50 * g, a.k)[0][0] if move != "slash" else p[RH], 190 if ground else 128, min(1, g * 1.6), q, seal, .24 if ground else 1.)
         if ground:
             org = lambda t: (x0 + 300 * (RR[int(t * 7) % 6000][0] - .5), 5)
             vfx.sparks(f, fx, w, q, org, c0 + 4, c1 + 6, int(50 * g) + 4, light, 3, 30, -.22, 3, (0, 9), 1.1, .5)
@@ -268,9 +286,11 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
                     F.blob(*w.p(hands[0], hands[1] + 50 + k * 44 * g), 42 * g * w.z, .8 * (1 - k / 20), .8, 1.3)
                 F.lick(q, w.z, (0, -22 * w.z), .8, .8)
                 F.paint(f, fx, col, _skin(form), .9, .6)
-            _orb(f, fx, w, hands + [0, 50], 38 * g, q, i, form)
+            for o, r in palms(p, move, 34 * g, a.k):
+                _orb(f, fx, w, o, r, q, i, form)
         elif move != "slash":
-            _orb(f, fx, w, hands + [0, 52], (12 + (78 if move == "ball" else 36) * g), q, i, form)
+            for o, r in palms(p, move, 10 + (74 if move == "ball" else 26) * g, a.k):
+                _orb(f, fx, w, o, r, q, i, form)
         o = p[CHEST] + [0, 40]
         for k in range(22):  # linh khí bị hút xoáy vào người
             r = RR[(k * 41) % 6000]
@@ -552,18 +572,28 @@ def paint(move, a, v, form, c0, c1, c2, blocked):
                 o = c - [d * (40 + 150 * r[0]), (r[1] - .5) * 180]
                 _chip(f, np.array(w.p(*o)), 12 * fade * w.z, form, k, q * .2) if form["extra"] or form["el"] == "earth" else line(f, w.p(*o), w.p(o[0] - d * 60, o[1]), mid, 3 * fade * w.z)
 
-    act = {"bolt": bolt, "ball": ball, "bind": bind, "sky": sky, "rain": rain, "spikes": spikes, "tornado": tornado, "wave": wave, "slash": slash}[move]
+    act = {"bolt": bolt, "ball": ball, "bind": bind, "sky": sky, "rain": rain, "spikes": spikes, "tornado": tornado, "wave": wave, "slash": slash}.get(move)
+    scene = conjure.build(S, move, a, v, form, c0, c1, c2) if move in conjure.KINDS else None
+
+    def middle(f, fx, w, q, i):
+        """Chỉ riêng linh thú, vật, phân thân, trận: vẽ kèm cả khi phần còn lại đã có bản 3D."""
+        if scene and c0 + 6 < q < c2 + 34:
+            scene(f, fx, w, q, i, q - c1)
+        return f
 
     def run(f, fx, w, q, i):
         if c0 + 6 < q < c1:
             charge(f, fx, w, q, i)
+        if scene:
+            f = middle(f, fx, w, q, i)
         if c1 <= q < c2 + 60:
-            if q < c2 + 34:
+            if act and q < c2 + 34:
                 act(f, fx, w, q, i, q - c1)
             if blocked:
                 _guard(f, fx, w, v, d, q, q - c2 + 8, form)
             if q >= c2:
-                f = _burst(f, fx, w, X - (d * 90 if blocked else 0), 60 if move in ("sky", "spikes", "bind") else 150, q, c2, form, .55 if blocked else 1.15 if move in ("ball", "sky") else .85)
+                f = _burst(f, fx, w, X - (d * 90 if blocked else 0), 60 if move in ("sky", "spikes", "bind", "drop", "array") else 150, q, c2, form, .55 if blocked else 1.15 if move in ("ball", "sky", "drop", "array") else .85)
         return f
 
+    run.middle = middle if scene else None
     return run

@@ -178,8 +178,8 @@ CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không
 - Câu đầu cảnh sau bắt vào câu cuối cảnh trước. Đổi nơi chốn hay nhảy thời gian thì có dòng Chữ hiện hoặc một câu Kể nói rõ bao lâu, ở đâu, vì sao tới đó.
 - Ai làm gì cũng có lý do người xem hiểu được. Kẻ địch tới vì muốn một thứ cụ thể, biết chỗ nhờ đâu cũng phải rõ.
 - Biến cố lớn có điềm báo ở cuối cảnh trước. Thứ tự: điềm báo, phản ứng của nhân vật, kẻ địch xuất hiện, nói điều hắn muốn, bị từ chối, rồi mới đánh.
-- Đồng đội bị thương ở yên phía sau, người còn khoẻ bước lên chắn rồi mới đánh. Quỳ trước ai mà người đó lộ mặt giả hay là kẻ địch thì viết [Đứng dậy] ngay. Nói tới sương, mê trận, đi vòng thì Không khí phải có sương và có dòng [Đi tiếp].
-- Đánh nhau phải làm đổi tình thế và có hậu quả. Bị thương thì mang vết thương tới khi có [Hồi phục]. Ai bị đánh gục thì cho biết sau đó ra sao. Không quá 2 hành động đánh liền nhau.
+- Đồng đội bị thương ở yên phía sau, người còn khoẻ bước lên chắn rồi mới đánh. Gặp sư phụ, bề trên thì viết [Cúi chào] (ôm quyền, cúi đầu) và NGAY SAU là câu nói của chính người đó: "Đệ tử bái kiến sư phụ.", "Đa tạ tiền bối cứu mạng." [Quỳ] trước ai chỉ khi nhận tội, cầu xin, thề, bái sư, cũng phải có câu nói rõ lý do; không ai quỳ hay cúi chào mà im lặng. Quỳ trước ai mà người đó lộ mặt giả hay là kẻ địch thì viết [Đứng dậy] ngay. Nói tới sương, mê trận, đi vòng thì Không khí phải có sương và có dòng [Đi tiếp].
+- Đánh nhau phải làm đổi tình thế và có hậu quả. Mỗi dòng [Đánh] app tự dựng một kiểu khác và đã có đòn phân thắng bại ở cuối; muốn kết bằng chiêu có tên thì viết [Tung chiêu] của người thắng ngay sau. Hai trận trong tập không được giống nhau về thế trận và cái được mất. Bị thương thì mang vết thương tới khi có [Hồi phục]. Ai bị đánh gục thì cho biết sau đó ra sao. Không quá 2 hành động đánh liền nhau.
 - Chi tiết quan trọng phải gài trước, dùng lại sau. Điều một người chưa được biết thì người đó không nói ra như đã biết.
 - Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
 

@@ -109,6 +109,15 @@ class Track:
     def gale(self, d, v):
         return _even(_fit(np.roll(_speed(_sound("bed_gale"), v), self.r.integers(0, SR)), d))
 
+    def roar(self, d):
+        """Tiếng gầm: hơi thở khàn rung trong cổ họng, trầm dần."""
+        t = np.arange(int(d * SR)) / SR
+        f = np.interp(t, [0, d * .25, d], [62, 88, 46]) * (1 + .05 * np.sin(2 * np.pi * 6 * t))
+        x = np.tanh(3 * np.sin(2 * np.pi * np.cumsum(f) / SR + 1.6 * np.sin(2 * np.pi * np.cumsum(f * .5) / SR))) + .9 * self.r.standard_normal(len(t))
+        x = _bp(x, 90, 420) + .8 * _bp(x, 480, 1100) + .35 * _bp(x, 1700, 3200)
+        rasp = .6 + .4 * np.sin(2 * np.pi * np.cumsum(f * .5) / SR)
+        return _even(np.tanh(_even(x) * 5) * rasp) * _env(d, (0, 0), (.12, 1.), (d * .6, .9), (d, 0))
+
     def spin(self, d, f0, f1, depth=.55):
         t = np.arange(int(d * SR)) / SR
         return 1 - depth + depth * np.sin(2 * np.pi * np.cumsum(np.linspace(f0, f1, len(t))) / SR)
@@ -264,6 +273,38 @@ def release(s, el, move):
         for j, t in enumerate((.42, .58, .74, .9, 1.2, 1.42)):  # từng vòng khép lại
             s.put(_norm(_speed(_sound("stone" if el in ("earth", "ice") else "swoosh_04"), .9 + .08 * j)), A + t, .55, -.3)
             s.put(_norm(_lp(_sound("thud_00"), 800)), A + t + .05, .5, -.3)
+    elif move == "summon":  # cổng mở, tiếng gầm, thân lướt qua hai lượt
+        s.put(s.roll(.7, 60, 700, .3) * _env(.7, (0, .3), (.2, 1.), (.7, .1)), A - .2, 1.3, .35)
+        s.put(s.roar(1.25), A - .05, 1.5, [.35, 0, -.4])
+        s.put(tex(L) * _env(L, (0, .5), (22 / 30, 1.2), (L * .8, .5), (L, 1.3)), A, 1.1, [.35, -.5, -.2])
+        for t, g in ((22 / 30, 1.), (L, 1.2)):
+            s.put(_norm(_air(s.r, .5, 3000, 260)) * np.hanning(int(.5 * SR)), A + t - .3, 1. * g, [.4, -.4])
+        s.put(_norm(_lp(_sound("hit_03"), 700)), A + 22 / 30, .8, -.25)
+    elif move == "drop":  # treo nặng trên đầu rồi ập xuống
+        s.put(s.roll(L, 32, 150, .25) * _env(L, (0, .3), (L - .3, 1.3), (L, 1.7)), A, 2., -.2)
+        s.put(tex(L) * _env(L, (0, .4), (L - .3, .8), (L, .5)), A, .8, -.2)
+        d = .55
+        s.put(_norm(_air(s.r, d, 3600, 200)) * np.linspace(.05, 1, int(d * SR)) ** 2, s.b - d, 1.6, -.2)
+        s.put(_norm(_lp(s.white(d), 260) * np.linspace(0, 1, int(d * SR)) ** 2), s.b - d, 1.2, -.2)
+    elif move == "clone":  # từng bóng bật ra, lướt tới, chém
+        for n in range(5):
+            s.put(_norm(_bp(s.white(.22), 250, 3200) * _fall(.22, 14)), A - .33 + n * 2 / 30, .5, .3 - .1 * n)
+        for t, g in ((12, .9), (22, .9), (32, 1.), (L * 30, 1.2)):
+            t = A + t / 30
+            s.put(_norm(_bp(_air(s.r, .32, 5200, 600), 300, 9000) * np.hanning(int(.32 * SR))), t - .2, 1.1 * g, [.4, -.3])
+            s.put(_norm(_sound(f"swish_0{s.r.integers(0, 9)}")), t - .08, .7 * g, -.2)
+            s.put(_norm(_lp(_sound("hit_03"), 900)), t, .55 * g, -.25)
+        s.put(tex(L) * _env(L, (0, .3), (L, .9)), A, .6, -.2)
+    elif move == "array":  # tám cột cắm xuống, trận rung, ba nhịp dội vào giữa
+        for k in range(8):
+            t, p = A + (3 + 1.5 * k) / 30, -.2 + .45 * np.cos(k * .785 + .2)
+            s.put(_norm(_lp(_sound("thud_00"), 900)), t, .75, p)
+            s.put(_norm(_speed(_sound("stone"), .7 + .05 * k)), t, .4, p)
+        s.put(s.roll(L, 45, 240, .4) * _env(L, (0, .1), (.5, .8), (L, 1.5)), A, 1.7, -.2)
+        s.put(tex(L) * _env(L, (0, .1), (.5, .9), (L, 1.3)), A, 1.2, -.2)
+        for t in (14, 27, 40):
+            s.put(_norm(_bp(s.white(.35), 200, 5200) * _fall(.35, 11)), A + t / 30, .75, -.2)
+            s.put(_norm(_lp(_sound("hit_03"), 600)), A + t / 30, .7, -.2)
     else:  # wave
         g = _env(L, (0, .4), (L * .6, 1.), (L, 1.5))
         s.put(s.roll(L, 40, 320, .25) * g, A, 2.2, [.35, -.3])

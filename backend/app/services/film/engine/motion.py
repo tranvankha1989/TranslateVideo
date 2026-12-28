@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .stances import SHAPES
+
 HIP, CHEST, NECK, HEAD, LE, LH, RE, RH, LK, LF, LT, RK, RF, RT = range(14)
 HEIGHT = 290.0  # chiều cao nhân vật người lớn
 IDLE = {("02_09", 238), ("111_19", 120)}  # các đoạn đứng thở: hai chân trụ yên, chỉ thân trên và tay cử động
@@ -129,8 +131,10 @@ DANG = {
     # đứng trên phi kiếm: hai chân trước sau trên lưỡi, gối chùng, một tay chắp sau lưng, tay kia bắt kiếm chỉ đưa ra trước
     "ride": ((-4, 141), 9, 3, (72, -14), (-20, -56), (48, 7, 0), (-44, 7, 0)),
     "ride_low": ((2, 131), 15, 6, (74, -20), (-24, -54), (50, 7, 0), (-44, 7, 0)),
-    "salute": ((-6, 156), 6, 8, (44, -20), (40, -24), (24, 13, 0), (-24, 5, 0)),  # ôm quyền trước ngực
-    "salute_low": ((-14, 152), 26, 30, (52, -14), (48, -18), (24, 13, 0), (-24, 5, 0)),  # cúi chào
+    "kneel_salute": ((-10, 86), 18, 28, (54, -32), (50, -36), (44, 11, 0), (-84, 14, -62)),  # quỳ một gối, ôm quyền, cúi đầu
+    "nod": ((-2, 163), 5, 17, (30, -88), (-20, -90), (29, 13, 0), (-29, 5, 0)),  # gật đầu đáp lễ
+    "salute": ((0, 169), 2, 5, (47, -27), (43, -31), (17, 12, 0), (-15, 5, 0)),  # ôm quyền trước ngực
+    "salute_low": ((-9, 168), 23, 30, (56, -34), (52, -38), (17, 12, 0), (-15, 5, 0)),  # cúi chào
     "search": ((-4, 84), 34, 26, (58, -74), (34, -54), (48, 11, 0), (-78, 14, -62)),  # một gối chạm đất, chúi xuống nhìn sát mặt đất
     "dip": ((4, 70), 52, 30, (60, -74), (34, -54), (48, 11, 0), (-78, 14, -62)),  # một gối chạm đất, chúi hẳn người để tay chạm mặt nước
     "press": ((16, 134), 19, 4, (58, -30), (52, -40), (62, 12, 0), (-62, 8, -10)),  # ghì binh khí, dồn cả người tới trước
@@ -150,6 +154,7 @@ DANG = {
     "front": ((0, 15), 86, 78, (40, 20), (56, -8), (-150, 8, -70), (-158, 6, -80)),  # nằm sấp
     "elbow": ((-6, 26), 56, 30, (44, -26), (40, -52), (-116, 12, -60), (-140, 8, -76)),  # chống khuỷu tay nâng ngực
     "drop": ((22, 60), 58, 56, (56, -36), (46, -56), (-70, 14, -60), (-78, 12, -66)),  # hai gối đã chạm đất, người đổ tới
+    **SHAPES,
 }
 STILL = {"111_19": "stand", "02_09": "guard"}  # hai đoạn đứng thở cũ của người thật có mũi chân quay ngược: thay bằng dáng thiết kế
 TORSO, SKULL, ARM, LEG = 48., 45., (50., 49.), (83., 81.)

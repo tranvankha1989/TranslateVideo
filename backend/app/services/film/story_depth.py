@@ -21,7 +21,7 @@ GUIDE = """NGƯỜI XEM PHẢI HIỂU NGAY LẦN NGHE ĐẦU TIÊN (luật cao n
 - TIN QUAN TRỌNG (bị thương, mất mát, bí mật, quyết định, manh mối) phải đi đủ bốn nhịp, không được nhảy: (1) hỏi hoặc phát hiện; (2) nói rõ chuyện gì đã xảy ra; (3) người nghe phản ứng: sững lại, lo, không tin, hỏi thêm; (4) điều đó làm họ quyết định hay sợ điều gì tiếp theo.
 - Đang nói dở chuyện này thì không ai được nhảy sang chuyện khác. Muốn chuyển thì phải có câu nối hoặc một biến cố cắt ngang.
 - Vết thương ảnh hưởng tới cốt truyện thì phải nói thẳng nó làm người đó mất gì ("không cầm kiếm được nữa"), rồi mới tới khí phách.
-- Tên riêng, vật lạ, chiêu lạ nhắc lại sau một lúc thì kèm vài chữ cho nhớ ("Song Diện, kẻ biết mượn mặt người khác").
+- Tên riêng, vật lạ, chiêu lạ nhắc lại sau một lúc thì kèm vài chữ cho nhớ ("Song Diện, kẻ giỏi thuật dịch dung").
 Ví dụ sửa (chỉ để hiểu cách làm, đừng chép):
   Dở, ba câu ba chuyện: "Tay cậu có thấy ấm lên chút nào không?" / "Không. Như tay của người khác vậy." / "Có ai gọi đâu, sao sấm vẫn đáp?"
   Được: "Tôi vừa châm kim vào đầu ngón tay cậu. Cậu có thấy đau không?" / "Không đau. Cậu châm từ lúc nào, tôi cũng không hay." / "Kim cắm sâu như vậy mà không đau sao? Bạch Dao, cánh tay cậu ấy... còn cứu được không?" / "Còn. Nhưng kinh mạch đã bị sấm sét làm tổn thương. Không chữa kịp thì cả đời này, tay phải cậu ấy không cầm kiếm được nữa." / "Sư phụ còn chưa tìm thấy, mà đến thanh kiếm tôi cũng không cầm nổi." / "Vẫn còn một cách. Bên kia rừng trúc có suối thuốc, chữa được kinh mạch. Trời vừa sáng, chúng ta lên đường."

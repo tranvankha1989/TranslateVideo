@@ -255,8 +255,8 @@ class SceneMixer:
             if name.startswith("skill:"):  # tiếng của chiêu là một bản liền: nền và nhạc nhỏ lại cho nghe rõ
                 from .skill_sounds import track
 
-                _, el, move, result, side = name.split(":")
-                a, b = (round(real(t + k) - real(t), 3) for k in (46, 96))
+                _, el, move, result, side, go, end = name.split(":")
+                a, b = (round(real(t + k) - real(t), 3) for k in (float(go), float(end)))
                 y = track(el, move, a, b, result == "block")
                 i = int(real(t) * SR)
                 y = (y if side == "-1" else y[:, ::-1])[:max(0, len(self.bus["big"]) - i)]
@@ -321,7 +321,8 @@ def cue_sheet(S) -> dict:
     beats = [(real(t), BEAT[k.split(":")[0]]) for t, k, *_ in [*S.HIT, *S.sfx] if k.split(":")[0] in BEAT]
     for t, k, *_ in S.sfx:
         if k.startswith("skill:"):
-            beats += [(real(t + 46), BEAT["go"]), (real(t + 96), BEAT["strike"])]
+            go, end = map(float, k.split(":")[-2:])
+            beats += [(real(t + go), BEAT["go"]), (real(t + end), BEAT["strike"])]
     return {"frames": int(S.N), "beats": sorted(beats), "drops": sorted([real(a), real(b), p] for a, b, p in S.drops)}
 
 

@@ -1,4 +1,4 @@
-import type { Ambient, Act, Air, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon } from "./types";
+import type { Ambient, Act, Air, Angle, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -233,6 +233,10 @@ export const MOVES: Record<Move, string> = {
   wave: "Sóng tràn tới",
   slash: "Chém bay",
   beam: "Luồng chưởng thẳng",
+  summon: "Triệu hồi linh thú lao tới",
+  drop: "Vật khổng lồ giáng xuống",
+  clone: "Phân thân cùng đánh",
+  array: "Trận pháp vây địch",
 };
 const MOVE_OF: Record<Element, Move | null> = {
   lightning: "bolt", fire: "ball", wind: "tornado", water: "wave", earth: "bind", ice: "spikes", poison: "rain", light: "sky", dark: "slash", custom: null,
@@ -253,7 +257,7 @@ export function formNameOf(c: FilmCharacter | undefined, id: string | null | und
 
 export function newForm(have: FilmForm[]): FilmForm {
   const element = (Object.keys(ELEMENTS) as Element[]).find((e) => !have.some((f) => f.element === e)) ?? "custom";
-  return { id: newId("ht"), name: "", element, style: element === "custom" ? "lightning" : null, color: ELEMENTS[element].color, image: null, move: null, describe: "", icon: null };
+  return { id: newId("ht"), name: "", element, style: element === "custom" ? "lightning" : null, color: ELEMENTS[element].color, image: null, thing: null, move: null, describe: "", icon: null };
 }
 
 /** Điền mục có trong file vào nhân vật đang sửa; mục file không nhắc tới giữ nguyên. */
@@ -300,7 +304,8 @@ Kỹ năng: (mỗi kỹ năng một dòng, theo thứ tự: Hệ - Tên gọi - 
   Cách tung chiêu: chọn một trong
     Phóng tia (bắn tia giật liên hồi vào đối thủ) / Ném cầu (quả cầu lớn bay tới rồi nổ) / Trói chân (trồi lên từ đất, siết chân đối thủ) /
     Giáng từ trời (đòn đánh từ trên mây xuống) / Mưa rơi (hàng loạt mảnh nhọn trút xuống) / Gai đâm lên (gai mọc từ đất chạy tới đối thủ) /
-    Lốc cuốn (lốc xoáy nhấc đối thủ lên) / Sóng tràn (đợt sóng lớn ập tới) / Chém bay (các nhát chém bay liên tiếp) / Luồng chưởng (luồng sáng thẳng).
+    Lốc cuốn (lốc xoáy nhấc đối thủ lên) / Sóng tràn (đợt sóng lớn ập tới) / Chém bay (các nhát chém bay liên tiếp) / Luồng chưởng (luồng sáng thẳng) /
+    Triệu hồi linh thú (rồng, phượng, hổ... lao vào đối thủ) / Vật khổng lồ giáng xuống (cự kiếm, chuông, núi) / Phân thân (nhiều người cùng đánh) / Trận pháp (vây đối thủ vào giữa).
     Các kỹ năng của một người phải dùng cách tung chiêu KHÁC NHAU và hợp với hệ.
   Kiểu hiệu ứng: chọn một trong Tia chớp / Bốc cháy / Vòng xoáy / Dòng chảy / Mảnh bay.
   Màu: mã màu dạng #rrggbb, mỗi kỹ năng một màu khác nhau.
@@ -346,10 +351,75 @@ const isGreen = (hex: string) => {
   return g > r + 30 && g > b + 30;
 };
 
+/** Chiêu gọi ra vật: ô hình của từng loại. */
+export const SUMMONS = {
+  summon: { label: "Hình linh thú", hint: "Rồng, phượng, hổ, sói... bay ra từ cổng rồi lao vào đối thủ.", own: "một con rồng khí theo màu của chiêu",
+    ask: "ONE summoned spirit beast in a powerful flying or leaping attack pose, strict SIDE VIEW, facing and moving to the RIGHT, body stretched horizontally, mouth open", what: "a majestic dragon spirit", ratio: "3:2" },
+  drop: { label: "Hình vật khổng lồ", hint: "Cự kiếm, chuông đồng, ngọn núi, bảo tháp... hiện trên trời rồi giáng xuống đối thủ.", own: "một thanh cự kiếm theo màu của chiêu",
+    ask: "ONE colossal magical object seen straight from the front, perfectly upright, the end that strikes the ground pointing DOWN (a sword points its tip down)", what: "a colossal ancient sword", ratio: "3:4" },
+  array: { label: "Hình cột trận", hint: "Kiếm, cờ, bia đá... app cắm tám cái quanh đối thủ.", own: "tám thanh kiếm khí theo màu của chiêu",
+    ask: "ONE slender formation pillar (a sword stuck in the ground, a talisman banner or a stone stele) seen straight from the front, perfectly upright, the end planted in the ground pointing DOWN", what: "a glowing sword planted tip down", ratio: "3:4" },
+} as const;
+export const isSummon = (move: Move): move is keyof typeof SUMMONS => move in SUMMONS;
+
+/** Câu lệnh vẽ vật mà chiêu gọi ra. */
+export function summonPrompt(f: FilmForm, move: keyof typeof SUMMONS): string {
+  const s = SUMMONS[move];
+  const about = [f.name.trim(), f.describe.trim()].filter(Boolean).join(". ");
+  return `Draw ${s.ask}. One single image, ${s.ratio}.
+
+WHAT IT IS (in Vietnamese; draw only the summoned thing described here, never the person casting it): ${about || s.what}
+ELEMENT AND COLOR: ${ELEMENTS[f.element].label}, main color ${f.color}, with brighter highlights and glowing edges of the same color.
+
+STYLE: wuxia anime cartoon, thick clean dark outlines, flat 2D cel shading, rich detail, heroic and awe-inspiring.
+
+LAYOUT, strictly required:
+- Flat plain ${isGreen(f.color) ? "bright magenta #FF00FF" : "bright green #00FF00"} background over the whole image, no gradient, no floor, no shadow. Do not use this color on the subject.
+- The subject is complete, not cut by the edges, fills most of the image, with a small empty margin on every side.
+- Solid subject with crisp edges: NO smoke, NO big light halo, NO particles around it. The app adds the glow itself.
+- NO people, NO second subject, NO text, numbers, labels or frames.
+`;
+}
+
 /** Câu lệnh để AI vẽ một tấm hình có đủ mọi thứ phim cần cho nhân vật này. */
+const wearsGreen = (c: FilmCharacter) => /xanh (lá|lục|ngọc)|lục/i.test(c.appearance);
+
+export const ANGLE_ORDER: Angle[] = ["front", "back", "low", "high"];
+export const ANGLES: Record<Angle, { label: string; use: string }> = {
+  front: { label: "Chính diện", use: "câu nói quan trọng, người nghe đang xúc động" },
+  back: { label: "Sau lưng", use: "quay qua vai người nghe, thấy người đang nói" },
+  low: { label: "Máy thấp", use: "trừng mắt trước khi ra tay" },
+  high: { label: "Máy cao", use: "buồn, thua trận, cô độc" },
+};
+
+/** Câu lệnh vẽ bốn góc quay. Dán kèm hình nhân vật, hoặc dán tiếp ngay sau khi AI vừa vẽ xong bộ hình chính. `worn`: phụ kiện app gắn thêm lên hình chính. */
+export function anglePrompt(c: FilmCharacter, worn: string[]): string {
+  const green = wearsGreen(c) || isGreen(c.look.color) && c.look.mode !== "body";
+  return `Use the attached picture of this character (or the full-body figure you have just drawn) as the exact reference. Draw a character turnaround sheet of this SAME character: one single wide image, 16:9 landscape, highest resolution available.
+
+CHARACTER (in Vietnamese): ${[c.name.trim(), c.look.size === "child" ? "trẻ em" : "", c.appearance.trim()].filter(Boolean).join(". ") || "exactly as in the reference picture"}
+${worn.length ? `Also wearing, in all 4 figures: ${worn.join(", ")}.\n` : ""}
+The sheet shows exactly 4 full-body figures side by side, from left to right:
+1. FRONT VIEW: camera at chest height, body and face pointing straight at the viewer, symmetrical, neutral serious face, mouth closed.
+2. BACK VIEW, turned slightly to the right: seen from behind, face not visible, only the back of the head and the back of the clothes.
+3. LOW ANGLE: camera near the ground looking up, body three-quarters to the right, boots and legs larger, head smaller, underside of the chin visible, heroic and powerful.
+4. HIGH ANGLE: camera above looking down, body three-quarters to the right, top of the head and shoulders larger, legs smaller, lonely mood.
+
+KEEP IDENTICAL in all 4 figures: head shape, hair, face, eyes, marks, clothes, belt, shoes, accessories, body proportions, thick clean outlines, flat 2D cel shading, exact colors of the reference.
+
+POSE in all 4: standing upright, arms slightly away from the body and pointing down, hands open and EMPTY, legs slightly apart and not touching each other.
+
+LAYOUT, strictly required:
+- Flat plain ${green ? "bright magenta #FF00FF" : "bright green #00FF00"} background over the whole image, no gradient, no floor, no shadow. Do not use this color on the character.
+- All 4 figures about the same height, filling most of the image height, complete from the top of the head to the shoes, not cut by the edges.
+- Wide empty space between figures; hair, ribbons and clothes of one figure never touch another figure.
+- NO cape, NO weapon, NO magic effect, even if the reference has them. NO text, numbers, labels, arrows, frames, extra faces or extra figures.
+`;
+}
+
 export function drawingPrompt(c: FilmCharacter): string {
   const forms = c.look.forms.slice(0, MAX_EMBLEMS);
-  const green = forms.some((f) => isGreen(f.color)) || /xanh (lá|lục|ngọc)|lục/i.test(c.appearance);
+  const green = forms.some((f) => isGreen(f.color)) || wearsGreen(c);
   const back = green ? "hồng cánh sen rực #FF00FF" : "xanh lá rực #00FF00";
   const about = [
     `Tên: ${c.name.trim() || "nhân vật"}`,
@@ -522,7 +592,7 @@ export function newCharacter(index: number): FilmCharacter {
     look: {
       mode: "design", size: "adult", color: colors[index % colors.length], hat: false, hair: "none", hair_color: "#dedee6",
       beard: false, scarf: null, head_image: null, body_image: null,
-      cape: null, cape_style: null, cape_trim: null, gear: [], awake_image: null, forms: [], joints: {}, faces: {},
+      cape: null, cape_style: null, cape_trim: null, gear: [], awake_image: null, forms: [], joints: {}, faces: {}, angles: {}, angles_of: null,
     },
     voice: { voice_id: "", pitch: 0, speed: 1 },
     own_voice: false,

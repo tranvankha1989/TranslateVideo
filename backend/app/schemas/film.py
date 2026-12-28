@@ -32,7 +32,7 @@ MAX_PICS = 4
 Air = Literal["wind", "snow", "leaves", "petals", "fog", "thunder", "embers", "fireflies", "dust"]  # mưa và chùa cháy lưu ở rain, prop như bản cũ
 Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
 Face = Literal["normal", "talk", "closed", "angry", "angry_talk", "sad", "sad_talk", "scared", "surprised"]
-Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash"]
+Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash", "summon", "drop", "clone", "array"]
 Thing = Literal["table", "stool", "crate", "jar"]
 Gender = Literal["", "male", "female"]
 Condition = Literal["", "alive", "hurt", "dead", "missing"]
@@ -68,6 +68,7 @@ class FilmForm(_Model):
     move: Optional[Move] = None  # cách tung chiêu; trống là theo hệ
     describe: str = Field(default="", max_length=300)  # diễn giải chiêu tung ra như thế nào
     icon: Optional[str] = Field(default=None, pattern=FILE_NAME)   # biểu tượng riêng: làm dấu ấn và bay quanh người
+    thing: Optional[str] = Field(default=None, pattern=FILE_NAME)  # hình linh thú, thần binh hay cột trận mà chiêu gọi ra, xem conjure.py
 
 
 class FilmGear(_Model):
@@ -109,6 +110,8 @@ class FilmLook(_Model):
     forms: list[FilmForm] = Field(default_factory=list, max_length=MAX_FORMS)
     joints: dict[str, tuple[float, float]] = Field(default_factory=dict)
     faces: dict[Face, Annotated[str, Field(pattern=FILE_NAME)]] = Field(default_factory=dict)  # các nét mặt thay cho đầu của body_image
+    angles: dict[Literal["front", "back", "low", "high"], Annotated[str, Field(pattern=FILE_NAME)]] = Field(default_factory=dict)  # hình các góc quay, xem angles.py
+    angles_of: Optional[str] = Field(default=None, pattern=FILE_NAME)  # các góc quay vẽ theo body_image nào, để nhắc khi hình chính đã đổi
 
 
 class FilmCharacter(_Model):
@@ -226,7 +229,7 @@ class FilmScene(SceneMusic):
     place: Optional[str] = Field(default=None, max_length=40)  # nơi riêng của phim (FilmProject.places); trống thì là nơi có sẵn ghi ở background
     spot: Optional[Spot] = None  # app tự điền khi nơi này đã có tranh, xem places.py
     hour: Optional[Hour] = None  # giờ trong ngày; trống thì theo bức vẽ gốc của nơi chốn
-    row: list[str] = Field(default_factory=list, max_length=5)  # người dùng tự xếp chỗ đứng đầu cảnh, từ trái sang phải; trống thì app xếp
+    row: list[str] = Field(default_factory=list, max_length=5)  # chỗ đứng đầu cảnh, từ trái sang phải; trống thì app xếp. Ai đang đứng bên nào từ cảnh trước vẫn đứng bên đó
     extras: Optional[list[str]] = Field(default=None, max_length=5)  # người có mặt mà không làm gì; trống thì app đọc trong lời tả
     stuck: Optional[list[str]] = Field(default=None, max_length=5)  # người đang bị đóng băng lúc mở cảnh; trống thì app đọc trong lời tả
     rain: bool = False

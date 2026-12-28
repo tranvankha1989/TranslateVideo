@@ -45,7 +45,7 @@ from app.schemas.film import (
     new_id,
 )
 from app.services.film import armory, casting, folders, importer, pictures, places, profiles, script_form, songs, store
-from app.services.film.engine import fitting, sheet, weather
+from app.services.film.engine import angles, fitting, sheet, weather
 from app.services.film.engine.deep import file_name as deep_file
 from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
@@ -377,7 +377,7 @@ def default_joints():
 
 
 @router.post("/projects/{pid}/images")
-async def upload_image(pid: str, kind: Literal["head", "body", "icon", "logo", "background"] = Form(...), keep: bool = Form(False), file: UploadFile = File(...)):
+async def upload_image(pid: str, kind: Literal["head", "body", "icon", "logo", "background", "thing"] = Form(...), keep: bool = Form(False), file: UploadFile = File(...)):
     """Hình khuôn mặt / hình vẽ toàn thân / biểu tượng kỹ năng, logo (tự bỏ nền, keep = giữ nền) hoặc ảnh bối cảnh."""
     data = await file.read(MAX_IMAGE + 1)
     if len(data) > MAX_IMAGE:
@@ -387,7 +387,11 @@ async def upload_image(pid: str, kind: Literal["head", "body", "icon", "logo", "
         folder = store.files_dir(pid)
 
     def work():
-        name = f"{new_id({'head': 'mat', 'body': 'nguoi', 'icon': 'bieutuong', 'logo': 'logo', 'background': 'nen'}[kind])}"
+        name = f"{new_id({'head': 'mat', 'body': 'nguoi', 'icon': 'bieutuong', 'logo': 'logo', 'background': 'nen', 'thing': 'trieuhoi'}[kind])}"
+        if kind == "thing":
+            piece = sheet.single(data)
+            (folder / f"{name}.png").write_bytes(sheet.encode(piece))
+            return f"{name}.png", piece.shape[1], piece.shape[0]
         if kind != "background":
             w, h = save_clean_png(data, folder / f"{name}.png", keep)
             return f"{name}.png", w, h
@@ -484,6 +488,29 @@ async def cut_sheet(pid: str, file: UploadFile = File(...)):
         for name, piece in zip(names, pieces):
             (folder / name).write_bytes(sheet.encode(piece))
         return {"files": names, "joints": joints}
+
+    try:
+        return await asyncio.to_thread(work)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/projects/{pid}/angles")
+async def cut_angles(pid: str, file: UploadFile = File(...)):
+    """Cắt tấm góc quay thành bốn hình: chính diện, sau lưng, máy thấp, máy cao."""
+    data = await file.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE:
+        raise HTTPException(400, "Hình lớn quá 15 MB.")
+    with friendly():
+        store.load(pid)
+        folder = store.files_dir(pid)
+
+    def work():
+        names = []
+        for piece in angles.cut(data):
+            names.append(f"{new_id('goc')}.png")
+            (folder / names[-1]).write_bytes(sheet.encode(piece))
+        return {"files": names}
 
     try:
         return await asyncio.to_thread(work)
