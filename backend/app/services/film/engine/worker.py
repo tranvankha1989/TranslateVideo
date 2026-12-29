@@ -301,13 +301,13 @@ def render_character(job):
 
 
 def render_skill(job):
-    """Đoạn phim ngắn không tiếng: nhân vật tung một chiêu vào người tập."""
+    """Đoạn phim ngắn không tiếng: nhân vật tung một chiêu vào một người khác trong phim."""
     from PIL import Image
 
     from . import fx3d
     from .stage import frame
 
-    dummy = {"id": "nguoi_tap", "look": {"mode": "design", "color": "#5a1430"}}
+    dummy = {**(job.get("partner") or job["character"]), "id": "nguoi_tap"}
     me = job["character"]["id"]
     trick = next((s for s in (job["character"]["look"].get("pet") or {}).get("skills") or [] if s["id"] == job["form"]), None)
     beat = {"id": "b1", "type": "special", "who": me, "target": dummy["id"], "result": "hit", "form": job["form"]}

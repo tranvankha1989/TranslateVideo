@@ -482,6 +482,7 @@ class Writer:
         new.title = str(kept or data.get("title") or episode.title or "")[:120]
         new.summary = str(data.get("summary") or "")[:1500]
         new.scenes = flow.join([s for s in (clean_scene(r, project) for r in data["scenes"][:30]) if s.beats])
+        pictures.fill(project, new.scenes)
         draft = project.model_copy(deep=True)
         draft.episodes[project.episodes.index(episode)] = new
         self.report("Người kiểm duyệt đang đọc", .5)

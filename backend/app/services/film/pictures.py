@@ -11,11 +11,12 @@ from .store import is_foe
 GUIDE = """  sign, loại TRANH (không cần who): demon = bóng ma vương khổng lồ, army = đoàn quân giáo mác, seal = trận pháp phong ấn phát sáng, village = làng quê yên bình,
    burning = làng cháy, dân chạy loạn, sect = tông môn trên đỉnh núi, dragon = rồng bay ngang trời, rift = trời đất nứt toác, ma khí tràn ra,
    relic = thần binh lơ lửng trong hào quang, war = hai đạo quân lao vào nhau, omen = sao băng rơi, điềm báo.
-  sign, loại DIỄN (who, target là id nhân vật; để trống thì app dùng người vô danh thời xưa): heroes = các chiến binh đứng thành hàng (who, target đứng đầu),
+  sign, loại DIỄN (who, target là id nhân vật CÓ TRONG PHIM; faceoff, duel, spell PHẢI ghi đủ cả who và target, app không có người vô danh để thế vào): heroes = các chiến binh đứng thành hàng (who, target đứng đầu),
    faceoff = who đối mặt target, duel = who giao đấu và thắng target, spell = who tung chiêu vào target, power = who bừng sức mạnh, journey = who (và target) lên đường,
    fly = who ngự kiếm trên không, train = who khổ luyện, wounded = who trọng thương, mourn = who quỳ trước mộ,
    stand = who (và target) đứng lặng trước gió, nhìn về phía xa."""
 ACTED = ("heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn", "stand")
+FACING = ("faceoff", "duel", "spell")
 PAIR = ("heroes", "faceoff", "duel", "spell", "journey", "stand")
 
 # (chữ trong câu, hình, nơi chốn): câu có mấy ý thì lấy mấy hình, theo đúng thứ tự trong câu
@@ -84,6 +85,21 @@ def spots(text: str) -> list[str]:
     low = unicodedata.normalize("NFC", text).lower()
     hits = [(m.start(), p) for rx, p in PLACE_RULES if p not in SKY and (m := rx.search(low))]
     return list(dict.fromkeys(p for _, p in sorted(hits)))
+
+
+def fill(project: FilmProject, scenes) -> None:
+    """Đối mặt, giao đấu, tung chiêu mà thiếu một bên: điền người phe kia vừa được nhắc tới, để không phải có người lạ đứng thế."""
+    foes, seen = {c.id for c in project.characters if is_foe(c.role)}, []
+    for s in scenes:
+        for b in s.beats:
+            for p in b.pics:
+                if p.sign in FACING and not p.image and bool(p.who) != bool(p.target):
+                    one = p.who or p.target
+                    near = [*seen, *reversed(named(b.text, project))]
+                    other = next((x for x in reversed(near) if x != one and (x in foes) != (one in foes)), None)
+                    p.who, p.target = (one, other) if p.who else (other, one)
+                seen += [x for x in (p.who, p.target) if x]
+            seen += [x for x in (b.who, b.target) if x]
 
 
 def named(text: str, project: FilmProject) -> list[str]:

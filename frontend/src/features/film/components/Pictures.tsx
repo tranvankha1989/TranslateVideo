@@ -27,7 +27,7 @@ export function Pictures({ project, text, value, onChange }: PicturesProps) {
   const { signs } = useRelated(project.id, text);
   const k = Math.min(at, value.length - 1);
   const pic = value[k];
-  const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "người vô danh";
+  const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "nhân vật của phim";
   const set = (patch: Partial<Picture>) => onChange(value.map((p, i) => (i === k ? { ...p, ...patch } : p)));
   const title = (p: Picture) => {
     if (p.image) return "Ảnh của bạn";
@@ -118,7 +118,7 @@ export function Pictures({ project, text, value, onChange }: PicturesProps) {
               {([["who", ACTS[pic.sign][1]], ["target", ACTS[pic.sign][2]]] as const).map(([key, label]) => label && (
                 <Field key={key} label={label}>
                   <select className={cn(inputClass, "cursor-pointer")} value={pic[key] ?? ""} onChange={(e) => set({ [key]: e.target.value || null })}>
-                    <option value="">{key === "target" && pic.sign === "journey" ? "Đi một mình" : "Người vô danh"}</option>
+                    <option value="">{key === "target" && pic.sign === "journey" ? "Đi một mình" : key === "target" ? "Chưa chọn: app lấy đối thủ gần nhất" : "Chưa chọn: app lấy nhân vật chính"}</option>
                     {project.characters.filter((c) => c.id !== pic[key === "who" ? "target" : "who"]).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>

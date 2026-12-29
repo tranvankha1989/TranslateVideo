@@ -1825,14 +1825,21 @@ class Director:
         double = [k for k in range(1, len(shots)) if shots[k] is shots[k - 1]]  # góc quay thứ hai của cùng một hình: diễn biến chạy tiếp
         parts = np.cumsum([0.0] + [1.35 if acted(p) else 1.0 for p in shots])
         story, S = self.S.story, self.S
+        self.told = getattr(self, "told", [])
         for k, p in enumerate(shots):
             a, z = (t0 + total * parts[j] / parts[-1] for j in (k, k + 1))
             fr, sign, place = p.get("image_frame") or {}, p.get("sign"), place_key(self.scene.get("background") or "sunset", self.scene.get("hour")) if p.get("place") in (None, "", self.scene.get("background")) else p["place"]
             shot = {"t0": a, "t1": z, "n": int(z - a), "cache": str(self.cache), "cam": len(story), "sign": sign, "place": place, "span": (.5, 1) if k in double else (0, .5) if k + 1 in double else (0, 1),
                     "image": str(self.files / p["image"]) if p.get("image") else None, "window": (fr.get("x", .5), fr.get("y", .5), fr.get("zoom", 1))}
             if acted(p):
-                sub, start, sounds = flashback.make(sign, p.get("who"), p.get("target"), place, f"{b['id']}{k}", self.cast, self.weapons, self.files, self.cache,
-                                                    self.genre_id, shot["n"])
+                made = flashback.make(sign, p.get("who"), p.get("target"), place, f"{b['id']}{k}", self.cast, self.weapons, self.files, self.cache,
+                                                    self.genre_id, shot["n"], self.told)
+                self.told += [x for x in (p.get("who"), p.get("target")) if x]
+                if made is None:
+                    shot["sign"] = None
+                    story.append(shot)
+                    continue
+                sub, start, sounds = made
                 shot["act"] = (sub, start)
                 S.sfx += [(a + max(1, j), n, g, x) for j, n, g, x in sounds]
             elif sign in murals.SOUND and not p.get("image") and (k == 0 or shots[k - 1] is not p):

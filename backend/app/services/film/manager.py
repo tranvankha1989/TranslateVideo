@@ -332,7 +332,11 @@ class FilmManager:
 
     def character_preview(self, project_id: str, character: FilmCharacter, form: str = "", act: bool = False) -> str:
         files = store.files_dir(project_id)
-        key = digest(store.ENGINE_VERSION, character.look.model_dump(), character.weapon, form, act)
+        partner = None
+        if act:  # người đỡ chiêu là người trong phim: phe kia trước, không có ai thì chính hình của nhân vật
+            others = [c for c in store.load(project_id).characters if c.id != character.id]
+            partner = next((c for c in others if store.is_foe(c.role) != store.is_foe(character.role)), next(iter(others), None))
+        key = digest(store.ENGINE_VERSION, character.look.model_dump(), character.weapon, form, act, partner.look.model_dump() if partner else None)
         name = "xem.webp" if act else "xem.jpg"
         out = files / name.replace("xem", f"xem_{key}")
         if not out.is_file():
@@ -340,7 +344,7 @@ class FilmManager:
             tmp = files / f"tam_{uuid4().hex[:8]}"  # hai yêu cầu cùng lúc không giẫm lên nhau
             tmp.mkdir(exist_ok=True)
             try:
-                self._worker(None, {"kind": "skill" if act else "character", "character": character.model_dump(), "form": form, "files_dir": str(files),
+                self._worker(None, {"kind": "skill" if act else "character", "character": character.model_dump(), "partner": partner.model_dump() if partner else None, "form": form, "files_dir": str(files),
                                     "cache_dir": str(store.CACHE_DIR), "ffmpeg": FFMPEG, "out": str(tmp / name)}, tmp)
                 os.replace(tmp / name, out)
             finally:

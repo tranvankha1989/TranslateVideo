@@ -165,7 +165,7 @@ class Picture(_Model):
     """Một hình minh hoạ chiếu trong lúc người kể chuyện nói."""
     place: Optional[Background] = None
     sign: Optional[Sign] = None  # điều diễn ra ở nơi đó
-    who: Optional[str] = Field(default=None, max_length=40)  # nhân vật diễn; trống thì là người vô danh
+    who: Optional[str] = Field(default=None, max_length=40)  # nhân vật diễn; trống thì app lấy nhóm nhân vật chính
     target: Optional[str] = Field(default=None, max_length=40)
     image: Optional[str] = Field(default=None, pattern=FILE_NAME)  # ảnh của người dùng, thay cho tất cả mục trên
     image_frame: Optional[ImageFrame] = None

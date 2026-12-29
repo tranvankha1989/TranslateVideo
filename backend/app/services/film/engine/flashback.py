@@ -8,13 +8,6 @@ from .motion import WALK_CYCLE
 from .draw import TALL, bgr, circ, line, poly
 
 
-HERO, DEVIL = "_xua", "_ma"  # người vô danh, dùng khi câu kể không nhắc ai trong phim
-EXTRA = {
-    HERO: ({"color": "#d6dae6", "cape": "#c89632", "hair": "top", "hair_color": "#20202c"}, "god_sword"),
-    HERO + "2": ({"color": "#2a3a5c", "hat": True, "cape": "#e6e2d4"}, "spear"),
-    HERO + "3": ({"color": "#7a3a2a", "beard": True, "cape": "#3a5a46"}, "great_blade"),
-    DEVIL: ({"color": "#3c0c16", "hair": "fire", "cape": "#1c0c1e"}, "demon_sword"),
-}
 # loại cảnh -> (các bước diễn, khoảnh khắc đẹp nhất nên rơi vào đâu trong khoảng chiếu)
 ACTS = {
     "heroes": ([{"type": "lineup"}], None),
@@ -130,8 +123,8 @@ def _grave(f, fx, v, q, i):
     return f
 
 
-def make(sign: str, who, target, place: str, key: str, chars: dict, weapons: dict, files: Path, cache, genre, length: int):
-    """(cảnh nhỏ, khung bắt đầu chiếu, các tiếng động đã đổi mốc tính từ lúc bắt đầu chiếu)."""
+def make(sign: str, who, target, place: str, key: str, chars: dict, weapons: dict, files: Path, cache, genre, length: int, told=()):
+    """(cảnh nhỏ, khung bắt đầu chiếu, các tiếng động đã đổi mốc tính từ lúc bắt đầu chiếu). told: những người đã hiện lên trước đó. Không có ai để diễn thì trả về None."""
     beats, best = ACTS[sign]
     state = {k: v for k, v in weapons.items() if not k.endswith((POSE, WOUND, HONOR)) and k not in (ORDER, TEAM)}
     team = [x for x in weapons.get(TEAM) or [] if x in chars] if sign not in ("wounded", "mourn") else []
@@ -139,28 +132,27 @@ def make(sign: str, who, target, place: str, key: str, chars: dict, weapons: dic
         who = team[0]
         if sign in ("journey", "stand") and len(team) > 1:
             target = team[1]
-    if who not in chars:
-        who = DEVIL if sign in PAIR and target in chars and target + FOE not in weapons else HERO
-    if sign in PAIR and (target not in chars or target == who):
-        target = HERO if who + FOE in weapons or who == DEVIL else DEVIL
-    people = [who] + [target] * bool(target and (target in chars or sign in PAIR) and target != who and sign not in ("power", "train", "wounded", "mourn"))
+    foe = lambda x: x + FOE in weapons
+    who = who if who in chars else None
+    target = target if target in chars and target != who else None
+    if sign in PAIR and not (who and target):  # câu kể không nói rõ bên kia là ai: lấy đối thủ vừa hiện lên trước đó, không bao giờ dựng người lạ
+        one = who or target
+        other = next((x for x in reversed(told) if x in chars and x != one and (one is None or foe(x) != foe(one))), None)
+        who, target = (who, target or other) if who else (other, target)
+    if who is None:
+        who, target = target, None
+    if who is None:
+        return None  # chuyện của người không có trong phim: chỉ hiện nơi chốn
+    if sign in PAIR and target is None:  # chỉ có một mình thì không diễn cảnh hai người
+        sign = "stand" if sign == "faceoff" else "power"
+        beats, best = ACTS[sign]
+    people = [who] + [target] * bool(target and sign not in ("power", "train", "wounded", "mourn"))
     if sign == "heroes":
-        people = (people + [x for x in team if x not in people])[:4] if team else (people + [x for x in (HERO, HERO + "2", HERO + "3") if x not in people])[:3]
-    cast = []
-    for p in people:
-        if p in chars:
-            cast.append(chars[p])
-        else:
-            look, arm = EXTRA[p]
-            cast.append({"id": p, "look": look})
-            state[p] = arm
-    if DEVIL in people:
-        state[DEVIL + FOE] = 1
+        people = (people + [x for x in team if x not in people])[:4]
+    cast = [chars[p] for p in people]
     scene = {"id": key, "background": place, "cast": people,
              "beats": [{"id": "x", "who": who, "target": target, **b} for b in beats] + [{"id": "y", "type": "wait", "seconds": 6}]}
     d = Flashback(scene, cast, state, {}, {}, files, False, cache, genre)
-    if DEVIL in people and people[0] == DEVIL and len(people) > 1:
-        d.foes.add(DEVIL)
     S = d.build()
     S.fin = 0
     start = S.real(15)

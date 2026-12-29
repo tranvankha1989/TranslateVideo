@@ -263,7 +263,7 @@ export interface Picture {
   place: Background | null;
   /** Điều diễn ra ở nơi đó: một bức tranh động, hoặc nhân vật diễn. */
   sign: Sign | null;
-  /** Người diễn; null là người vô danh. */
+  /** Người diễn; null thì app lấy nhân vật của phim. */
   who: string | null;
   target: string | null;
   /** Ảnh của người dùng, thay cho tất cả mục trên. */

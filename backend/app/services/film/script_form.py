@@ -740,6 +740,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
                 weather.give(new, weather.of(old))
             ready.append(old.model_copy(deep=True) if old and scene_text(project, old, 1) == scene_text(project, new, 1) else new)  # cảnh chép y nguyên thì giữ cả hình, dấu duyệt
     ready = flow.join(ready)
+    pictures.fill(project, ready)
     draft = episode.model_copy(update={"scenes": ready})
     seconds = episode_seconds(project, draft) if ready else 0
     memory = None if status is None and threads is None else {"characters": list((status or {}).values()), "threads": threads}

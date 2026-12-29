@@ -26,11 +26,11 @@ from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD,
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "17"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 17: hai cánh tay không còn nối đuôi nhau trông như một tay dài, trong nhà và hang động không còn vệt ráp ở mép tranh. Bản 16: có đống lửa trại, ngồi ra ngồi. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
+ENGINE_VERSION = "18"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 18: hình minh hoạ lời kể không còn người lạ dựng sẵn. Bản 17: hai cánh tay không còn nối đuôi nhau trông như một tay dài, trong nhà và hang động không còn vệt ráp ở mép tranh. Bản 16: có đống lửa trại, ngồi ra ngồi. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("16", "15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("17", "16", "15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
 UNHEALED = "unhealed"  # sổ như bản 13 trở về trước: được chữa thương mà vết thương vẫn còn
 MUSIC_VERSION = "nhạc 4"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
@@ -443,6 +443,11 @@ def bare(weapons: dict) -> dict:
     return {k: v for k, v in weapons.items() if k not in STAGE and not k.endswith((ICE, SORE))}
 
 
+def strange(beat, weapons: dict) -> bool:
+    """Hình minh hoạ thiếu người diễn: các bản trước dựng người lạ vào chỗ đó."""
+    return any(not p.image and (p.sign in ("faceoff", "duel", "spell") and not (p.who and p.target) or p.sign in TEAMED and not p.who and not weapons.get(TEAM)) for p in beat.pics)
+
+
 def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
     weapons = weapons.get(UNHEALED, weapons)  # tranh đã vẽ thì giữ, không vẽ lại chỉ vì một vết xước
     data = scene_content(scene)
@@ -459,6 +464,8 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
         redo.append("thế")  # tranh cũ thủ kiếm khom lưng, gối trùng
     if "_in_" in (scene.background_image or "") and any(b.type in ("fight", "special", "shoot", "finish", "train", "leave") for b in scene.beats):
         redo.append("mép")  # tranh cũ trong hang, trong nhà lùi máy quá mép tranh nên lộ vệt ráp
+    if any(strange(b, weapons) for b in scene.beats):
+        redo.append("người lạ")  # tranh cũ có nhân vật vô danh app tự chèn vào
     names = {c.name: c.id for c in project.characters}
     if props.campfire({"context": scene.context}) or flow.seated(scene.context, names) or props.held(scene.context, names):
         redo.append("ngồi, tách tay")  # tranh cũ thiếu đống lửa, thiếu đồ cầm trên tay, người ngồi thì vẽ thành quỳ: chỉ các cảnh này vẽ lại
@@ -490,7 +497,7 @@ def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[
     for n, (b, now) in enumerate(zip(scene.beats, beats)):
         if b.type == "narrate" and b.text.strip() and any(p.place or p.sign or p.image for p in b.pics):
             state = next_weapons(weapons, {"beats": [x.model_dump() for x in scene.beats[:n]]})
-            out[b.id] = digest(PICTURE_VERSION, group, data, {**now, "text": True, "take": 0}, look, _carried(state, ids, seats=False), *shape(project), *(["rõ"] if len(b.pics) > 1 else []))
+            out[b.id] = digest(PICTURE_VERSION, group, data, {**now, "text": True, "take": 0}, look, _carried(state, ids, seats=False), *shape(project), *(["rõ"] if len(b.pics) > 1 else []), *(["người lạ"] if strange(b, weapons) else []))
     return out
 
 
@@ -521,10 +528,10 @@ def shape(project: FilmProject) -> list:
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
-    recent = version in (ENGINE_VERSION, "16", "15", "14", "13", "12", "11", "10", "9", "8")
+    recent = version in (ENGINE_VERSION, "17", "16", "15", "14", "13", "12", "11", "10", "9", "8")
     if not recent:
         weapons = weapons.get(OLD, weapons)
-    elif version not in (ENGINE_VERSION, "16", "15", "14"):
+    elif version not in (ENGINE_VERSION, "17", "16", "15", "14"):
         weapons = weapons.get(UNHEALED, weapons)
     seated = recent or version in ("7", "6")  # từ bản 6 mới nhớ chỗ đứng
     if version == "6":  # bản 6 chưa nhớ hướng đi của cả chuyến
