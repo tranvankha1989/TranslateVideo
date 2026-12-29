@@ -11,7 +11,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import diction, flow, manners, mates, newcomers, pace, pictures, places, retell, story_depth
+from . import diction, flow, manners, mates, newcomers, pace, pictures, places, reason, retell, story_depth
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
@@ -472,8 +472,8 @@ class Writer:
             f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ, tiếp nối hợp lý')}\n"
             f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp ngắn hơn. Tổng thoại và lời kể khoảng {low}–{high} tiếng. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
             "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. Viết ngắn hơn là phim bị thiếu giờ.\n"
-            f"{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
-            'Trả về JSON: {"title": "tên tập", "summary": "tóm tắt tập 3–5 câu, ghi rõ kết cục", "scenes": [phân cảnh]}',
+            f"{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            'Nghĩ xong phần "ly_le" rồi mới viết các cảnh đúng theo đó. Trả về JSON: {' + reason.PLAN + '"title": "tên tập", "summary": "tóm tắt tập 3–5 câu, ghi rõ kết cục", "scenes": [phân cảnh]}',
             .9, self._need_scenes(project))
         new = episode.model_copy(deep=True)
         new.idea = idea or episode.idea
@@ -520,7 +520,7 @@ class Writer:
                 + (f" (tối đa {free} cảnh)" if free > 0 else "; kịch bản đã đủ 30 cảnh nên KHÔNG chèn cảnh mới")
                 + "; (2) trận đánh chia nhiều hiệp, có lúc bị dồn, có phản công; (3) cuộc nói chuyện nào còn cụt, tin quan trọng nào bị lướt qua thì viết cho đủ bốn nhịp; (4) việc nhân vật làm trong lúc nói (bước act, give, enter, leave). KHÔNG thêm bước wait"
                 + stuck + ". Không lặp ý, không thêm câu thừa cho đủ giờ.\n"
-                f"{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+                f"{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
                 'Trả về JSON chỉ gồm cảnh được viết dày thêm và cảnh mới: {"scenes": [{"id": "id cảnh cũ được thay, bỏ trống nếu là cảnh mới", '
                 '"after": "id cảnh cũ đứng ngay trước cảnh mới", ...phân cảnh đủ toàn bộ các bước}]}', .8, self._need_scenes(project))
             try:
@@ -790,9 +790,10 @@ class Writer:
             "3) lời thoại gượng, sáo, khó đọc thành tiếng, tối nghĩa, cụt lủn, ai cũng nói giọng giống nhau hoặc câu nào cũng hét; câu nói lệch tình cảnh: đùa hay nói chuyện vặt khi có người bị thương hoặc nguy hiểm, nghe tin dữ mà dửng dưng, tin người lạ ngay (loại này là high); 4) hành động vô lý (người đã ngã vẫn đánh, vũ khí gãy rồi lại lành,\n"
             "người chưa vào cảnh đã nói, bị thương nặng mà cảnh sau khoẻ re không lý do, trúng chiêu mà không ai chịu hậu quả, nói nhầm đối tượng, che chở người không gặp nguy); 5) nhịp phim lê thê hoặc nhảy cóc: cảnh sau không phải hậu quả của cảnh trước, kẻ địch hay biến cố lớn ập tới không có dấu hiệu, đổi nơi chốn hay thời gian mà không ai nói, người bị đánh gục rồi không biết ra sao; 6) nội dung không phù hợp để đăng công khai hoặc\n"
             "chép nhân vật, chiêu thức của phim truyện có sẵn; 7) nếu có kịch bản gốc: sai hoặc thiếu tình tiết chính so với gốc; 8) chữ sai chính tả, nhân vật được nhắc tới mà chưa giới thiệu tên, lời hứa bị bỏ quên, nói về một tiếng động mà không có khoảng lặng nào phát ra tiếng đó.\n"
+            f"{reason.REVIEW}"
             f"{newcomers.guide(project, episode)}"
             f"{story}KỊCH BẢN TẬP NÀY (\"{episode.title}\"):\n{_script(episode.scenes)}\n{FORMAT}\n{again}"
-            'Trả về JSON: {"verdict": "nhận xét chung 1–2 câu về kịch bản hiện tại, nói thẳng, không cho điểm", '
+            'Trả về JSON: {' + reason.CHECKED + '"verdict": "nhận xét chung 1–2 câu về kịch bản hiện tại, nói thẳng, không cho điểm", '
             + ('"old": [{"n": 1, "fixed": true}], ' if asked else "") + '"notes": [{"scene_id": "id cảnh", '
             '"severity": "high (sai cốt truyện, vô lý, sai xưng hô, người xem sẽ thấy ngay) | low (nên trau chuốt thêm)", "problem": "lỗi gì, trích câu nếu có", "fix": "sửa cụ thể thế nào"}]}. '
             "Tối đa 8 góp ý, bằng tiếng Việt dễ hiểu, KHÔNG nhắc mã id hay tên kỹ thuật (say, fight…) trong problem và fix; "
@@ -839,7 +840,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Sửa kịch bản theo góp ý của người kiểm duyệt. Chỉ trả về những cảnh có thay đổi, đủ toàn bộ các bước "
             "của cảnh đó; giữ nguyên phần không bị góp ý.\n"
-            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [{"id": "id cảnh cần thay", ...phân cảnh}]}', .6, check)
         by_id = {s.id: k for k, s in enumerate(episode.scenes)}
         for raw in data["scenes"]:
@@ -874,7 +875,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Viết lại MỘT phân cảnh theo đúng yêu cầu của người dùng, vẫn khớp với cảnh trước và cảnh sau.\n"
             f"{self._around(project, episode, scene)}CẢNH HIỆN TẠI: {_script([scene])}\n{look}"
-            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{story_depth.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [đúng một phân cảnh]}', .8, self._need_scenes(project))
         return clean_scene(data["scenes"][0], project, scene)
 

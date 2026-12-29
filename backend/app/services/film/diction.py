@@ -11,6 +11,8 @@ WUXIA = [  # (mẫu nhận ra, nên nói thế nào)
     (r"\bmượn (cái |gương |khuôn )?mặt\b", "giả dạng, mạo danh, thuật dịch dung (Ngươi dám giả dạng sư phụ ta!)"),
     (r"\b(bước|đi|giẫm|vượt) qua (ta|tôi|chúng ta|người ta|bọn ta) (trước|đã)\b", "bước qua xác ta trước đã"),
     (r"\bmang thương\b(?! (tích|thế|tật))", "đang bị trọng thương; mang thương tích (chỉ nghe \"mang thương\" thì tưởng đang vác cây thương)"),
+    (r"\b(còn |có |cậu |huynh |muội |ngươi )*(thấy )?(đau|lạnh|nhức|khó chịu|tê) (ở )?(chỗ|đâu|chỗ nào)( nào)?( không| nữa không)\b|\bhết (đau|lạnh|nhức) rồi\b", "hàn khí đã tan, thương thế đã ổn, nhớ vận công điều tức (đừng hỏi đáp như đi khám bệnh)"),
+    (r"\b(đi lại|ăn uống|sinh hoạt) (được )?(như )?bình thường\b|\bđi lại được như thường\b", "thương thế đã ổn, chân khí đã thông"),
     (r"\b(bác sĩ|y tá)\b", "đại phu, thầy thuốc"),
     (r"\bbệnh viện\b", "y quán"),
     (r"\b(phẫu thuật|tiêm thuốc|vi trùng|nhiễm trùng|băng gạc)\b", "trị thương, bôi thuốc, vết thương nhiễm độc, dải băng"),

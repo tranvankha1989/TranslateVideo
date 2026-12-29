@@ -5,7 +5,7 @@ from typing import Optional
 
 from app.schemas.film import FilmBeat, FilmEpisode, FilmPlace, FilmProject, FilmScene
 
-from . import diction, flow, mates, newcomers, pace, pictures, places as film_places, retell, story_depth
+from . import diction, flow, mates, newcomers, pace, pictures, places as film_places, reason, retell, story_depth
 from .engine import arms, doings, genres, noises, props, weather
 from .engine.elements import move_of
 from .logic import problems
@@ -184,6 +184,7 @@ CHUYỆN CÒN DANG DỞ:
 ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể khoảng {spoken} tiếng; phần còn lại là hành động người xem nhìn thấy.
 
 {story_depth.GUIDE}
+{reason.GUIDE}
 {pace.GUIDE}
 CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không in ra): nhân vật chính muốn gì, ai cản, cái giá phải trả, cuối tập điều gì đã khác đầu tập.
 - Một mạch duy nhất: mỗi cảnh nối với cảnh trước bằng "vì thế" hoặc "nhưng", không phải "rồi sau đó". Bỏ một cảnh mà chuyện vẫn hiểu được thì cảnh đó thừa.
@@ -229,7 +230,10 @@ GIỚI HẠN CỦA APP:
 TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 24 giây chỉ đứng nói, có khoảng lặng nào thừa không; đọc lại như người xem lần đầu, câu nào phải nghe hai lần mới hiểu thì viết lại, tin quan trọng nào chưa đủ bốn nhịp thì viết thêm. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, cao trào đã ngã ngũ trong tập chưa, có cảnh dư âm chưa, sau điều gợi sang tập sau đã có một nhịp đón nhận chưa.
 Nếu bạn có skill duyet-kich-ban thì dùng nó để viết và tự duyệt trước khi trả lời.
 
-TRẢ LỜI ĐÚNG MẪU SAU, chỉ có kịch bản, không giải thích thêm, không dùng bảng:
+TRẢ LỜI ĐÚNG MẪU SAU, chỉ có sổ lý lẽ và kịch bản, không giải thích thêm, không dùng bảng. {reason.ORDER}
+
+{reason.LEDGER}
+
 
 TÊN TẬP: tên ngắn
 
@@ -549,7 +553,7 @@ def _settle(r: Reader, scenes: list[dict], status: Optional[dict]) -> list[str]:
 
 def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float = 0) -> dict:
     """Đọc kịch bản theo mẫu. Trả về phân cảnh, phần ghi nhớ cho tập sau và những dòng không hiểu; không lưu gì."""
-    declared, rows = _places(unicodedata.normalize("NFC", text).replace("\r", "").split("\n"))
+    declared, rows = _places(reason.drop(unicodedata.normalize("NFC", text).replace("\r", "").split("\n"))[0])
     project = project.model_copy(update={"places": [p.model_copy() for p in project.places]})
     film_places.merge(project, declared)
     r, skipped, notes, told, lost = Reader(project), [], [], [], []
