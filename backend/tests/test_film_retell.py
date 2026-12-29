@@ -18,7 +18,7 @@ class Retell(unittest.TestCase):
         self.assertNotIn(HEAD, script_form.build(p, p.episodes[0], "", 5))
         text = script_form.build(p, p.episodes[1], "", 5)
         self.assertEqual(text.count(HEAD), 1)
-        self.assertIn("khoảng 60 giây", text)
+        self.assertIn("khoảng 30 giây", text)
 
     def test_the_user_can_refuse_it(self):
         p = film()
@@ -35,7 +35,12 @@ class Retell(unittest.TestCase):
         self.assertNotIn(HEAD, script_form.build(p, p.episodes[1], "", 5))
 
     def test_short_episodes_get_a_short_recap(self):
-        self.assertEqual([retell.seconds(m) for m in (1, 2, 5, 10)], [15, 25, 60, 60])
+        self.assertEqual([retell.seconds(m) for m in (1, 2, 5, 10)], [15, 15, 30, 30])
+
+    def test_retelling_the_whole_story_is_reported(self):
+        tell = lambda n: FilmScene(beats=[FilmBeat(type="narrate", text="Chuyện cũ.")] * n)
+        play = FilmScene(beats=[FilmBeat(type="say", who="aa", text="Đi thôi.")])
+        self.assertEqual([retell.too_long(x) for x in ([tell(2), tell(2), play], [tell(6), play], [tell(4), play], [play, tell(6)])], [2, 1, 0, 0])
 
 
 if __name__ == "__main__":

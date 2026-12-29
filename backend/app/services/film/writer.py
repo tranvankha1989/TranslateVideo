@@ -11,7 +11,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import diction, flow, manners, mates, newcomers, pace, pictures, places, reason, retell, story_depth
+from . import diction, flow, manners, mates, fresh, newcomers, pace, pictures, places, reason, retell, story_depth
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
@@ -468,8 +468,8 @@ class Writer:
         count, (low, high) = story_depth.scenes_for(minutes), story_depth.words_for(minutes)
         data = await self._ask(
             f"Bạn là biên kịch phim hoạt hình người que Việt Nam. Viết kịch bản Tập {project.episodes.index(episode) + 1}.\n"
-            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{retell.guide(project, episode, idea, minutes)}{_source(episode)}"
-            f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ, tiếp nối hợp lý')}\n"
+            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{fresh.guide(project, episode)}{retell.guide(project, episode, idea, minutes)}{_source(episode)}"
+            f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ: một chuyện mới, có lý, làm chuyện còn dang dở tiến thêm một bước')}\n"
             f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp ngắn hơn. Tổng thoại và lời kể khoảng {low}–{high} tiếng. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
             "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. Viết ngắn hơn là phim bị thiếu giờ.\n"
             f"{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"

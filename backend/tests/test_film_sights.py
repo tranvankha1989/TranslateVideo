@@ -42,6 +42,47 @@ def test_swordsman_waits_upright():
         assert hip[1] > 158 and abs(lean) < 5 and left[0] - right[0] > 95, name
 
 
+def test_two_arms_never_look_like_one_long_arm():
+    from app.services.film.engine import motion as M
+    for name in M.DANG:
+        p = M.shape(M._key(name))
+        for hand, elbow, other, tip in ((M.RH, M.RE, M.LE, M.LH), (M.LH, M.LE, M.RE, M.RH)):
+            a, b = p[hand] - p[elbow], p[tip] - p[other]
+            straight = a @ b / np.linalg.norm(a) / np.linalg.norm(b)
+            assert np.hypot(*(p[hand] - p[other])) >= 20 or straight <= .9, f"{name}: bàn tay này che đúng khuỷu tay kia"
+
+
+def test_scripts_are_not_offered_the_shoulder_pat():
+    from types import SimpleNamespace as N
+    from app.services.film import pace
+    from app.services.film.engine import doings
+    assert "touch" not in doings.GUIDE and "Vỗ vai" not in pace.IDEAS and doings.called("an ui") == "touch"
+    act = lambda d: N(type="act", doing=d, who="a", target="b", pics=[], text="", sound=None, seconds=1)
+    film = N(characters=[], narrator=N(speed=1), voice_mode="roles", genre="wuxia")
+    old, pace.beat_seconds = pace.beat_seconds, lambda *_: 2
+    try:
+        found = [(k, p) for k, p, _ in pace.notes(film, [N(beats=[act("touch")]), N(beats=[act("look")] * 4)])]
+        fine = pace.notes(film, [N(beats=[act("look")] * 3)])
+    finally:
+        pace.beat_seconds = old
+    assert any(k == 0 and "Vỗ vai" in p for k, p in found) and any("lặp lại 4 lần" in p for _, p in found) and not fine
+
+
+def test_a_room_is_never_seen_past_the_edge_of_its_picture():
+    from app.services.film.engine import deep
+    p = np.fromfunction(lambda y, x: np.maximum(abs(x - 512) / 512, abs(y - 512) / 512), (1024, 1024)).astype(np.float32)
+    d = deep.Deep([(np.zeros((1024, 1024, 3), np.uint8), None, p)], .55, 0., .5, "room")
+    a, b, t, _ = d.rim
+    for z in (.5, .8, 1.2, 2.):
+        for cx in (-3000, 0, 3000):
+            z2, x, y = d.inside(z, cx, 400.)
+            m = lambda q: 1 / max(.04, 1 - (1 - 1 / z2) * q)
+            left = (-deep.OX / m(a) + x * a) / d.k + d.ox
+            right = ((deep.W - deep.OX) / m(b) + x * b) / d.k + d.ox
+            assert left >= -d.w * .02 and right <= d.w * 1.02, (z, cx, left, right)
+            assert z2 >= z and abs(x) < 1000
+
+
 def test_washed_pictures_are_noticed():
     grey = np.full((320, 200, 3), 226, np.uint8)
     assert worker._clear_enough(grey) < 1 and worker._clear_enough(grey * 0) < 1

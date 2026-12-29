@@ -322,6 +322,11 @@ class Deep:
         s.small = layers[0][2].shape[0] / s.h
         s.k = SCALE * s.small  # một điểm ảnh lớn bằng bao nhiêu đơn vị phim
         s.hz, s.ox, s.mid, s.sway = hz * s.h, xt * s.w, 0., 0.
+        p = layers[0][2]
+        s.rim = [float(np.percentile(r, 80)) for r in (p[:, :3], p[:, -3:], p[:3], p[-3:])]  # bốn mép tranh gần người xem cỡ nào
+        grow = lambda z, q: max(.04, 1 - (1 - 1 / z) * q)
+        fits = lambda z: OX * grow(z, s.rim[0]) / s.rim[0] + (W - OX) * grow(z, s.rim[1]) / s.rim[1] <= s.w * s.k * (1 / s.rim[0] + 1 / s.rim[1]) / 2
+        s.near = next((z for z in np.arange(CLOSE, 1.8, .02) if fits(z)), 1.8)  # gần chừng này thì bề ngang tranh phủ kín khung hình
 
     def follow(s, S):
         """Đặt giữa tranh vào giữa đường máy quay đi, và giữ máy đủ gần để không nhìn ra ngoài mép tranh."""
@@ -342,12 +347,26 @@ class Deep:
         m = lens / np.maximum(.04, 1 - (1 - lens / z) * q) if s.kind == "room" else np.maximum(lens * np.minimum(1 / np.maximum(.25, 1 - (1 - lens / z) * q), z / lens * 1.5), np.minimum(z, 1.))
         C[:, 1] = np.maximum(C[:, 1], np.minimum(((Ht - OY) / m - low) / q + s.eye, LIFT / np.maximum(1., z)))
 
+    def inside(s, z, cx, cy):
+        """Trong nhà, hang động: máy lùi hay lia quá mép tranh thì phần thiếu bị soi gương, lộ vệt ráp và thấy cả nền trên trần.
+        Nền giữ độ gần tối thiểu và dừng lia ở mép tranh; người vẫn theo máy quay thật."""
+        z = max(z, s.near)
+        m = [1 / max(.04, 1 - (1 - 1 / z) * q) for q in s.rim]
+        a, b, t, u = s.rim
+        keep = lambda x, lo, hi: float(np.clip(x, lo, hi)) if lo <= hi else (lo + hi) / 2
+        cx = keep(cx, (OX / m[0] - s.ox * s.k) / a, ((s.w - s.ox) * s.k - (W - OX) / m[1]) / b)
+        low = ((Ht - OY) / m[3] - (s.h - s.hz) * s.k) / u + s.eye   # dưới mức này thì nhìn quá mép dưới
+        return z, cx, max(low, min(cy, (s.hz * s.k - OY / m[2]) / t + s.eye))
+
     def draw(s, v):
         room = s.kind == "room"
         z = v.z
         lens = 1. if room else max(1., z / 2)  # ngoài trời: gần quá thì phóng ống kính thay vì đi tới, đất dưới chân khỏi kéo vệt
         d = 1 - lens / z
-        cx, cy = v.cx - s.mid, v.cy if v.cy < 250 else 250 + (v.cy - 250) * .25  # bay lên cao thì cảnh dưới đất chìm chậm hơn
+        cx, cy = v.cx - s.mid, v.cy if v.cy < 250 or room else 250 + (v.cy - 250) * .25  # bay lên cao thì cảnh dưới đất chìm chậm hơn
+        if room:
+            z, cx, cy = s.inside(z, cx, cy)
+            d = 1 - 1 / z
         gx, gy, f = _gx - OX - v.dx, _gy - OY - v.dy, None
         for c, a, p in s.layers:
             def at(q):

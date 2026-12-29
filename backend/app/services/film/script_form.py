@@ -5,7 +5,7 @@ from typing import Optional
 
 from app.schemas.film import FilmBeat, FilmEpisode, FilmPlace, FilmProject, FilmScene
 
-from . import diction, flow, mates, newcomers, pace, pictures, places as film_places, reason, retell, story_depth
+from . import diction, flow, fresh, mates, newcomers, pace, pictures, places as film_places, reason, retell, story_depth
 from .engine import arms, doings, genres, noises, props, weather
 from .engine.elements import move_of
 from .logic import problems
@@ -152,7 +152,7 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
     last = ""
     if k and project.episodes[k - 1].scenes:
         s = project.episodes[k - 1].scenes
-        last = f"\nCẢNH CUỐI CỦA TẬP TRƯỚC (tập này nối tiếp ngay sau đó):\n{scene_text(project, s[-1], len(s))}\n"
+        last = f"\nCẢNH CUỐI CỦA TẬP TRƯỚC (để khớp chuyện; tập này không bắt buộc nối ngay sau đó):\n{scene_text(project, s[-1], len(s))}\n"
     count = min(MAX_SCENES, story_depth.scenes_for(minutes))
     spoken = "–".join(map(str, story_depth.words_for(minutes)))
     groups = "\n".join(f"  {g}: {', '.join(r)}" for g, r in [("Vũ khí riêng, viết đúng tên", [n for w, n in arms.OWN.items() if w not in arms.HIDDEN]),
@@ -162,7 +162,7 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
     known = "\n".join([*known.values(), *(f"- {PLACES[u]}" for u in used)])
     now = "\n\n".join(scene_text(project, s, i) for i, s in enumerate(episode.scenes, 1)) if revise else ""
     task = (f"Sửa kịch bản Tập {k + 1} ở dưới theo yêu cầu, rồi trả về TRỌN kịch bản đã sửa. Cảnh nào không cần sửa thì chép lại y nguyên.\nYÊU CẦU SỬA: {idea or 'viết lại lời thoại cho tự nhiên, trọn ý, đúng tình cảnh và tính cách; câu nào ngớ ngẩn hay lạc đề thì thay hẳn; giữ nguyên diễn biến'}"
-            if now else f"Viết kịch bản Tập {k + 1}.\nÝ TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc ở dưới' if episode.source.strip() else 'bạn tự nghĩ, nối tiếp hợp lý chuyện còn dang dở')}")
+            if now else f"Viết kịch bản Tập {k + 1}.\nÝ TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc ở dưới' if episode.source.strip() else 'bạn tự nghĩ: một chuyện mới, có lý, làm chuyện còn dang dở tiến thêm một bước')}")
     return f"""Bạn là biên kịch phim hoạt hình người que Việt Nam. {task}
 
 PHIM: {project.name}
@@ -172,7 +172,7 @@ CỐT TRUYỆN CHUNG: {project.story or '(chưa ghi)'}
 NHÂN VẬT (viết tên đúng từng chữ, không thêm nhân vật mới; người khác thì chỉ nhắc trong lời kể):
 {_people(project, episode)}
 {newcomers.guide(project, episode)}
-{'' if now else retell.guide(project, episode, idea, minutes)}CHUYỆN ĐÃ XẢY RA Ở CÁC TẬP TRƯỚC:
+{'' if now else fresh.guide(project, episode) + retell.guide(project, episode, idea, minutes)}CHUYỆN ĐÃ XẢY RA Ở CÁC TẬP TRƯỚC:
 {past or '(đây là tập đầu)'}
 {last}
 BỐI CẢNH ĐÃ CÓ TRONG PHIM (cảnh diễn ra ở đó thì ghi lại ĐÚNG TÊN ở dòng Nơi chốn, không khai lại):
@@ -197,7 +197,7 @@ CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không
 - Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
 
 BỐI CẢNH DO BẠN THIẾT KẾ cho đúng câu chuyện này, khai ở mục BỐI CẢNH đầu câu trả lời. Mỗi nơi sẽ được vẽ MỘT bức tranh, mọi cảnh ở đó dùng chung, nên:
-- Cả tập chỉ 3–5 nơi, tính cả nơi đã có trong phim. Nơi nào xuất hiện nhiều lần thì dùng lại đúng tên. Không khai nơi mà không có cảnh nào diễn ra ở đó.
+- Cả tập chỉ 3–5 nơi, tính cả nơi đã có trong phim. Trong một tập, nơi nào xuất hiện nhiều lần thì dùng lại đúng tên. Không khai nơi mà không có cảnh nào diễn ra ở đó.
 - Có lý do để ở đó: nhân vật tới nơi này vì cần một việc cụ thể, kẻ địch tìm tới được cũng phải rõ vì sao. Nơi phải hợp thời đại, địa lý của phim.
 - Đi lại hợp lý: đang ở A muốn sang B thì có đường đi, có thời gian, có Chữ hiện hoặc câu nói báo trước. Không ở núi tuyết rồi bỗng có mặt trong quán trọ.
 - Giờ giấc, thời tiết nối nhau: đang đêm mà cảnh sau là trưa thì phải báo đã qua ngày.
@@ -223,7 +223,7 @@ LỜI KỂ:
 GIỚI HẠN CỦA APP:
 - Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh; ai vào sau thì có dòng [Vào] trước khi nói. Đã [Rời đi] thì không nói nữa. Đã [Ngã] thì có [Đứng dậy] mới làm tiếp.
 - HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại, lúc đó viết [Đi tiếp] Tên, sang trái và có câu nói rõ là đang quay về.
-- Ngữ cảnh chỉ tả người đang có mặt. Đừng nhắc tên người vắng mặt ở đó. Vỗ vai, đưa đồ thì hai người đứng cạnh nhau. Người bị thương rời đi thì lùi về phía sau lưng đồng đội, không đi về phía kẻ địch.
+- Ngữ cảnh chỉ tả người đang có mặt. Đừng nhắc tên người vắng mặt ở đó. Đưa đồ thì hai người đứng cạnh nhau. Người bị thương rời đi thì lùi về phía sau lưng đồng đội, không đi về phía kẻ địch.
 - Mỗi cảnh một nơi chốn, 6–18 dòng. Cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp 15–25 giây. Cảnh cuối theo đúng phần KẾT TẬP.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
@@ -297,7 +297,7 @@ BẢNG CHỌN:
   [Thức tỉnh] {a}, tên hình thái / [Hết thức tỉnh] {a}
   [Nhận vũ khí] {a}, tên vũ khí / [Gãy kiếm] {a}
   [Đưa đồ] {a} → {friend}, tên món (chọn trong: {', '.join(v[0].lower() for v in props.ITEMS.values())}). Lời thoại có chuyện đưa, trao, "cầm lấy" thì PHẢI có dòng này ngay trước câu nói đó
-  Việc nhỏ xen vào giữa các câu nói, để cảnh luôn có gì đó xảy ra: {'; '.join(f"[{v[0]}] {a}{f' → {friend}' if k in doings.PAIRED or k == 'bow' else ''} ({v[2].replace('target', friend)})" for k, v in doings.DOINGS.items())}
+  Việc nhỏ xen vào giữa các câu nói, để cảnh luôn có gì đó xảy ra: {'; '.join(f"[{v[0]}] {a}{f' → {friend}' if k in doings.PAIRED or k == 'bow' else ''} ({v[2].replace('target', friend)})" for k, v in doings.OFFERED.items())}
   [Im lặng] 1 giây
   [Hiệu ứng] tiếng sấm, 2 giây      (tiếng động chọn trong: {', '.join(NOISES.values())})
 - HIỆU ỨNG CẢNH: app KHÔNG tự đoán, chỉ diễn đúng những gì bạn ghi, nên phải ghi đủ. Với từng câu thoại hãy tự hỏi: người nói đang nói về điều đang xảy ra NGAY LÚC ĐÓ quanh họ (sấm, gió, nổ, đất rung, trời tối, ánh sáng, tiếng lạ) hay chỉ trò chuyện, kể chuyện cũ?
@@ -746,4 +746,4 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
     return {"title": title[:120], "summary": " ".join(summary)[:1500], "scenes": [s.model_dump() for s in ready], "memory": memory, "skipped": skipped[:60], "notes": notes[:20],
             "places": [p.model_dump() for p in project.places if p.id in {x.id for x in declared} & {s.place for s in ready}],
             "unpainted": film_places.unpainted(project, episode, ready),
-            "problems": lost + problems(project, ready, seconds, minutes), "seconds": seconds}
+            "problems": lost + fresh.notes(project, episode, ready) + problems(project, ready, seconds, minutes), "seconds": seconds}

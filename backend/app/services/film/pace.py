@@ -3,14 +3,16 @@ from typing import NamedTuple
 
 from app.schemas.film import FilmProject, FilmScene
 
+from .engine.doings import DOINGS
 from .timing import beat_seconds
 
 QUIET = {"say", "wait"}  # hai loại bước không ai làm gì cho người xem nhìn
+REPEAT = 3  # một việc nhỏ làm quá chừng này lần trong một tập thì người xem thấy lặp
 STILL_MAX = 26.0  # đứng nói liền quá chừng này giây thì người xem thấy phim đứng lại
 SHARE = {"wuxia": .82, "action": .70, "fairy": .86, "scifi": .84}  # phần phim được phép chỉ là đứng nói
 SHARE_OTHER = .90  # tâm lý, trinh thám, hài, kinh dị: truyện nằm trong lời nói nhiều hơn
 LULL = {"horror": .10, "drama": .07, "comedy": .06}  # phần phim được phép im lặng
-IDEAS = "[Xem dấu vết], [Băng bó], [Đỡ dậy], [Che chắn], [Thủ thế], [Đi tiếp], [Nhìn quanh], [Vỗ vai], [Đưa đồ], [Vào], [Rời đi]"
+IDEAS = "[Xem dấu vết], [Băng bó], [Đỡ dậy], [Che chắn], [Thủ thế], [Đi tiếp], [Nhìn quanh], [Đưa đồ], [Vào], [Rời đi]"
 
 
 class Beat(NamedTuple):
@@ -55,7 +57,7 @@ def abrupt(scene: FilmScene) -> tuple[str, str] | None:
     others = {w for b in scene.beats for w in (b.who, b.target) if w}
     if says and beats[-1] is says[-1] and scene.beats[-1].type != "wait" and len(others) > 1 and len(says[-1].text.split()) > 8:
         return ("phim hết ngay khi câu nói cuối vừa dứt, không ai kịp phản ứng.",
-                "Sau câu đó thêm đúng một nhịp đón nhận: người nghe nhìn quanh, vỗ vai, khựng lại, hoặc đáp một câu rất ngắn.")
+                "Sau câu đó thêm đúng một nhịp đón nhận: người nghe đáp một câu rất ngắn theo đúng tính mình, hoặc làm một việc gắn với tin vừa nghe. Đừng kết giống tập trước.")
     return None
 
 
@@ -71,6 +73,12 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
                 break
     if (k := len(scenes) - 1) >= 0 and (end := abrupt(scenes[k])):
         out.append((k, *end))
+    did = [(k, b.doing) for k, s in enumerate(scenes) for b in s.beats if b.type == "act"]
+    for k in dict.fromkeys(k for k, d in did if d == "touch"):
+        out.append((k, "có [Vỗ vai], cử chỉ này tập nào cũng gặp, người xem đã chán.", "Bỏ đi, hoặc thay bằng việc riêng của nhân vật gắn với điều vừa nói: đưa món đồ, bước lên che chắn, quay lưng rời đi, đáp một câu thật lòng."))
+    for d in dict.fromkeys(d for _, d in did if d not in ("touch", "walk", None)):
+        if (n := sum(x == d for _, x in did)) > REPEAT:
+            out.append((-1, f"[{DOINGS[d][0]}] lặp lại {n} lần trong một tập.", f"Giữ nhiều nhất {REPEAT} lần ở chỗ thật cần, còn lại bỏ hoặc thay bằng việc khác hợp với chuyện."))
     total = sum(r.talk + r.lull + r.act for r in rows)
     if total > 45:
         still, lull = sum(r.talk for r in rows) / total, sum(r.lull for r in rows) / total
@@ -85,7 +93,8 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
 GUIDE = f"""NHỊP PHIM, thời lượng lấp bằng CHUYỆN XẢY RA và những cuộc nói chuyện làm đổi tình thế, không phải bằng đứng im hay nói cho có:
 - Trước khi viết, lập bảng thời gian (không in ra): mỗi cảnh ghi những việc người xem NHÌN thấy và số giây của từng việc, cộng lại cho đủ độ dài. Thiếu giờ thì thêm một tình tiết mới có hậu quả (bị theo dõi, lạc đường, bẫy, có người cần cứu, tìm ra dấu vết, hiệp đấu đảo chiều) hoặc viết cho đủ cuộc nói chuyện đang bị cụt, KHÔNG thêm khoảng lặng.
 - Cuộc nói chuyện dài thì cứ 3–5 câu có một người làm gì đó. Xen việc hợp với chuyện: xem dấu vết, băng bó, đỡ nhau dậy, che chắn, thủ thế, đi tiếp, nhìn quanh, đưa đồ, có người tới hoặc rời đi. Việc đó phải ăn khớp với câu nói ngay trước hoặc ngay sau.
-- Việc nhỏ cũng phải có lý do, không lặp một kiểu ở hai cảnh liền nhau.
+- Việc nhỏ cũng phải có lý do, không lặp một kiểu ở hai cảnh liền nhau, mỗi kiểu nhiều nhất {REPEAT} lần một tập.
+- KHÔNG dùng cử chỉ vỗ vai, đặt tay lên vai để an ủi hay để kết cảnh: tập nào cũng có nên người xem đã chán. Tình cảm thể hiện bằng việc làm và lời nói riêng của từng người: nhường món đồ mình cần, đứng ra chịu đòn thay, nhận lỗi, nói trái lòng, im lặng bỏ đi. Hai cảnh cuối và hai tập liền nhau không kết cùng một kiểu.
 - Khoảng lặng chỉ dùng khi có tiếng động báo hiệu, hoặc ngay sau tin nặng nhất: tối đa 2 lần cả tập, mỗi lần 1 giây (có tiếng động thì 2 giây).
 - Phim kiếm hiệp, hành động: cứ mỗi 2 phút có ít nhất một trận đánh hoặc một biến cố lớn.
 """

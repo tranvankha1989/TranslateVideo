@@ -14,9 +14,10 @@ DOINGS = {
     "touch": ("Vỗ vai", "dat tay len vai|nam tay|an ui|tran an|dong vien", "đặt bàn tay lên vai target"),
     "soak": ("Nhúng tay xuống nước", "ngam tay|nhung tay|rua tay|rua vet thuong|vuc nuoc|cham tay xuong nuoc", "quỳ bên mép nước, nhúng hẳn bàn tay xuống; chỉ dùng ở nơi có suối, sông, bờ nước"),
 }
+OFFERED = {k: v for k, v in DOINGS.items() if k != "touch"}  # vỗ vai: tập nào AI cũng dùng, người xem chán; kịch bản cũ có thì vẫn diễn, nhưng không mời dùng nữa
 PAIRED = ("tend", "lift", "shield", "touch")  # phải có người thứ hai
-GUIDE = ('- {"type":"act","who","target","doing":"' + "|".join(DOINGS) + '"}  việc nhỏ nhân vật làm cho người xem thấy, xen vào giữa các câu nói: '
-         + "; ".join(f"{k} = {v[2]}" for k, v in DOINGS.items()) + f". walk mặc định đi tiếp theo hướng của cả chuyến; chỉ khi quay đầu đi về mới thêm \"way\":\"left\", đi tới lại thì \"way\":\"right\". target chỉ cần cho {', '.join(PAIRED)}, bow.")
+GUIDE = ('- {"type":"act","who","target","doing":"' + "|".join(OFFERED) + '"}  việc nhỏ nhân vật làm cho người xem thấy, xen vào giữa các câu nói: '
+         + "; ".join(f"{k} = {v[2]}" for k, v in OFFERED.items()) + f". walk mặc định đi tiếp theo hướng của cả chuyến; chỉ khi quay đầu đi về mới thêm \"way\":\"left\", đi tới lại thì \"way\":\"right\". target chỉ cần cho {', '.join(k for k in PAIRED if k in OFFERED)}, bow.")
 
 
 def called(text: str):
