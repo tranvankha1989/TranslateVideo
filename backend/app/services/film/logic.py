@@ -45,6 +45,7 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
     names, out = {c.id: c.name for c in project.characters}, []
     dead = {c.id for c in project.characters if c.condition == "dead"}
     words = lambda t: len(t.split())
+    from .script_form import is_foe  # script_form cũng gọi tới phần này
     label = lambda n: f"Cảnh {n}" + (f" «{scenes[n - 1].title}»" if scenes[n - 1].title else "")
 
     # Lời kể: đoạn dẫn liền mạch hay chỉ là các câu cụt đặt cạnh nhau
@@ -58,6 +59,20 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
             out.append(f"{label(a)}{f' tới {label(z)}' if z != a else ''}: {len(run)} câu Kể liền nhau đều quá ngắn, nghe như gạch đầu dòng. "
                        "Gộp thành các câu 15–30 tiếng có từ nối, câu sau là hậu quả của câu trước, đi theo một mạch chuyện.")
         run = []
+    foes, sick = {c.id for c in project.characters if is_foe(c.role)}, {}  # đánh xong thì phải có người chữa, đừng để thương tích lơ lửng tới hết tập
+    for n, s in enumerate(scenes, 1):
+        for b in s.beats:
+            if b.type == "special" and b.result != "block" or b.type == "shoot" and b.result == "hit":
+                sick.setdefault(b.shield or b.target, n)
+            elif b.type == "hurt":
+                sick.setdefault(b.who, n)
+            elif b.type == "heal":
+                sick.pop(b.who, None)
+            elif b.type == "act" and b.doing == "tend" or b.type == "pet" and b.result is None:
+                sick.pop(b.target or b.who, None)
+    for w, n in sick.items():
+        if w in names and w not in foes | dead:
+            out.append(f"{label(n)}: {names[w]} trúng đòn bị thương mà tới hết tập không ai chữa. Thêm dòng [Băng bó] cho {names[w]} sau trận đánh kèm một, hai câu hỏi han, là lành hẳn; thương tích nặng thì phải có chuyện chữa trị riêng.")
     beats = [b for s in scenes for b in s.beats]
     opening = next((i for i, b in enumerate(beats) if b.type != "narrate"), len(beats))  # đoạn dẫn truyện mở đầu không tính
     told = sum(words(b.text) for b in beats[opening:] if b.type == "narrate")

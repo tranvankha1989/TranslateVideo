@@ -11,7 +11,8 @@ from .backgrounds import base
 from .motion import ASSETS
 
 SR = 44100
-MUSIC_LEVEL = {"sad": .068, "tense": .06, "battle": .09, "memory": .064, "epic": .088, "hope": .072}
+MUSIC_LEVEL = {"sad": .068, "tense": .06, "battle": .09, "memory": .064, "epic": .088, "hope": .072, "love": .085, "intro": .095}
+UNDER = .4  # nhạc dưới lời đọc: số càng nhỏ nhạc càng to; chỗ lặng hẳn (0) và chỗ không ai nói (1) giữ nguyên
 
 
 def _lp(x, f):
@@ -398,7 +399,7 @@ def _score(parts, total):
         cues = p.get("cues") if p.get("music_follow", True) else None
         if cues and (cues["beats"] or cues["drops"]):
             level = _tension(b - a, cues["beats"])
-            gain[a:b], bright[a:b] = .6 + .6 * level, np.clip(.25 + 1.1 * level, 0, 1)
+            gain[a:b], bright[a:b] = .8 + .4 * level, np.clip(.6 + .7 * level, 0, 1)
             drops += [(at + int(x * SR), at + int(y * SR), w) for x, y, w in cues["drops"]]
         gain[a:b] *= p.get("music_volume", 1)
         if p.get("closing"):  # hết lời thì nhạc dâng lên một nhịp rồi tắt dần cùng hình
@@ -462,7 +463,7 @@ def episode_audio(parts: list[dict], out: Path):
         mixes.append(x)
         ducks.append(np.interp(np.arange(n), np.arange(len(d)) * 441, d).astype(np.float32))
     mix = np.concatenate(mixes)
-    mix += _score(parts, len(mix)) * np.concatenate(ducks)[:, None]
+    mix += _score(parts, len(mix)) * np.concatenate(ducks)[:, None] ** UNDER
     sf.write(str(out), np.tanh(mix * 1.15) * .95, SR, subtype="FLOAT")
 
 

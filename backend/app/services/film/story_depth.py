@@ -27,6 +27,18 @@ Ví dụ sửa (chỉ để hiểu cách làm, đừng chép):
   Được: "Tôi vừa châm kim vào đầu ngón tay cậu. Cậu có thấy đau không?" / "Không đau. Cậu châm từ lúc nào, tôi cũng không hay." / "Kim cắm sâu như vậy mà không đau sao? Bạch Dao, cánh tay cậu ấy... còn cứu được không?" / "Còn. Nhưng kinh mạch đã bị sấm sét làm tổn thương. Không chữa kịp thì cả đời này, tay phải cậu ấy không cầm kiếm được nữa." / "Sư phụ còn chưa tìm thấy, mà đến thanh kiếm tôi cũng không cầm nổi." / "Vẫn còn một cách. Bên kia rừng trúc có suối thuốc, chữa được kinh mạch. Trời vừa sáng, chúng ta lên đường."
 - DÙNG TỪ: rõ nghĩa không có nghĩa là nói như chuyện đời thường. Viết xong ý thì đọc lại từng chữ: có đúng thời, đúng thể loại, đúng người nói không; chữ nào thô, lửng lơ hay thừa ("hỏng rồi", "của ai khác", "thấy gì cả") thì thay bằng chữ gọn và có khí vị, nhưng người bình thường nghe vẫn hiểu ngay. Hệ quả nói trong câu phải hợp lý với việc vừa xảy ra.
 
+THƯƠNG TÍCH PHẢI CÓ ĐẦU CÓ CUỐI (người xem rất ngán khi ai cũng mang thương tích từ đầu tới cuối phim):
+- VẾT THƯƠNG NHẸ (trúng chiêu, chảy máu, trầy xước): đánh xong thì người biết chữa thương chữa ngay tại chỗ, ai bị thương cũng được chữa, một dòng [Băng bó] và một, hai câu nói, rồi LÀNH HẲN. Từ đó không nhắc lại, không yếu đi vì nó nữa.
+- VẾT THƯƠNG NẶNG (đứt kinh mạch, trúng độc, nội thương) chỉ dùng khi nó là một phần của cốt truyện. Khi đó phải có câu chuyện chữa trị riêng: vì sao cách thường không chữa được, cần thứ gì hay cần ai, phải trả giá gì để có; và chữa khỏi trong 1–2 tập bằng một cảnh đáng nhớ, có dòng [Hồi phục].
+- Mỗi lúc cả nhóm chỉ có nhiều nhất MỘT người mang thương tích nặng. Tập trước đã để ai mang thương tích nặng thì tập này phải chữa tới nơi tới chốn, hoặc tiến thêm một bước rõ ràng trong việc chữa.
+- Không lấy "tay chưa lành", "thương thế chưa khỏi" làm lý do lặp đi lặp lại. Cái giá của một trận đánh có thể là mất đồ vật, mất thời gian, mất lòng tin, lộ bí mật, không nhất thiết là bị thương.
+
+LỜI NÓI PHẢI ĐỦ CHỮ, ĐỦ Ý:
+- Câu thách thức nói cho trọn: "Muốn lấy thì bước qua xác ta trước đã!", không viết "bước qua ta trước".
+- Tránh chữ nghe nhầm nghĩa vì người xem chỉ NGHE: "mang thương" nghe như vác cây thương, viết "đang bị trọng thương".
+- Câu cuối tập là câu người xem nhớ lâu nhất: nhân vật nói ra điều vừa hiểu, rồi hỏi điều còn đau đáu. Không kết bằng câu cụt.
+  Dở: "Sư phụ ở đây, mà không gọi con."  Được: "Hoá ra người giúp ta đêm qua lại chính là sư phụ. Vậy vì sao người lại lánh mặt con?"
+
 CUỐN NGƯỜI XEM THEO CHUYỆN:
 - Cả tập trả lời MỘT câu hỏi lớn mà người xem hiểu và lo cùng nhân vật (cứu được cánh tay không, sư phụ là thật hay giả). Câu hỏi đó phải rõ trong 40 giây đầu, càng về sau càng khó, và được trả lời ở cao trào.
 - Trong mỗi cảnh: ai muốn gì, ai hay điều gì cản lại, và cuối cảnh có một điều mới làm người xem muốn xem tiếp (biết thêm một nửa sự thật, một lựa chọn khó, một mối nguy tới gần).

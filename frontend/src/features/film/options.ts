@@ -109,6 +109,8 @@ export const MUSIC: Record<MusicCue, string> = {
   memory: "Hồi ức",
   epic: "Hào hùng",
   hope: "Hy vọng",
+  love: "Lãng mạn",
+  intro: "Mở đầu, giới thiệu",
 };
 
 export const WEAPON_GROUPS: [string, string][] = [["kiem", "Kiếm"], ["dao", "Đao"], ["thuong", "Thương, kích"], ["con", "Côn, gậy"], ["amkhi", "Ám khí"], ["dacbiet", "Vũ khí đặc biệt"], ["cung", "Cung nỏ"], ["phapbao", "Pháp bảo"], ["phapsu", "Pháp khí của pháp sư"]];

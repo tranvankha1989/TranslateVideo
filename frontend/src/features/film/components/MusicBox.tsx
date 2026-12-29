@@ -83,7 +83,7 @@ export function MusicBox({ projectId, episodeId, sceneId, songs, value, hasVideo
         </Btn>
         <Btn tone="ghost" icon="select_all" disabled={disabled} onClick={() => { onAll(music); toast.success("Mọi cảnh trong tập đã dùng nhạc này."); }}>Dùng cho cả tập</Btn>
       </div>
-      <p className="text-xs text-on-surface-variant leading-relaxed">Đổi nhạc không phải dựng lại cảnh, chỉ cần ghép phim lại. Dùng bài của người khác thì video có thể bị nhắc bản quyền khi đăng.</p>
+      <p className="text-xs text-on-surface-variant leading-relaxed">Video từng cảnh chưa có nhạc, nhạc vào khi ghép phim; muốn nghe trước thì bấm Nghe cùng nhạc. Đổi nhạc không phải dựng lại cảnh, chỉ cần ghép phim lại. Dùng bài của người khác thì video có thể bị nhắc bản quyền khi đăng.</p>
 
       {heard && (
         <Modal title="Nghe cùng nhạc nền" wide onClose={() => setHeard("")}>

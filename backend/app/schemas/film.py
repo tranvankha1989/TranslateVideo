@@ -30,7 +30,7 @@ Sign = Literal["demon", "army", "seal", "village", "burning", "sect", "dragon", 
                "heroes", "faceoff", "duel", "spell", "power", "journey", "fly", "train", "wounded", "mourn", "stand"]  # dòng đầu là tranh, dòng sau do nhân vật diễn
 MAX_PICS = 4
 Air = Literal["wind", "snow", "leaves", "petals", "fog", "thunder", "embers", "fireflies", "dust"]  # mưa và chùa cháy lưu ở rain, prop như bản cũ
-Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope"]
+Music = Literal["none", "sad", "tense", "battle", "memory", "epic", "hope", "love", "intro"]
 Face = Literal["normal", "talk", "closed", "angry", "angry_talk", "sad", "sad_talk", "scared", "surprised"]
 Move = Literal["beam", "bolt", "ball", "bind", "sky", "rain", "spikes", "tornado", "wave", "slash", "summon", "drop", "clone", "array"]
 Thing = Literal["table", "stool", "crate", "jar"]

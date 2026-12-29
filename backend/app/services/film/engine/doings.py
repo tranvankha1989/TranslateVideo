@@ -5,7 +5,7 @@ import re
 DOINGS = {
     "look": ("Nhìn quanh", "canh giac|quan sat|nghe ngong|dao mat", "ngó trước sau, cảnh giác"),
     "search": ("Xem dấu vết", "cui xem|xem xet|kiem tra|tim dau vet|tim kiem|luc tim|do dau", "bước tới, quỳ xuống xem thứ dưới đất"),
-    "tend": ("Băng bó", "chua thuong|chua tri|van cong tri thuong|truyen chan khi|truyen noi luc|bang vet thuong|tri thuong|xem vet thuong|cham soc|boi thuoc", "tới bên target chữa thương: truyện kiếm hiệp, cổ tích thì máy vẽ vận công truyền chân khí từ hai lòng bàn tay, truyện khác hoặc lời thoại có nói băng, thuốc thì băng bó; vết thương vẫn còn"),
+    "tend": ("Băng bó", "chua thuong|chua tri|van cong tri thuong|truyen chan khi|truyen noi luc|bang vet thuong|tri thuong|xem vet thuong|cham soc|boi thuoc", "tới bên target chữa thương: truyện kiếm hiệp, cổ tích thì máy vẽ vận công truyền chân khí từ hai lòng bàn tay, truyện khác hoặc lời thoại có nói băng, thuốc thì băng bó; xong là lành hẳn vết thương thường"),
     "lift": ("Đỡ dậy", "diu day|keo day|do len|diu", "tới đỡ target đang quỳ hay nằm đứng dậy"),
     "ready": ("Thủ thế", "rut kiem|rut vu khi|tuot kiem|vao the", "rút vũ khí, sẵn sàng"),
     "bow": ("Cúi chào", "om quyen|hanh le|cui dau|chao|bai ta|ta on", "ôm quyền cúi chào target"),

@@ -23,7 +23,7 @@ PLACE_WORDS = {"sunset": "hoang hon|chieu ta", "dawn": "binh minh|buoi sang|ban 
                "abyss": "ma vuc|dung nham|dia nguc|vuc tham", "ruins": "chien truong|do nat|hoang tan|phe tich", "red": "do mau|troi do|huyet", "storm": "giong|con bao|bao to|gio bao|mua bao|sam set|sam chop|tia set|cot set|u am",
                "cave": "hang|dong da|dia dao|mat that", "camp": "doanh trai|trai linh|trai|leu", "hall": "dai dien|chinh dien|cung dien|hoang cung|sanh|trong nha|quan tro|tuu lau", "street": "pho|cho|kinh thanh|thanh tran|tran nho", "village": "lang|thon|xom",
                "peak": "dinh nui|dinh|bien may|vach nui", "river": "suoi|thac|bo song|ho nuoc", "desert": "sa mac|hoang mac|bai cat", "forest": "rung", "night": "dem|anh trang|mat trang|vang trang|trang sang|trang khuya"}
-TUNES = {"none": "không nhạc", "sad": "buồn", "tense": "căng thẳng", "battle": "đánh nhau", "memory": "hồi ức", "epic": "hào hùng", "hope": "hy vọng"}
+TUNES = {"none": "không nhạc", "sad": "buồn", "tense": "căng thẳng", "battle": "đánh nhau", "memory": "hồi ức", "epic": "hào hùng", "hope": "hy vọng", "love": "lãng mạn", "intro": "mở đầu"}
 MOODS = {"normal": "bình thường", "calm": "điềm tĩnh", "angry": "tức giận", "sad": "buồn", "scared": "sợ hãi", "surprised": "ngạc nhiên"}
 MOOD_WORDS = {"calm": "diem tinh|binh tinh|lanh lung|lanh lung|nhe nhang|tram|tu ton|am ap|thong tha|mia mai|lanh",
               "angry": "gian|gian du|phan no|quat|gam|het|cam phan|gat", "sad": "buon|dau don|dau kho|nghen|nghen ngao|khoc|xot xa|tuyet vong|nuoi tiec|met moi|yeu ot",
@@ -191,7 +191,7 @@ CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không
 - Ai làm gì cũng có lý do người xem hiểu được. Kẻ địch tới vì muốn một thứ cụ thể, biết chỗ nhờ đâu cũng phải rõ.
 - Biến cố lớn có điềm báo ở cuối cảnh trước. Thứ tự: điềm báo, phản ứng của nhân vật, kẻ địch xuất hiện, nói điều hắn muốn, bị từ chối, rồi mới đánh.
 - Đồng đội bị thương ở yên phía sau, người còn khoẻ bước lên chắn rồi mới đánh. Gặp sư phụ, bề trên thì viết [Cúi chào] (ôm quyền, cúi đầu) và NGAY SAU là câu nói của chính người đó: "Đệ tử bái kiến sư phụ.", "Đa tạ tiền bối cứu mạng." [Quỳ] trước ai chỉ khi nhận tội, cầu xin, thề, bái sư, cũng phải có câu nói rõ lý do; không ai quỳ hay cúi chào mà im lặng. Quỳ trước ai mà người đó lộ mặt giả hay là kẻ địch thì viết [Đứng dậy] ngay. Nói tới sương, mê trận, đi vòng thì Không khí phải có sương và có dòng [Đi tiếp].
-- Đánh nhau phải làm đổi tình thế và có hậu quả. Mỗi dòng [Đánh] app tự dựng một kiểu khác và đã có đòn phân thắng bại ở cuối; muốn kết bằng chiêu có tên thì viết [Tung chiêu] của người thắng ngay sau. Hai trận trong tập không được giống nhau về thế trận và cái được mất. Bị thương thì mang vết thương tới khi có [Hồi phục]. Ai bị đánh gục thì cho biết sau đó ra sao. Không quá 2 hành động đánh liền nhau.
+- Đánh nhau phải làm đổi tình thế và có hậu quả. Mỗi dòng [Đánh] app tự dựng một kiểu khác và đã có đòn phân thắng bại ở cuối; muốn kết bằng chiêu có tên thì viết [Tung chiêu] của người thắng ngay sau. Hai trận trong tập không được giống nhau về thế trận và cái được mất. Đánh xong thì ai bị thương cũng phải được chữa ([Băng bó] là lành vết thương thường, [Hồi phục] cho thương tích nặng). Ai bị đánh gục thì cho biết sau đó ra sao. Không quá 2 hành động đánh liền nhau.
 - Chi tiết quan trọng phải gài trước, dùng lại sau. Điều một người chưa được biết thì người đó không nói ra như đã biết.
 - Khớp các tập trước: tình trạng, vũ khí, cách xưng hô. Người đã chết chỉ được nhắc lại. Mỗi người, mỗi thứ chỉ gọi bằng một tên từ đầu tới cuối.
 
@@ -276,6 +276,7 @@ BẢNG CHỌN:
 - Không khí (mặc định bỏ trống; chỉ thêm 1, nhiều nhất 2, khi thời tiết ảnh hưởng tới chuyện của cảnh, đừng cảnh nào cũng mưa gió; app vẽ được đúng những thứ này; gió làm tóc và áo choàng bay): {', '.join(v[0] for v in weather.AIR.values())}.
 - Tiếng nền (dòng "Tiếng nền: ..." dưới dòng Không khí, nghe suốt cảnh, nhiều nhất 3; bỏ dòng này thì app tự chọn theo nơi chốn và giờ giấc): {', '.join(v[0].lower() for v in noises.BEDS.values())}. Câu Kể nhắc tới tiếng gì ("sói tru", "chuông chùa", "gà gáy") thì app cũng tự phát tiếng đó.
 - Không khí và Chữ hiện: không cần thì bỏ dòng đó. Nhạc: {', '.join(TUNES.values())}.
+- Chọn nhạc theo điều người xem cần cảm thấy: "mở đầu" cho đoạn mở tập (giới thiệu thế giới, nhân vật, kể lại tập trước); "lãng mạn" cho cảnh tình cảm, hai người lo cho nhau, ngắm cảnh bên nhau; "không nhạc" chỉ dùng khi cần lặng hẳn (rình rập, tin dữ), mỗi tập nhiều nhất một, hai cảnh.
 - Chữ hiện chỉ có một dòng, hiện ở đầu cảnh. Không viết "Hết tập", app tự có thẻ tên tập.
 - Cảm xúc trong ngoặc: {', '.join(MOODS.values())}.
 - Hình (dưới mỗi dòng Kể, 1–3 hình theo đúng ý câu kể, cách nhau dấu chấm phẩy, CHỈ dùng các hình này, không tự nghĩ hình khác): {', '.join(SIGNS.values())}. Thêm tên người ở các hình có nhân vật, luôn thêm "ở" và nơi chốn đúng chỗ câu kể đang nói tới (kể chuyện trong rừng trúc thì hình ở rừng trúc).
@@ -288,7 +289,7 @@ BẢNG CHỌN:
   [Đòn quyết định] {a} → {b} (người sau ngã hẳn)
 {pets}  [Bị thương] {a} / [Hồi phục] {a} / [Ngã] {a} / [Đứng dậy] {a} / [Quỳ] {a}
   [Luyện tập] {a}, đá vỡ, chiêu tên chiêu (hoặc đá trơ ra; đánh vào đồ vật, tập phép một mình cũng dùng dòng này)
-  [Mở đường] {a}, {BROKEN["door"][0]}, chiêu tên chiêu (hoặc {BROKEN["trees"][0]} / {BROKEN["fog"][0]}: phá đúng thứ ĐANG CHẮN LỐI, đã được nhắc tới trước đó; không dùng tảng đá luyện công)
+  [Mở đường] {a}, {BROKEN["door"][0]}, chiêu tên chiêu (hoặc {BROKEN["trees"][0]} / {BROKEN["fog"][0]}: phá đúng thứ ĐANG CHẮN LỐI, đã được nhắc tới trước đó; cửa ở bên nào thì phá xong [Đi tiếp] đúng về bên đó; không dùng tảng đá luyện công)
   [Thức tỉnh] {a}, tên hình thái / [Hết thức tỉnh] {a}
   [Nhận vũ khí] {a}, tên vũ khí / [Gãy kiếm] {a}
   [Đưa đồ] {a} → {friend}, tên món (chọn trong: {', '.join(v[0].lower() for v in props.ITEMS.values())}). Lời thoại có chuyện đưa, trao, "cầm lấy" thì PHẢI có dòng này ngay trước câu nói đó
@@ -687,7 +688,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
             elif field == "ambient":
                 scene()["ambient"] = noises.named_beds(value)
             elif field == "music":
-                scene()["music"] = _named(TUNES, {"none": "khong", "sad": "bi thuong|tram buon", "tense": "hoi hop|gay can|bi an", "battle": "chien dau|kich tinh", "memory": "hoai niem|ky uc", "epic": "hung trang|oai hung", "hope": "tuoi sang|am ap"}, value) or "tense"
+                scene()["music"] = _named(TUNES, {"none": "khong", "sad": "bi thuong|tram buon", "tense": "hoi hop|gay can|bi an", "battle": "chien dau|kich tinh", "memory": "hoai niem|ky uc", "epic": "hung trang|oai hung", "hope": "tuoi sang|am ap", "love": "tinh cam|tinh yeu|ngot ngao|diu dang", "intro": "gioi thieu|dan chuyen|mo man|mo phim"}, value) or "tense"
             elif field == "caption" and value and (scene()["beats"] or scene().get("caption")):
                 skip(line, "app chỉ hiện chữ một lần ở đầu cảnh")
             elif value:

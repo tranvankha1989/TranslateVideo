@@ -28,7 +28,7 @@ FORMAT = """
  "background": "sunset|dawn|night|harbor|bamboo|snow|red|abyss|ruins|storm|forest|village|street|camp|hall|cave|peak|river|desert", "hour": "day|dusk|night",
  "row": ["id những người có sẵn đầu cảnh, từ trái sang phải; bỏ trống thì máy tự xếp"], "air": ["các hiệu ứng không khí thấy được, đúng với context, mặc định để trống; chỉ thêm 1, nhiều nhất 2, khi thời tiết ảnh hưởng tới chuyện của cảnh"],
  "ambient": ["tiếng nền nghe suốt cảnh, nhiều nhất 3; bỏ hẳn mục này thì máy tự chọn theo nơi chốn và giờ giấc: @NEN@"],
- "caption": "chữ hiện đầu cảnh như 'Mười năm sau', thường để trống", "music": "none|sad|tense|battle|memory|epic|hope",
+ "caption": "chữ hiện đầu cảnh như 'Mười năm sau', thường để trống", "music": "none|sad|tense|battle|memory|epic|hope|love|intro (love: cảnh tình cảm, hai người rung động; intro: đoạn mở phim, giới thiệu thế giới, nhân vật, kể chuyện tập trước)",
  "beats": [các bước theo thứ tự]}
 Bối cảnh: sunset = vịnh đá hoàng hôn, dawn = bình minh trên vịnh, night = đêm trăng, harbor = bến thuyền ban đêm,
 bamboo = rừng trúc, snow = núi tuyết, red = trời đỏ máu, abyss = ma vực dung nham, ruins = chiến trường tàn đầy gươm gãy, storm = giông bão u ám,
@@ -90,7 +90,7 @@ QUY TẮC VIẾT:
 - Thức tỉnh là cao trào: chỉ dùng khi truyện thật sự có, đặt sau lúc bị dồn vào đường cùng. Lần đầu thức tỉnh
   chỉ có một; sau đó muốn dùng kỹ năng hệ khác thì đổi hình thái ngay trước khi ra đòn. Trước lần đầu đừng để ai nói như thể đã thấy dấu ấn phát sáng.
 - LOGIC DIỄN BIẾN, sai là người xem thấy vô lý ngay:
-  + Ai bị thương thì mang vết thương sang các cảnh sau (máy tự vẽ máu, vết chém) cho tới khi có "heal" hoặc chữ "caption" báo đã qua nhiều ngày. Người bị thương nặng
+  + Ai bị thương thì mang vết thương sang các cảnh sau (máy tự vẽ máu, vết chém) cho tới khi được chữa: act "tend" là lành hẳn vết thương thường, "heal" cho thương tích nặng, hoặc chữ "caption" báo đã qua nhiều ngày. Đánh xong thì ai bị thương cũng phải được chữa. Người bị thương nặng
     không tự nhiên khoẻ lại đánh tiếp: phải có lý do (đồng đội che chở, thức tỉnh, được chữa) và lời thoại cho thấy họ đang gắng gượng.
   + Trúng đòn thì có bên chịu hậu quả ngay trong cảnh đó. Chiêu lớn mà không ai hề hấn gì thì đừng dùng.
   + Mỗi câu "target" phải là đúng người đang được nói tới: doạ kẻ địch thì target là kẻ địch, hỏi han sư phụ thì target là sư phụ.

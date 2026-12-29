@@ -25,7 +25,7 @@ export type Act = "heroes" | "faceoff" | "duel" | "spell" | "power" | "journey" 
 export type Sign = Mural | Act;
 export type Arrival = "sword" | "sky" | "blink" | "leap";
 export type Genre = "wuxia" | "action" | "horror" | "comedy" | "drama" | "detective" | "scifi" | "fairy";
-export type MusicCue = "none" | "sad" | "tense" | "battle" | "memory" | "epic" | "hope";
+export type MusicCue = "none" | "sad" | "tense" | "battle" | "memory" | "epic" | "hope" | "love" | "intro";
 export type Point = [number, number];
 
 /** Cách đặt ảnh vào khung: lấy phần nào (0..1) và phóng to bao nhiêu (1..3). */

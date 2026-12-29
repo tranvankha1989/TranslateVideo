@@ -305,7 +305,7 @@ class FilmManager:
 
     def _spec(self, project: FilmProject, episode, scene, weapons: dict, **more) -> dict:
         cast = set(store.cast_ids(scene, weapons))
-        weapons = {k: v for k, v in weapons.items() if k != store.OLD}
+        weapons = {k: v for k, v in weapons.items() if k not in (store.OLD, store.UNHEALED)}
         return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in store.people_at(project, project.episodes.index(episode) + 1) if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
                 "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "sub_pos": episode.sub_pos, "tall": project.aspect == "portrait", "genre": project.genre, **more}

@@ -77,6 +77,7 @@ class NV(Actor):
         s.awake = [(0, None)]  # hình thái đang mang (xem elements.py), None là dạng thường
         s.P = None
         s.lifts = []  # (từ, tới): giơ trượng phép niệm chú
+        s.upright = False  # đang quỳ để tỏ lòng kính trọng hoặc để chữa cho ai
         s.wound = [(0, 0)]  # (lúc bị thương, mức 0..3), xem wounds.py
         s.build = build(look)
         s.cape = None
@@ -181,12 +182,18 @@ class NV(Actor):
         """1 = đang giơ trượng phép lên trời niệm chú."""
         return max([min(1., max(0., (t - a) / 7), max(0., (b - t) / 7)) for a, b in s.lifts if a < t < b], default=0.)
 
+    def act(s, t, *keys, bl=7):
+        """Đang mang thương tích thì sụp xuống chứ không quỳ thẳng lưng; quỳ vì kính trọng hay để chữa cho người khác thì vẫn quỳ thẳng."""
+        if not s.upright and last(s.wound, t) > 0:
+            keys = [("slump" if k == "kneel" else k, n) for k, n in keys]
+        return super().act(t, *keys, bl=bl)
+
     def weak(s, t):
         """1 = đang đứng hoặc quỳ ôm vết thương nặng, 0 = đang đánh, đang đi hay còn khoẻ."""
         if not any(v > 1 for _, v in s.wound) or last(s.wound, t) < 2 or any(a - 1 <= t < b + 1 for a, b in s.hot):
             return 0.0
         i = max([k for k, g in enumerate(s.seg) if g[0] <= t] or [0])
-        rest = lambda k: k < 0 or (s.seg[k][1], s.seg[k][2]) in IDLE or s.seg[k][1] == "@" and s.seg[k][2][-1][0] in ("kneel", "stand")
+        rest = lambda k: k < 0 or (s.seg[k][1], s.seg[k][2]) in IDLE or s.seg[k][1] == "@" and s.seg[k][2][-1][0] in ("kneel", "slump", "stand")
         now, old = float(rest(i)), float(rest(i - 1))
         return now + (old - now) * (1 - ss((t - s.seg[i][0]) / 10))
 
@@ -422,6 +429,7 @@ class Canh:
         s.dust = []
         s.cams = []
         s.sfx = []
+        s.gush = []  # (lúc, người trúng, hướng, màu): máu toé đúng lúc chiêu chạm vào người, vẽ đè lên ánh sáng của chiêu
         s.blood = []  # (lúc, x, y, hướng, số giọt, màu): máu bắn, xem wounds.py
         s.genre = genres.style(None)
         s.story = []  # hình minh hoạ lời kể: {t0, t1, place, sign, image, ...}, xem story.py
@@ -1300,9 +1308,10 @@ def _stage(S, i):
             pets.draw(f, fx, beside(v, c, q), c, i, True)
     if ring:
         arenas.front(S, f, v, q, ring)
-    wounds.spray(f, v, q, S.blood, False)
     for h in S.post:
         f = h(f, fx, v, q, i)
+    wounds.spray(f, v, q, S.blood, False)
+    wounds.gush(f, v, q, S.gush)
     # súng đạn
     for n, (t, ta, mz, tg, out, a, h) in enumerate(S.shots):
         d = U(tg - mz)

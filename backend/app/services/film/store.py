@@ -25,12 +25,13 @@ from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD,
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "13"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 13: hiệu ứng cảnh có đủ hình lẫn tiếng
+ENGINE_VERSION = "14"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
-MUSIC_VERSION = "nhạc 3"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
+OLD_VERSIONS = ("13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
+UNHEALED = "unhealed"  # sổ như bản 13 trở về trước: được chữa thương mà vết thương vẫn còn
+MUSIC_VERSION = "nhạc 4"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 _places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
 _looking: ContextVar[dict[str, Path]] = ContextVar("looking", default={})  # phim đang xem thử, chưa thêm vào danh sách
@@ -282,13 +283,13 @@ def team(project: FilmProject, scenes: list[FilmScene], k: int) -> list[str]:
 
 def start_weapons(project: FilmProject, episode_id: str) -> dict[str, dict[str, str]]:
     """Sổ đầu mỗi cảnh. Kèm theo sổ ghi như bản 3.27 để video dựng từ các bản trước vẫn được nhận ra."""
-    out, past = _book(project, episode_id, False), _book(project, episode_id, True)
-    return {k: v | {OLD: past[k]} for k, v in out.items()}
+    out, past, sore = (_book(project, episode_id, n) for n in (0, 1, 2))
+    return {k: v | {OLD: past[k]} | ({UNHEALED: sore[k] | {OLD: past[k]}} if sore[k] != v else {}) for k, v in out.items()}
 
 
-def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[str, str]]:
+def _book(project: FilmProject, episode_id: str, old: int) -> dict[str, dict[str, str]]:
     """Vũ khí mỗi người đang cầm khi bắt đầu từng cảnh của tập (nối từ tập 1 tới đây)."""
-    now = ({OLD: 1} if old else {}) | {c.id: c.weapon for c in project.characters} | {c.id + FOE: 1 for c in project.characters if is_foe(c.role)}
+    now = ({OLD: old} if old else {}) | {c.id: c.weapon for c in project.characters} | {c.id + FOE: 1 for c in project.characters if is_foe(c.role)}
     out: dict[str, dict[str, str]] = {}
     names, seen = {c.name: c.id for c in project.characters}, Counter()
     bowed: set[str] = set()  # kịch bản ghi quỳ nhưng app cho cúi chào: lời tả cảnh sau còn nhắc "đang quỳ" thì bỏ qua
@@ -302,7 +303,7 @@ def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[st
             here, ice, side = flow.staging(s, names, now.get(ORDER) or [], now.get(PLACE) != spot or bool(s.caption.strip()))
             place = joins.place(s)[0]
             for who, how in flow.postures(s.context, names).items():  # lời tả nói rõ thì theo lời tả, đừng giữ dáng của cảnh trước
-                if how == "kneel" and who in bowed and not old:
+                if how == "kneel" and who in bowed and old != 1:
                     continue
                 now.pop(who + POSE, None)
                 if how != "kneel":
@@ -310,7 +311,7 @@ def _book(project: FilmProject, episode_id: str, old: bool) -> dict[str, dict[st
                 if how != "stand" and who not in ice:
                     now[who + POSE] = how
             now |= {k: v for k, v in ((EXTRA, here), (SIDE, side), (VIEW, 0 if s.background_image else seen[place] % VIEWS)) if v} | {i + ICE: 1 for i in ice}
-            if not old and (group := team(project, e.scenes, n)):
+            if old != 1 and (group := team(project, e.scenes, n)):
                 now[TEAM] = group
             if any(b.doing == "walk" for b in s.beats if b.type == "act"):
                 now[HEADING] = heading
@@ -442,6 +443,7 @@ def bare(weapons: dict) -> dict:
 
 
 def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
+    weapons = weapons.get(UNHEALED, weapons)  # tranh đã vẽ thì giữ, không vẽ lại chỉ vì một vết xước
     data = scene_content(scene)
     for k in ("title", "context", "caption", "music"):
         data.pop(k)
@@ -460,7 +462,7 @@ def panels_dir(project: FilmProject, scene: FilmScene, weapons: dict) -> Path:
 def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[str, str]:
     """Khung lời kể có hình riêng không phụ thuộc khung bên cạnh: khoá chưa đổi thì dùng lại hình đã vẽ, dù khung đã dời chỗ."""
     group = weapons.get(TEAM) or []
-    weapons = bare(weapons)
+    weapons = bare(weapons.get(UNHEALED, weapons)) | {OLD: 2}
     data, ids = scene_content(scene), sorted({*cast_ids(scene, weapons), *group})
     beats = data.pop("beats")
     for k in ("title", "context", "caption", "music"):
@@ -500,9 +502,11 @@ def shape(project: FilmProject) -> list:
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
-    recent = version in (ENGINE_VERSION, "12", "11", "10", "9", "8")
+    recent = version in (ENGINE_VERSION, "13", "12", "11", "10", "9", "8")
     if not recent:
         weapons = weapons.get(OLD, weapons)
+    elif version != ENGINE_VERSION:
+        weapons = weapons.get(UNHEALED, weapons)
     seated = recent or version in ("7", "6")  # từ bản 6 mới nhớ chỗ đứng
     if version == "6":  # bản 6 chưa nhớ hướng đi của cả chuyến
         weapons = {k: v for k, v in weapons.items() if k != HEADING}

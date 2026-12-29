@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 from .draw import RR, U, bgr, circ, line, poly
-from .motion import HEAD, HIP, NECK, RE, RK
+from .motion import CHEST, HEAD, HIP, NECK, RE, RK
 
 RED = (bgr(196, 16, 34), bgr(92, 0, 16))
 DEEP = (bgr(84, 0, 14), bgr(40, 0, 8))  # người màu đỏ tươi thì máu phải sẫm mới nhìn ra
@@ -79,6 +79,29 @@ def spray(f, v, q, bursts, ground: bool):
             elif s < fall and not ground:
                 at = lambda t: v.p(x + vx * t, y + vy * t - .9 * t * t)
                 line(f, at(max(0, s - 1.3)), at(s), cols[0], size * v.z)
+
+
+def gush(f, v, q, bursts):
+    """Máu toé thành chùm nhọn ngay chỗ trúng đòn, nở nhanh rồi rút trong chưa tới nửa giây."""
+    for n, (t0, who, way, cols) in enumerate(bursts):
+        s = q - t0
+        if not 0 <= s < 13:
+            continue
+        grow, z = min(1., (s + 1.5) / 4), v.z * who.k
+        thin = 1 - max(0., (s - 4) / 9)
+        o = np.array(v.p(*who.at(t0)[CHEST]))  # toé ở chỗ trúng đòn, không dính theo người đang văng đi
+        for col, wide, long in ((cols[1], 1.35, 1.06), (cols[0], 1., 1.)):
+            for k in range(9):
+                r = RR[(k * 29 + n * 173 + 5) % 6000]
+                g = (r[0] - .5) * 2.5 + .25
+                d = np.array([way * np.cos(g), -np.sin(g)])
+                side = np.array([-d[1], d[0]])
+                near, far = max(0., s - 5) * 9 * z, (36 + 72 * r[1]) * grow * long * z
+                w = (3 + 4 * r[2]) * wide * thin * z
+                m = o + d * (near + far * .3)
+                poly(f, [o + d * near, m + side * w, o + d * (near + far), m - side * w], col)
+                for m, gap in ((0, 1.14), (1, 1.42)):  # giọt văng ra trước đầu tia
+                    circ(f, o + (d + side * (r[3 + m] - .5) * .3) * (near + far * gap), max(1., (5 - 1.6 * m) * r[4 - m] * wide * thin * z), col)
 
 
 def dizzy(f, v, p, q, k):
