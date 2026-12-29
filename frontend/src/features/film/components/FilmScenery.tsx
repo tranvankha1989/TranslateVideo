@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import type { Aspect, SceneryPlace, ScenerySlot } from "../types";
+import type { Aspect, SceneryPlace, ScenerySlot, UnpaintedPlace } from "../types";
 import { Btn, Icon, Modal } from "./ui";
 
 interface FilmSceneryProps {
@@ -116,13 +116,46 @@ function Slot({ projectId, aspect, place, slot, onDone }: { projectId: string; a
   );
 }
 
+function SceneryModal({ onClose, ...props }: FilmSceneryProps & { onClose: () => void }) {
+  return <Modal wide title="Bối cảnh của phim" onClose={onClose} footer={<Btn tone="primary" onClick={onClose}>Xong</Btn>}><FilmScenery {...props} /></Modal>;
+}
+
+/** Danh sách nơi còn thiếu tranh, kèm số cảnh. */
+export function UnpaintedList({ places }: { places: UnpaintedPlace[] }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {places.map((p) => <li key={p.id}><b className="font-medium">{p.name}</b>{p.new && " (nơi mới)"}: cảnh {p.scenes.join(", ")}</li>)}
+    </ul>
+  );
+}
+
+/** Báo tập này có nơi chưa có tranh. Thả đủ tranh thì tự mất, nhưng bảng đang mở vẫn giữ tới khi bấm Xong. */
+export function SceneryNotice({ places, ...props }: FilmSceneryProps & { places: UnpaintedPlace[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {!!places.length && (
+        <div role="status" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
+          <div className="flex min-w-56 flex-1 flex-col gap-2">
+            <p className="font-medium">Tập này có {places.length} nơi chưa có tranh</p>
+            <UnpaintedList places={places} />
+            <p className="max-w-prose text-xs opacity-80">Nên thả tranh vào trước khi dựng. Nơi chưa có tranh thì phim dùng nền có sẵn của app.</p>
+          </div>
+          <Btn tone="primary" icon="landscape" onClick={() => setOpen(true)}>Thêm tranh</Btn>
+        </div>
+      )}
+      {open && <SceneryModal {...props} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /** Nút mở bảng bối cảnh ngay trong trang của tập. */
 export function SceneryButton(props: FilmSceneryProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Btn icon="landscape" onClick={() => setOpen(true)}>Bối cảnh</Btn>
-      {open && <Modal wide title="Bối cảnh của phim" onClose={() => setOpen(false)} footer={<Btn tone="primary" onClick={() => setOpen(false)}>Xong</Btn>}><FilmScenery {...props} /></Modal>}
+      {open && <SceneryModal {...props} onClose={() => setOpen(false)} />}
     </>
   );
 }

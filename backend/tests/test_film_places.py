@@ -84,6 +84,19 @@ def saved():
     return p
 
 
+def test_tells_which_places_need_a_picture():
+    p, d = read()
+    want = [(x["name"], x["scenes"], x["new"]) for x in d["unpainted"]]
+    assert want == [("Quán trọ Gió Lạnh", [1], True), ("Hồ Gương", [2], True)], want
+    p = saved()
+    p.episodes.append(FilmEpisode(id="t2", scenes=[s.model_copy(deep=True) for s in p.episodes[0].scenes[:2]]))
+    assert [x["new"] for x in places.unpainted(p, p.episodes[1])] == [False, False]
+    inn = p.places[0]
+    places.put_image(p, inn.id, "any", deep.file_name(None, True, inn.id + "_1"))
+    places.sync(p)
+    assert [x["name"] for x in places.unpainted(p, p.episodes[1])] == ["Hồ Gương"]
+
+
 def test_picture_goes_to_every_scene_there_and_keeps_approval():
     p = saved()
     inn = p.places[0]

@@ -745,4 +745,5 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
     memory = None if status is None and threads is None else {"characters": list((status or {}).values()), "threads": threads}
     return {"title": title[:120], "summary": " ".join(summary)[:1500], "scenes": [s.model_dump() for s in ready], "memory": memory, "skipped": skipped[:60], "notes": notes[:20],
             "places": [p.model_dump() for p in project.places if p.id in {x.id for x in declared} & {s.place for s in ready}],
+            "unpainted": film_places.unpainted(project, episode, ready),
             "problems": lost + problems(project, ready, seconds, minutes), "seconds": seconds}

@@ -128,6 +128,7 @@ export function useEpisode(projectId: string, episodeId: string) {
         const v = await filmApi.updateEpisode(projectId, episodeId, { scenes: list, places, idea, minutes, ...(title && { title }), ...(summary && { summary }), ...(memory && { memory }) });
         accept(v);
         toast.success("Đã đưa kịch bản vào tập. Xem từng cảnh bên dưới nhé.");
+        if (v.unpainted.length) toast.warning(`Tập này có ${v.unpainted.length} nơi cần vẽ tranh: ${v.unpainted.map((p) => p.name).join(", ")}.`, { duration: 12000 });
         void drawPanels(v).catch(() => undefined);
         return true;
       } catch (e) {

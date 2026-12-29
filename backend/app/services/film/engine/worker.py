@@ -79,6 +79,11 @@ def render_stills(job):
     S.bar, S.fin, S.fout, S.phude = [(0, 0)], 0, 0, False
     out, info = Path(job["out_dir"]), dict(job.get("keep") or {})  # keep: khung dùng lại hình cũ
     S.txt = []
+    ids, late = [b["id"] for b in job["scene"]["beats"] if b.get("id")], 0
+    for k, beat in enumerate(ids):  # động tác diễn chung với câu nói bên cạnh thì không có mốc riêng: lấy hình của câu đó, đừng để khung đen
+        if beat not in marks:
+            marks[beat] = next((marks[x] for x in ids[k + 1:] if x in marks), late)
+        late = marks[beat]
     for beat, q in marks.items():
         if beat in info:
             continue
@@ -93,6 +98,7 @@ def render_stills(job):
             info[beat] = angles.heads(S, q, cut)
         print("PANEL", beat, flush=True)
     (out / "panels.json").write_text(json.dumps(info), encoding="utf-8")
+    (out / "du.txt").touch()  # đã vẽ theo cách mới: không thiếu khung nào nữa
 
 
 def render_fx(job):

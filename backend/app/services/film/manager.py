@@ -392,7 +392,7 @@ class FilmManager:
         weapons, out = store.start_weapons(project, episode_id), []
         for s in episode.scenes:
             folder = store.panels_dir(project, s, weapons[s.id])
-            if s.beats and not (folder / "panels.json").is_file():
+            if s.beats and not store.pictured(folder, s):
                 out.append((project, episode, s, weapons[s.id], folder))
         return out
 

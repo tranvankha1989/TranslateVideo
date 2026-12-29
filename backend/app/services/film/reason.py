@@ -16,6 +16,9 @@ GUIDE = """LÝ LẼ PHẢI ĐỨNG VỮNG (áp dụng cho mọi thể loại phi
 - NÓI GÌ THÌ PHẢI THẤY: nói cầm cự, chờ đợi, tìm kiếm, vất vả thì từ lúc nói tới lúc xong phải có ít nhất một, hai việc cho thấy điều đó, có lúc tưởng hỏng. Không nói xong là được ngay.
 - NGUY HIỂM CÔNG BẰNG: thứ làm hại được người khác (nước lũ, lửa, thuốc nổ, chất độc) thì cũng làm hại được người đứng ngay cạnh. Họ phải tránh trước, và có câu nói hay hành động cho thấy.
 - MẤU CHỐT PHẢI DIỄN ĐƯỢC: điều quyết định thắng thua, điều người xem nhớ nhất của tập phải là hành động, chiêu thức có trong app. App KHÔNG diễn được đổi vũ khí sang tay kia, nét mặt nhỏ, chi tiết nhỏ trên đồ vật. Muốn dùng những thứ đó thì chỉ để trong lời nói, không lấy làm mấu chốt.
+- CÁCH DỄ NHẤT PHẢI BỊ CHẶN: ở mỗi chỗ khó, nghĩ xem người xem sẽ bảo "sao không làm thế này cho xong" (dùng phép, đồ, người mà nhóm đang có sẵn; kẻ địch đã có thứ hắn cần thì sao chưa dùng, chưa trốn). Nhân vật phải thử mà không được, hoặc có người hỏi và được trả lời vì sao không được. Đi một mình vào chỗ nguy hiểm khi có bạn ở bên cũng phải nói vì sao.
+- KHÔNG BÀN KẾ HOẠCH TRƯỚC MẶT KẺ ĐỊCH: nói ra là hắn đề phòng ngay. Phải hẹn nhau từ cảnh trước, rồi tới lúc đó dùng một câu ám hiệu nghe như chuyện khác.
+- ĐỒ VẬT CHÍNH PHẢI HIỆN TRÊN HÌNH: vật mà cả tập xoay quanh thì mỗi lần đổi chủ đều có dòng [Đưa đồ] với đúng tên món trong BẢNG CHỌN, nhất là lúc nhân vật trao nó đi. Lời tả nơi chốn không được trái với lời thoại (nói không có củi thì nơi đó không có hàng rào gỗ).
 - MỘT CÂU MỘT TIN: không dồn ba, bốn chuyện vừa xảy ra vào một câu. Đồ quan trọng đổi chủ thì phải thấy hoặc có người nói ai đang giữ. Hai cảnh gần nhau không khuyên cùng một điều, không tha lỗi bằng cùng một câu.
 """
 LEDGER = f"""{HEAD}:
@@ -25,14 +28,14 @@ LEDGER = f"""{HEAD}:
 - Luật đã đặt ra: những điều truyện nói là không thể, là vĩnh viễn; tới cuối giữ đúng ra sao, ngoại lệ gài ở cảnh mấy
 - Cuộc nói chuyện nặng nhất: ở cảnh mấy, ai muốn gì, ai giấu gì, câu nào nói thật, vì sao người kia đổi ý
 - Mấu chốt trên hình: điều quyết định cao trào diễn bằng dòng hành động nào trong BẢNG CHỌN
-- Chỗ dễ bị bắt bẻ: 2–3 câu người xem khó tính sẽ hỏi "sao không…", và câu thoại nào ở cảnh mấy trả lời"""
+- Chỗ dễ bị bắt bẻ: đi từng cảnh có khó khăn, ghi câu người xem khó tính sẽ hỏi "sao không…" (ít nhất 5 câu), và câu thoại nào ở cảnh mấy trả lời; chưa có câu trả lời thì thêm vào kịch bản"""
 ORDER = f"Viết {HEAD} TRƯỚC, ngắn gọn, rồi viết kịch bản đúng theo sổ. Viết xong mà kịch bản lệch với sổ thì sửa kịch bản. App tự bỏ qua phần sổ khi đọc, nên cứ để nguyên trong câu trả lời."
 PLAN = ('"ly_le": {"cau_hoi": "câu hỏi lớn, câu trả lời, gài ở cảnh mấy", "ai_biet_gi": ["tin quan trọng: ai biết trước, cảnh mấy, nhờ đâu, ai chưa biết"], '
         '"ky_han": "hạn chót, từng cảnh còn bao lâu, xong trước hay sau hạn", "luat": ["điều đã nói là không thể, vĩnh viễn: giữ ra sao"], '
         '"noi_nang": "cuộc nói chuyện nặng nhất: cảnh mấy, ai giấu gì, câu nào nói thật, vì sao người kia đổi ý", "mau_chot": "cao trào diễn bằng bước nào", "bat_be": ["người xem hỏi sao không…: câu nào, cảnh mấy trả lời"]}, ')
 REVIEW = ("9) LÝ LẼ giữa các cảnh, dò từng điểm sau, sai là high: từng tin, từng cái tên nhân vật nói ra thì họ biết nhờ đâu, ở cảnh nào; ai biết tin quan trọng từ trước mà giờ mới nói; "
           "hạn chót có được giữ không, đang gấp mà nghỉ thì đã nói lý do chưa, việc làm ở nơi khác có đủ giờ không; điều đã nói là vĩnh viễn hay không thể thì cuối tập có tự nhiên đổi không; "
-          "nói cầm cự, chờ đợi mà xong ngay; nguy hiểm hại người ở xa mà người đứng cạnh không sao; mấu chốt của tập chỉ có trong lời nói vì app không diễn được (đổi vũ khí sang tay kia); một câu dồn nhiều tin, hai cảnh nói lại cùng một ý.\n"
+          "nói cầm cự, chờ đợi mà xong ngay; nguy hiểm hại người ở xa mà người đứng cạnh không sao; mấu chốt của tập chỉ có trong lời nói vì app không diễn được (đổi vũ khí sang tay kia); cách giải quyết dễ thấy mà không ai thử hay hỏi tới; bàn kế hoạch ngay trước mặt kẻ địch; đồ vật chính đổi chủ mà không có bước đưa đồ; một câu dồn nhiều tin, hai cảnh nói lại cùng một ý.\n"
           "10) chuyện nặng mà nói lướt: lừa dối, thú nhận, xin lỗi, tha thứ, hy sinh chỉ có hai, ba câu là xong; giao vật quý hay tin người mà không nghi, không hỏi lại; điều vừa hiểu ra không nói trọn; câu quan trọng dùng \"nó\", \"chuyện đó\" không rõ là gì. Sai là high, fix viết hẳn các câu thay.\n")
 CHECKED = '"do_ly_le": ["dò từng điểm ở mục 9 và 10: đúng hay sai, ở cảnh nào"], '
 

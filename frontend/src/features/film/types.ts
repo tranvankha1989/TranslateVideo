@@ -488,6 +488,16 @@ export interface SceneState {
   awake: Record<string, string>;
 }
 
+/** Nơi trong tập còn thiếu tranh nền. */
+export interface UnpaintedPlace {
+  id: string;
+  name: string;
+  /** Số thứ tự các cảnh cần tranh. */
+  scenes: number[];
+  /** Tập trước chưa từng tới. */
+  new: boolean;
+}
+
 export interface EpisodeView {
   project: FilmBase;
   number: number;
@@ -495,6 +505,7 @@ export interface EpisodeView {
   states: SceneState[];
   /** Chưa có mặt ở tập nào trước đó. owner: thú cưng của ai. */
   newcomers: { name: string; owner: string | null }[];
+  unpainted: UnpaintedPlace[];
   review_stale: boolean;
   /** Lời hiện tại đã được soát. */
   proofed: boolean;
@@ -561,6 +572,8 @@ export interface ScriptDraft {
   problems: string[];
   /** Nơi mới kịch bản khai thêm. */
   places: FilmPlaceDraft[];
+  /** Nơi sẽ thiếu tranh nếu dùng kịch bản này. */
+  unpainted: UnpaintedPlace[];
   seconds: number;
 }
 

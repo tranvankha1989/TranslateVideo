@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { formatSeconds, lengthOptions } from "../options";
 import type { EpisodeView, FilmJob, ScriptDraft } from "../types";
 import { DebutPicker } from "./DebutPicker";
-import { SceneryButton } from "./FilmScenery";
+import { SceneryButton, SceneryNotice } from "./FilmScenery";
 import { OutsideWriter } from "./OutsideWriter";
 import { Btn, Confirm, Field, Icon, inputClass, Progress, Select } from "./ui";
 
@@ -151,6 +151,7 @@ export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, on
               <Btn tone="ghost" icon="restart_alt" disabled={!!job} onClick={() => setRewriting(true)}>Viết lại cả tập</Btn>
             </div>
           </div>
+          <SceneryNotice places={view.unpainted} projectId={project.id} aspect={project.aspect} onChanged={onScenery} />
           <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3", short ? "border-amber-400/30 bg-amber-400/10" : "border-white/10 bg-white/5")}>
             <p className={cn("text-sm flex-1 min-w-56", short ? "text-amber-100" : "text-on-surface")}>
               Phim dài khoảng {formatSeconds(long)}, bạn chọn {formatSeconds(goal)}.{short && " Kịch bản đang ngắn hơn, bấm Viết thêm để AI thêm cảnh và diễn biến, phần đã có giữ nguyên."}

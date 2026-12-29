@@ -99,7 +99,20 @@ HERE = r"đứng|ngồi|quỳ|nằm|dựa|ở giữa|bên trái|bên phải|sau 
 AWAY = r"sắp|chưa|vắng|hình dáng|giả dạng|thật ra|nhớ|đã chết|đã đi|bỏ đi|rời|không còn|nơi khác|mất tích|biến mất|từng|kể về|đi tìm|chờ|đợi|(đã|còn|bỏ|để) trống|trống (không|trơn|rỗng|hoác)"
 FROZEN = r"băng[^.;]{0,40}(leo|phủ|bọc|khoá|khóa|bám|trói|đóng|kín)|(đóng|hoá|hóa|kẹt trong|chôn trong|phủ) băng|đông cứng"
 THAWED = r"(kéo|cứu)[^.;]{0,24}ra|thoát|băng[^.;]{0,20}(tan|vỡ|rã)|sắp|suýt"
+THING = r"\b(hang|động|vách|cửa|cổng|tường|nền|hồ|sông|suối|núi|thác|đất|mái|trần|cột|cầu|lối|đường|tảng|đá|rừng|cây|sàn|mặt nước|mặt đất)\b"
+BODY = r"\b(chân(?! (?:núi|đồi|tường|thác|cầu|vách))|tay|người|thân|vai|ngực|gối)\b"
 SIDES = {"bên trái": -1, "phía trái": -1, "bên phải": 1, "phía phải": 1, "ở giữa": 0, "đứng giữa": 0}
+
+
+def _iced(line: str, who: str):
+    """Chỗ trong câu nói có NGƯỜI bị băng khoá. "Trong hang đá đóng băng, A đứng", "cửa đá bị băng bịt kín" là tả nơi chốn, không phải người."""
+    for m in re.finditer(FROZEN, line):
+        near = re.split(rf",|\b(?:{who})\b", line[:m.start()])[-1]  # phần chữ ngay trước, tính từ tên người hay dấu phẩy gần nhất
+        body = re.search(BODY, near + m.group(0))
+        if not body and (re.search(THING, near) or re.match(rf"\s*(?:trên |khắp |cả |các |những |lên |quanh )*{THING}", line[m.end():])):
+            continue
+        return m
+    return None
 
 
 def roles(text: str, names: dict[str, str]) -> tuple[list[str], list[str], dict[str, int]]:
@@ -115,9 +128,13 @@ def roles(text: str, names: dict[str, str]) -> tuple[list[str], list[str], dict[
         away = re.search(AWAY, line)
         if not away and re.search(HERE, line):
             here += [i for i in found if i not in here]
-        if found and re.search(FROZEN, line) and not re.search(THAWED, line):
-            m = re.search(FROZEN, line)  # người được nhắc gần chỗ có băng nhất
-            i = names[min(re.finditer(rf"\b({who})\b", line), key=lambda k: abs(k.start() - m.end())).group(1)]
+        m = _iced(line, who) if found and not re.search(THAWED, line) else None
+        if m:  # người được nhắc gần chỗ có băng nhất
+            ahead = re.findall(rf"\b({who})\b", line[line.rfind(",", 0, m.start()) + 1:m.start()])  # "A bị băng khoá, B chạy tới": A bị, không phải B
+            if ahead and (re.search(r"\bbị\s*$", line[:m.start()]) or not re.search(rf"\b({who})\b", line[m.end():].split(",")[0])):
+                i = names[ahead[-1]]
+            else:
+                i = names[min(re.finditer(rf"\b({who})\b", line), key=lambda k: abs(k.start() - m.end())).group(1)]
             frozen += [i] if i not in frozen else []
         if away:
             continue

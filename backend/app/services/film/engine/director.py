@@ -174,7 +174,7 @@ def plan(beats: list, state: dict | None = None, scene: dict | None = None) -> l
 
 
 GREET = re.compile(r"bái kiến|tham kiến|ra mắt|bái tạ|đa tạ|cáo từ|cáo lui|kính chào|khấu kiến|tuân (lệnh|mệnh)|vâng lệnh|(đệ tử|con|đồ nhi|vãn bối|tại hạ|thuộc hạ) (xin )?(kính )?chào|chào (sư|thầy|tiền bối|chưởng môn|đại nhân)")
-PLEA = re.compile(r"xin lỗi|tha (thứ|tội|mạng|cho)|tạ tội|có tội|đáng tội|trách phạt|chịu phạt|lỗi (của|tại|là)|con sai|đệ sai|xin thề|thề (rằng|sẽ|với)|cầu xin|van xin|xin người (cứu|nhận|thu)|bái sư|làm (đồ đệ|đệ tử)|thu nhận|thỉnh tội|dập đầu")
+PLEA = re.compile(r"xin lỗi|tha (thứ|tội|mạng|cho)|tạ tội|có tội|đáng tội|trách phạt|chịu phạt|lỗi (của|tại|là)|con sai|đệ sai|xin thề|thề (rằng|sẽ|với)|cầu xin|van xin|xin người (cứu|nhận|thu)|bái sư|làm (đồ đệ|đệ tử)|thu nhận|thỉnh tội|dập đầu|nói dối|đã lừa|đã giấu|nhận lỗi|có lỗi|hối hận|sợ chết|hèn nhát")
 
 
 def _gesture(beats: list, k: int, who: str, master: str):
@@ -206,7 +206,8 @@ def _meaning(beats: list, state: dict, scene: dict, foes: set) -> list[dict]:
                 master = b.get("target") or (to or {}).get("who") or (own or {}).get("target")  # vừa bước vào đã quỳ rồi mới thưa: xem câu thưa nói với ai
                 if master and master != who and (master in foes) == (who in foes):
                     said = _gesture(beats, k, who, master)
-                    if said and PLEA.search(text(said)):  # chỉ lúc nhận tội, cầu xin, thề, bái sư mới quỳ hẳn xuống
+                    raised = any(x.get("type") == "act" and x.get("doing") == "lift" and x.get("target") == who for x in beats[k + 1:k + 6])  # lát nữa có người đỡ dậy thì đúng là quỳ
+                    if raised or said and PLEA.search(text(said)):  # chỉ lúc nhận tội, cầu xin, thề, bái sư mới quỳ hẳn xuống
                         b["honor"] = honor[who] = master
                     else:
                         b.update(type="act", doing="bow", target=master)

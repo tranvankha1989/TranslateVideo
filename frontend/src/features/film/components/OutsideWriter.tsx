@@ -5,6 +5,7 @@ import { useDraft } from "@/hooks/useDraft";
 import { filmApi } from "../api";
 import { BEATS, CONDITIONS, formatSeconds } from "../options";
 import type { EpisodeView, PastEpisode, ScriptDraft } from "../types";
+import { UnpaintedList } from "./FilmScenery";
 import { Btn, Check, Icon, inputClass, Modal } from "./ui";
 
 interface OutsideWriterProps {
@@ -155,6 +156,13 @@ function Review({ view, draft, onClose, onUse }: { view: EpisodeView; draft: Scr
       <div className="flex flex-col gap-6">
         <p className="text-sm text-on-surface">{draft.scenes.length} cảnh, {frames} khung, dài khoảng {formatSeconds(draft.seconds)}.</p>
         {!!episode.scenes.length && <p className="text-sm text-amber-200">Tập này đang có kịch bản. Bấm Thay kịch bản cũ thì bản hiện tại mất; cảnh nào giống hệt thì vẫn giữ hình và dấu duyệt.</p>}
+        {!!draft.unpainted.length && (
+          <div className="flex flex-col gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
+            <p className="font-medium">Kịch bản này có {draft.unpainted.length} nơi cần vẽ tranh:</p>
+            <UnpaintedList places={draft.unpainted} />
+            <p className="max-w-prose text-xs opacity-80">Dùng kịch bản xong, bấm Thêm tranh để chép câu lệnh cho Gemini vẽ và thả tranh vào.</p>
+          </div>
+        )}
         {!!draft.problems.length && (
           <div className="flex flex-col items-start gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
             <p className="font-medium">App soát thấy {draft.problems.length} chỗ chưa ổn trong truyện:</p>
@@ -181,7 +189,6 @@ function Review({ view, draft, onClose, onUse }: { view: EpisodeView; draft: Scr
           <div className="flex flex-col gap-2 rounded-xl border border-white/10 p-4 text-sm leading-relaxed text-on-surface-variant">
             <p className="font-medium text-on-surface">{draft.places.length} bối cảnh AI thiết kế cho tập này</p>
             <ul className="flex flex-col gap-1">{draft.places.map((p) => <li key={p.id}><b className="font-medium text-on-surface">{p.name}:</b> {p.text || (p.inside ? "trong nhà" : "ngoài trời")}</li>)}</ul>
-            <p className="text-xs">Dùng kịch bản xong, bấm nút Bối cảnh để chép câu lệnh cho Gemini vẽ và thả tranh vào.</p>
           </div>
         )}
         <ol className="flex flex-col gap-2">

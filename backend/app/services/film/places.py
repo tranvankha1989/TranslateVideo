@@ -6,7 +6,7 @@ import hashlib
 from collections import Counter
 from typing import Optional
 
-from app.schemas.film import FilmPlace, FilmProject, FilmScene
+from app.schemas.film import FilmEpisode, FilmPlace, FilmProject, FilmScene
 
 from .engine.deep import is_place
 
@@ -131,6 +131,22 @@ def drawing(place: FilmPlace, want: str, aspect: str, again: bool = False) -> st
             f"Composition: {shape}, eye-level camera looking straight ahead, horizon slightly below the middle.{room} {ground}, so characters can stand and fight there later. "
             "Tall things stand only at the left and right sides, the middle stays open and shows depth: near, middle and far layers clearly separated.\n"
             "No people, no animals, no text, no letters, no watermark, no border, no frame. Highest resolution.")
+
+
+def unpainted(project: FilmProject, episode: FilmEpisode, scenes: Optional[list[FilmScene]] = None) -> list[dict]:
+    """Nơi của tập này còn thiếu tranh, ở những cảnh nào, tập trước đã tới chưa: để báo cho người dùng biết mà vẽ."""
+    before = project.episodes[:next((k for k, e in enumerate(project.episodes) if e.id == episode.id), len(project.episodes))]
+    known = {of(project, s).id for e in before for s in e.scenes}
+    painted = any(p.images for p in project.places)
+    rows: dict[str, dict] = {}
+    for n, s in enumerate(episode.scenes if scenes is None else scenes, 1):
+        p = of(project, s)
+        if s.background_image and not is_place(s.background_image) or picture(p, slot(p, s.background, s.hour)):
+            continue
+        if p.id.startswith("noi_") and not painted:  # phim chỉ dùng nền có sẵn của app thì không nhắc
+            continue
+        rows.setdefault(p.id, {"id": p.id, "name": p.name, "scenes": [], "new": p.id not in known})["scenes"].append(n)
+    return list(rows.values())
 
 
 def table(project: FilmProject) -> list[dict]:

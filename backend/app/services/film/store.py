@@ -25,11 +25,11 @@ from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD,
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "14"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
+ENGINE_VERSION = "15"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
 UNHEALED = "unhealed"  # sổ như bản 13 trở về trước: được chữa thương mà vết thương vẫn còn
 MUSIC_VERSION = "nhạc 4"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
@@ -459,6 +459,15 @@ def panels_dir(project: FilmProject, scene: FilmScene, weapons: dict) -> Path:
     return scene_dir(project.id, scene.id) / f"tranh-{panels_hash(project, scene, weapons)}"
 
 
+def pictured(folder: Path, scene: FilmScene) -> bool:
+    """Truyện tranh của cảnh đã vẽ đủ chưa. Bản cũ có khi bỏ sót một khung (hiện ô đen): cảnh đó vẽ lại một lần."""
+    try:
+        have = json.loads((folder / "panels.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (folder / "du.txt").is_file() or all(b.id in have for b in scene.beats)
+
+
 def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[str, str]:
     """Khung lời kể có hình riêng không phụ thuộc khung bên cạnh: khoá chưa đổi thì dùng lại hình đã vẽ, dù khung đã dời chỗ."""
     group = weapons.get(TEAM) or []
@@ -502,10 +511,10 @@ def shape(project: FilmProject) -> list:
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
-    recent = version in (ENGINE_VERSION, "13", "12", "11", "10", "9", "8")
+    recent = version in (ENGINE_VERSION, "14", "13", "12", "11", "10", "9", "8")
     if not recent:
         weapons = weapons.get(OLD, weapons)
-    elif version != ENGINE_VERSION:
+    elif version not in (ENGINE_VERSION, "14"):
         weapons = weapons.get(UNHEALED, weapons)
     seated = recent or version in ("7", "6")  # từ bản 6 mới nhớ chỗ đứng
     if version == "6":  # bản 6 chưa nhớ hướng đi của cả chuyến
@@ -564,7 +573,7 @@ def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
             seconds = json.loads((video.parent / "info.json").read_text(encoding="utf-8"))["frames"] / 30
         out.append({
             "id": s.id, "guess": round(timing.scene_seconds(project, s), 1), "approved": bool(s.approved_hash) and s.approved_hash == approval_hash(s),
-            "panels_ready": bool(info) or not s.beats, "panels": info,
+            "panels_ready": not s.beats or pictured(panels, s), "panels": info,
             "video_url": url(video) if video.is_file() else None, "seconds": round(seconds, 1),
             "old_look": video.is_file() and folder.name != f"phim-{video_hash(project, episode, s, weapons[s.id])}",
             "has_old_video": not video.is_file() and any(base.glob("phim-*/scene.mp4")),
@@ -644,6 +653,7 @@ def episode_view(project: FilmProject, episode: FilmEpisode) -> dict:
         "episode": episode.model_dump(),
         "states": scene_states(project, episode),
         "newcomers": cards(project, episode),
+        "unpainted": places_of_film.unpainted(project, episode),
         "proofed": bool(episode.proof) and episode.proof.content_hash == lines_hash(episode),
         "review_stale": bool(episode.review) and episode.review.content_hash != script_hash(episode),
         "output_url": url(project_dir(project.id) / out.file) if ready else None,
