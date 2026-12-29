@@ -558,7 +558,7 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   act: { label: "Làm việc, cử chỉ", icon: "gesture" },
   awaken: { label: "Thức tỉnh / đổi hình thái", icon: "flare" },
   calm_down: { label: "Hết thức tỉnh", icon: "nightlight" },
-  wait: { label: "Khoảng lặng", icon: "hourglass_empty" },
+  wait: { label: "Hiệu ứng, khoảng lặng", icon: "hourglass_empty" },
   pet: { label: "Thú cưng ra tay", icon: "pets" },
 };
 
@@ -588,10 +588,13 @@ export const ITEMS: Record<Item, string> = {
 };
 /** Tiếng động vang lên một lúc; giống bảng NAMES ở engine/noises.py. */
 export const SOUNDS: Record<Sound, string> = {
-  thunder: "Tiếng sấm",
+  thunder: "Sấm chớp",
   gale: "Gió rít",
   rock: "Đá lở",
   boom: "Tiếng nổ",
+  quake: "Đất rung",
+  dark: "Trời tối sầm",
+  glow: "Ánh sáng lóe lên",
   clang: "Binh khí va nhau",
   drum: "Tiếng trống",
   step: "Tiếng bước chân",
@@ -714,7 +717,7 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     case "awaken": return form ? `${a} thức tỉnh: ${form}` : `${a} thức tỉnh`;
     case "pet": return b.result === "hit" ? `Thú cưng của ${a} tung${skill} trúng ${v}` : b.result === "block" ? `${v} ra chiêu, thú cưng của ${a} tung${skill} che chắn` : `Thú cưng của ${a} tung${skill} chữa thương cho ${b.target ? v : "chủ"}`;
     case "calm_down": return `${a} trở lại bình thường`;
-    case "wait": return `Khoảng lặng ${b.seconds} giây${b.sound ? `, ${SOUNDS[b.sound].toLowerCase()}` : ""}`;
+    case "wait": return b.sound ? `Hiệu ứng: ${SOUNDS[b.sound].toLowerCase()}, ${b.seconds} giây` : `Khoảng lặng ${b.seconds} giây`;
   }
 }
 

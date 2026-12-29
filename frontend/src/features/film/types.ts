@@ -209,7 +209,7 @@ export interface CharacterDraft {
 
 export type Sound =
   | "thunder" | "gale" | "rock" | "boom" | "clang" | "drum" | "step" | "splash" | "wolf" | "dog" | "owl" | "crow" | "rooster" | "horse" | "gallop" | "wings" | "bats"
-  | "ghost" | "zombie" | "roar" | "growl" | "laugh" | "scream" | "baby" | "door" | "gong" | "bell" | "heart";
+  | "ghost" | "zombie" | "roar" | "growl" | "laugh" | "scream" | "baby" | "door" | "gong" | "bell" | "heart" | "quake" | "dark" | "glow";
 export type Ambient = "birds" | "insects" | "frogs" | "stream" | "falls" | "sea" | "leaves" | "breeze" | "cave" | "crowd" | "fire" | "spooky";
 
 /** Một chỗ nên sửa trong lời, kèm câu thay thế. */

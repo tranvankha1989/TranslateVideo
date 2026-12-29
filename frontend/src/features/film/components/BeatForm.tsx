@@ -197,7 +197,7 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
           <Field label={`Dài ${beat.seconds} giây`}>
             <input type="range" min={0.5} max={6} step={0.5} value={beat.seconds} className="accent-primary h-10" onChange={(e) => onChange({ seconds: Number(e.target.value) })} />
           </Field>
-          <Field label="Tiếng động">
+          <Field label="Hiệu ứng cảnh (cả hình lẫn tiếng, xảy ra trước câu nói sau)">
             <Select value={beat.sound ?? ""} options={{ "": "Không có", ...SOUNDS }} onChange={(sound) => onChange({ sound: sound || null })} />
           </Field>
           {beat.sound && (

@@ -449,6 +449,7 @@ class Canh:
         s.thick = 0.  # chuyện nói về màn sương: sương phải dày thật
         s.veil = []  # (từ, tới, mức): sương tràn kín khung hình
         s.thin = []  # (lúc, còn mấy phần): sương bị đánh tan
+        s.cued = []  # tia chớp do kịch bản ghi: (lúc nào, chỗ nào trên trời), xem cues.py
         s.gusts = []  # những đoạn cao trào: mưa gió mạnh lên
         s.fin = 8
         s.fout = 0

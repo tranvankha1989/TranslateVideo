@@ -47,7 +47,7 @@ ACTION_WORDS = {w: "act" for w in DOING_WORDS} | {_fold(v): k for k, v in ACTION
     "thu cung tung chieu": "pet", "thu cung ra tay": "pet", "linh thu": "pet",
     "vao canh": "enter", "buoc vao": "enter", "xuat hien": "enter", "ra": "leave", "roi canh": "leave", "roi di": "leave", "danh nhau": "fight", "giao dau": "fight", "tan cong": "fight", "ban ten": "shoot", "phong": "shoot",
     "tung chuong": "special", "ra chieu": "special", "ket lieu": "finish", "mo duong": "train", "pha vat can": "train", "pha cua": "train", "pha tran": "train", "nga xuong": "fall", "guc xuong": "fall", "guc": "fall", "dung len": "get_up", "quy xuong": "kneel", "chua lanh": "heal",
-    "cat vu khi": "get_weapon", "doi vu khi": "get_weapon", "doi hinh thai": "awaken", "dua": "give", "trao": "give", "trao do": "give", "dua vat": "give", "trao tay": "give", "khoang lang": "wait", "lang": "wait", "nghi": "wait"}
+    "cat vu khi": "get_weapon", "doi vu khi": "get_weapon", "doi hinh thai": "awaken", "dua": "give", "trao": "give", "trao do": "give", "dua vat": "give", "trao tay": "give", "khoang lang": "wait", "hieu ung": "wait", "hieu ung canh": "wait", "tieng dong": "wait", "am thanh": "wait", "lang": "wait", "nghi": "wait"}
 FIELDS = {"ten tap": "title", "tua de": "title", "tieu de": "title", "noi chon": "place", "boi canh": "place", "dia diem": "place", "thoi gian": "hour", "gio": "hour", "buoi": "hour", "dung tu trai sang phai": "row", "cho dung": "row", "vi tri dung": "row", "tieng nen": "ambient", "am thanh nen": "ambient", "thoi tiet": "weather", "khong khi": "weather", "hieu ung": "weather", "nhac": "music", "nhac nen": "music",
           "ngu canh": "context", "mo ta": "context", "chu hien": "caption", "chu hien dau canh": "caption", "chu hien tren man hinh": "caption", "ke": "narrate", "loi ke": "narrate", "nguoi ke": "narrate",
           "nguoi ke chuyen": "narrate", "nguoi dan chuyen": "narrate", "dan chuyen": "narrate", "hinh": "pics", "hinh minh hoa": "pics", "tom tat": "summary", "tom tat tap": "summary", "tom tat tap nay": "summary",
@@ -100,7 +100,7 @@ def beat_text(b: FilmBeat, name, form) -> list[str]:
     elif b.type == "act" and b.way:
         more = ["sang trái" if b.way == "left" else "sang phải"]
     elif b.type == "wait":
-        return [f"[Im lặng] {b.seconds:g} giây" + (f", {NOISES[b.sound]}" if b.sound else "")]
+        return [f"[Hiệu ứng] {NOISES[b.sound]}, {b.seconds:g} giây" if b.sound else f"[Im lặng] {b.seconds:g} giây"]
     pair = f"{who} → {target}" if b.type in ("fight", "shoot", "special", "finish", "give") or b.type in ("act", "pet") and target else who
     return [f"[{doings.DOINGS[b.doing or 'look'][0] if b.type == 'act' else 'Mở đường' if b.type == 'train' and b.obstacle not in (None, 'rock') else ACTIONS[b.type]}] {', '.join([pair, *more])}"]
 
@@ -294,7 +294,14 @@ BẢNG CHỌN:
   [Đưa đồ] {a} → {friend}, tên món (chọn trong: {', '.join(v[0].lower() for v in props.ITEMS.values())}). Lời thoại có chuyện đưa, trao, "cầm lấy" thì PHẢI có dòng này ngay trước câu nói đó
   Việc nhỏ xen vào giữa các câu nói, để cảnh luôn có gì đó xảy ra: {'; '.join(f"[{v[0]}] {a}{f' → {friend}' if k in doings.PAIRED or k == 'bow' else ''} ({v[2].replace('target', friend)})" for k, v in doings.DOINGS.items())}
   [Im lặng] 1 giây
-  [Im lặng] 2 giây, tiếng sấm      (tiếng động chọn trong: {', '.join(NOISES.values())})
+  [Hiệu ứng] tiếng sấm, 2 giây      (tiếng động chọn trong: {', '.join(NOISES.values())})
+- HIỆU ỨNG CẢNH: app KHÔNG tự đoán, chỉ diễn đúng những gì bạn ghi, nên phải ghi đủ. Với từng câu thoại hãy tự hỏi: người nói đang nói về điều đang xảy ra NGAY LÚC ĐÓ quanh họ (sấm, gió, nổ, đất rung, trời tối, ánh sáng, tiếng lạ) hay chỉ trò chuyện, kể chuyện cũ?
+  Đang xảy ra: đặt một dòng [Hiệu ứng] NGAY TRÊN câu đó, không chen gì vào giữa. Người xem thấy chớp, nghe sấm trước, rồi nhân vật mới nói về nó.
+  Trò chuyện hoặc nhắc chuyện đã qua: không ghi hiệu ứng.
+  Viết gọn trong ngoặc cũng được: {a} nói với {friend} (sợ hãi, kèm tiếng sấm): ...
+  Ví dụ đúng:
+  [Hiệu ứng] tiếng sấm, 2 giây
+  {a} nói với {friend} (ngạc nhiên): Đệ đâu có gọi Lôi Đế, sao sấm vẫn vang?
 - Vũ khí có trong app:
 {groups}
 """
@@ -474,6 +481,10 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
         n = re.search(r"\d+(?:[.,]\d+)?", rest)
         b = {"type": "wait", "seconds": max(.5, float(n[0].replace(",", "."))) if n else 1.0}
         b["sound"] = noises.named(rest) or next((k for k, v in NOISES.items() if has(_fold(v).replace("tieng ", ""))), None)
+        if b["sound"] and not n:
+            b["seconds"] = 2.0
+        elif not b["sound"] and _fold(label) not in ("im lang", "khoang lang", "lang", "nghi"):  # ghi hiệu ứng mà app không có
+            b["unknown"] = True
         b["seconds"] = min(b["seconds"], pace.longest(r.project.genre, bool(b["sound"])))
     return b
 
@@ -563,6 +574,8 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
             return skip(line, "thiếu người bị đánh")
         if kind == "act" and beat["doing"] in doings.PAIRED and not beat.get("target"):
             return skip(line, "thiếu người thứ hai, viết A → B")
+        if beat.pop("unknown", False):
+            return skip(line, "app chưa có hiệu ứng này")
         if beat.get("weapon") == "?":
             return skip(line, "vũ khí này không có trong app")
         if len(scene()["beats"]) >= MAX_BEATS:
@@ -692,6 +705,10 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
             section = ""
             if not said:
                 skip(line, "câu thoại trống")
+            withs = re.search(r"\bkèm(?: theo)?\s+([^,;)]+)", note, re.I)  # (sợ hãi, kèm tiếng sấm): hiệu ứng nổ ra rồi mới nói
+            if withs and said:
+                sound = noises.named(withs[1])
+                add({"type": "wait", "seconds": 2.0, "sound": sound}, line) if sound else skip(f"kèm {withs[1]}", "app chưa có hiệu ứng này")
             for part in _split(said) if said else ():
                 add({"type": "say", "who": people[0][1], "target": target, "text": part, "emotion": mood or "normal"}, line)
             continue

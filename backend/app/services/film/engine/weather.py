@@ -107,7 +107,7 @@ def setup(S, scene: dict):
     told = " ".join([scene.get("context") or "", scene.get("title") or "", *(b.get("text") or "" for b in scene.get("beats") or [])])
     S.thick = "fog" in S.air and .72 + .28 * bool(re.search(r"sương|mê trận|khói mù|mù mịt|lạc (?:đường|lối)", unicodedata.normalize("NFC", told).lower()))
     S.wind = .5 if {"wind", "dust"} & set(S.air) else 0.0
-    S.bolts = []
+    S.bolts = list(S.cued)
     if S.wind:
         S.sfx.append((0, "gale", .4, 0))
     if "embers" in S.air:
@@ -115,7 +115,7 @@ def setup(S, scene: dict):
     if "thunder" in S.air:
         marks = [26.] + [a + 4 for a, b in S.gusts if a > 150]  # một tia mở cảnh, sau đó chỉ vào lúc cao trào
         for k, t in enumerate(marks):
-            if k and t - marks[k - 1] < 60:
+            if k and t - marks[k - 1] < 60 or any(abs(t - c) < 60 for c, _ in S.cued):
                 continue
             r = RR[(k * 37 + 11) % 6000]
             S.bolts.append((t, r[0]))

@@ -177,6 +177,10 @@ class SceneMixer:
             k = np.arange(int(D * SR)) / SR
             gust = (.35 + .65 * (.5 + .5 * np.sin(k * .9 + 1)) ** 2) * (.8 + .2 * np.sin(k * 3.1))
             put("bed", _loop(_sound("bed_gale"), D, 1.)[:len(k)] * gust, 0, 1.1 * g)
+        elif name == "gust":  # một cơn gió mạnh thổi qua rồi lặng
+            x = _loop(_sound("bed_gale"), 3.4, .5)
+            k = np.linspace(0, 1, len(x)).reshape(-1, *[1] * (x.ndim - 1))
+            put("fx", x * np.minimum(1, k * 6) * np.minimum(1, (1 - k) * 2.4), t, 1.5 * g, pan)
         elif name == "thunder":
             put("fx", pick("thunder"), t, .55 * g, pan)
         elif name == "blaze":  # lửa bùng lên một lúc
@@ -294,8 +298,9 @@ class SceneMixer:
 def sample(name, out: Path):
     """Một tiếng nghe thử, giống hệt tiếng sẽ nghe trong phim."""
     from types import SimpleNamespace
-    m = SceneMixer(SimpleNamespace(N=210 if name.startswith("bed_") or name == "gale" else 150, nen=None, genre=SimpleNamespace(dub=1)), {})
-    m.effect(name, 0, 1., 0.)
+    m = SceneMixer(SimpleNamespace(N=210 if name.startswith("bed_") else 150, nen=None, genre=SimpleNamespace(dub=1)), {})
+    from .cues import SOUND
+    m.effect(SOUND.get(name, name), 0, 1., 0.)
     x = sum(m.bus.values())[:m.n]
     x = x / (np.abs(x).max() + 1e-9) * .7
     k = np.where(np.abs(x).max(1) > .004)[0]

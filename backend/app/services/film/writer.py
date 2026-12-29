@@ -75,7 +75,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"awaken","who","form":"id hình thái của who, bỏ trống nếu người đó chưa có hình thái nào"}  who thức tỉnh: trời tối lại, sức mạnh
   bung ra theo hệ của hình thái, dấu ấn và vũ khí phát sáng. Đang thức tỉnh mà dùng bước này với form khác là đổi hình thái.
   Các bước đánh và "special" sau đó tự mang hiệu ứng của hệ đang dùng. Giữ nguyên qua các cảnh sau cho tới khi có bước {"type":"calm_down","who"} (trở lại bình thường)
-- {"type":"wait","seconds":0.5-4,"sound":"@TIENG@"}  khoảng lặng; sound là tiếng động vang lên lúc đó, không có thì bỏ. Không có tiếng thì tối đa 1 giây, cả tập tối đa 2 lần
+- {"type":"wait","seconds":0.5-4,"sound":"@TIENG@"}  khoảng lặng; sound là hiệu ứng cảnh lúc đó, app diễn đủ hình lẫn tiếng (sấm có chớp, gió cuốn lá, đất rung), không có thì bỏ. Không có tiếng thì tối đa 1 giây, cả tập tối đa 2 lần
 """.replace("@VIEC@", doings.GUIDE).replace("@TIENG@", "|".join(f"{k}({v[0].lower() + v[1:]})" for k, v in noises.NAMES.items())).replace("@NEN@", ", ".join(f"{k} = {v[0].lower()}" for k, v in noises.BEDS.items())).replace("@DO@", "|".join(f"{k}({v[0]})" for k, v in props.ITEMS.items())).replace("@KHO@", arms.listing()).replace("@HINH@", pictures.GUIDE).replace("@AIR@", ", ".join(f"{k} = {v[0]}" for k, v in weather.AIR.items()))
 
 RULES = """
@@ -138,7 +138,7 @@ SENSE = """ĐÚNG LÚC, ĐÚNG TÂM TRẠNG (quan trọng hơn mọi mẹo làm 
   + Cảnh cuối đừng nhồi: mỗi tin quan trọng phải có một phản ứng.
 - Nhân vật chính và bạn đồng hành phải được gọi bằng tên ngay lần đầu lời kể nhắc tới họ. Không dùng "cậu bé đó", "hắn" khi người xem chưa biết là ai.
 - Ai hứa hay hẹn làm gì ("Ta sẽ chỉ đường") thì trong tập phải có lúc làm, hoặc có câu nói vì sao chưa làm.
-- Nhân vật nhắc tới một tiếng động thì ngay trước đó phải có khoảng lặng kèm đúng tiếng động ấy, để người xem cũng nghe thấy.
+- App không tự đoán hiệu ứng, chỉ diễn đúng những gì ghi. Nhân vật nói về điều đang xảy ra ngay lúc đó (sấm, gió, nổ, đất rung, trời tối, ánh sáng, tiếng lạ) thì bước NGAY TRƯỚC câu đó phải là wait kèm đúng sound ấy, 2 giây, không chen bước nào vào giữa. Câu trò chuyện hay nhắc chuyện đã qua thì không cần.
 - Câu trọn ý, có chủ ngữ khi cần, nghe một lần là hiểu. Câu cụt 2–4 tiếng chỉ dùng khi có lý do (hoảng, kiệt sức, người vốn kiệm lời), không để cả cảnh toàn câu cụt.
 Ví dụ sửa, đêm mưa, bạn đang sốt, bến lạ không đèn (chỉ để hiểu cách làm, đừng chép):
   Dở: "Cho tôi cắn miếng cá đã." / "Cá này phần sư phụ, cậu sốt cũng không được ăn."

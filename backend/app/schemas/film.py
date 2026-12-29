@@ -172,7 +172,7 @@ class Picture(_Model):
 
 
 Sound = Literal["thunder", "gale", "rock", "boom", "clang", "drum", "step", "splash",
-                "wolf", "dog", "owl", "crow", "rooster", "horse", "gallop", "wings", "bats", "ghost", "zombie", "roar", "growl", "laugh", "scream", "baby", "door", "gong", "bell", "heart"]  # xem engine/noises.py
+                "wolf", "dog", "owl", "crow", "rooster", "horse", "gallop", "wings", "bats", "ghost", "zombie", "roar", "growl", "laugh", "scream", "baby", "door", "gong", "bell", "heart", "quake", "dark", "glow"]  # xem engine/noises.py
 Ambient = Literal["birds", "insects", "frogs", "stream", "falls", "sea", "leaves", "breeze", "cave", "crowd", "fire", "spooky"]
 
 

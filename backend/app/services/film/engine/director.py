@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import angles, arenas, arms, camera, closing, duels, elements, gear, genres, hands, moves, noises, props, stances, tactics, terrain, things, vfx, weather, wounds, pets
+from . import angles, arenas, arms, camera, closing, cues, duels, elements, gear, genres, hands, moves, noises, props, stances, tactics, terrain, things, vfx, weather, wounds, pets
 from .backgrounds import INSIDE, base, is_dark, place_key
 from .barriers import Barrier
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
@@ -638,7 +638,7 @@ class Director:
                     for who in (b.get("who"), b.get("target")):
                         self._hold(who, start, "guard")
                 self._mark(b, start, hits, cams)
-                if b.get("type") in ("fight", "special", "shoot", "finish", "awaken", "pet") or b.get("type") == "wait" and b.get("sound") in ("gale", "thunder"):
+                if b.get("type") in ("fight", "special", "shoot", "finish", "awaken", "pet") or b.get("type") == "wait" and b.get("sound") == "thunder":
                     S.gusts.append((start, self.t - 20))
         S.end = max(self.t + 14, 50)
         far = noises.distant(self.scene)
@@ -1756,7 +1756,7 @@ class Director:
             self.last_speaker = None
             self.t = self.S.noi(t + 6, b["id"], "NARR", text) + 12
             for at, name in noises.heard(text)[:2]:  # kể tới tiếng gì thì nghe thấy tiếng đó
-                self.S.sfx.append((t + 6 + (self.t - t - 18) * at, name, .6, 0))
+                self.S.sfx.append((t + 6 + (self.t - t - 18) * at, cues.SOUND.get(name, name), .6, 0))
             self._illustrate(b, t)
 
     def _illustrate(self, b, t):
@@ -1806,10 +1806,12 @@ class Director:
         elif heard and not b.get("sound") and self.state[heard.id] != "down":  # lặng sau một câu nói nặng: nhìn người vừa nghe, máy nhích thật chậm
             self._cam(self.t, "cat", camera.face(heard, self.t, camera.CLOSE, .0022))
         else:
-            self._cam_wide(self.t, True, .12)
+            here = bool(self.S.cams) and self.S.cams[-1] is self.held[0]
+            self._cam_wide(self.t, not here, .12)  # đang trò chuyện thì lùi êm ra cho thấy trời đất, không cắt phắt
         if b.get("sound"):
-            self.S.sfx.append((self.t + 5, b["sound"], .95, 0))
-            self._startle(b["sound"], self.t + 9, 30 * float(np.clip(b.get("seconds") or 1.2, .3, 6)))
+            name, long = b["sound"], 30 * float(np.clip(b.get("seconds") or 1.2, .3, 6))
+            cues.play(self.S, name, self.t, long, [a for a in self.on.values() if self.state[a.id] != "ice"])
+            self._startle(cues.LIKE.get(name, name), self.t + (15 if name in cues.SEEN else 9), long)
         elif heard and self.state[heard.id] != "down":  # người vừa nghe cúi xuống nghĩ rồi ngẩng lên
             heard.looks.append((self.t + 2, self.t + 30 * float(np.clip((b.get("seconds") or 1.2) * .7, .3, 6)), -.2))
         self.t += 30 * float(np.clip(b.get("seconds") or 1.2, .3, 6))

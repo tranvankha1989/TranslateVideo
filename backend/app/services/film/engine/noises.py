@@ -29,9 +29,13 @@ OLD = {  # những tiếng app có từ trước, dựng ở mixer.py
     "boom": ("Tiếng nổ", r"tiếng nổ|nổ tung|nổ vang|phát nổ"), "clang": ("Binh khí va nhau", r"tiếng (?:binh khí|kiếm va|gươm)|(?:gươm|kiếm|đao) (?:va|chạm) nhau|binh khí va"), "drum": ("Tiếng trống", r"tiếng trống|trống trận|hồi trống"),
     "step": ("Tiếng bước chân", r"tiếng bước chân"), "splash": ("Tiếng nước", r"rơi xuống (?:nước|sông|biển|suối|hồ)|nước bắn|tõm"),
 }
-NAMES = {k: v[0] for k, v in (OLD | POINTS).items()}
+EFFECTS = {  # hiệu ứng nhìn thấy là chính, xem cues.py: (tên, cách viết trong kịch bản)
+    "quake": ("Đất rung", r"động đất|đất rung|rung chuyển|rung lắc"), "dark": ("Trời tối sầm", r"tối sầm|trời tối|mây đen"), "glow": ("Ánh sáng lóe lên", r"ánh sáng|lóe sáng|loé sáng|chói sáng|hào quang"),
+}
+MORE = {"thunder": r"sấm|sét|chớp", "gale": r"gió lốc|gió mạnh|gió lớn|lốc xoáy", "boom": r"nổ lớn|vụ nổ", "rock": r"đá rơi|sạt lở"}  # cách gọi khác ở dòng [Hiệu ứng]
+NAMES = {k: v[0] for k, v in (OLD | EFFECTS | POINTS).items()}
 TELLS = {k: v[1] for k, v in (OLD | POINTS).items()}
-WRITTEN = {k: v if v.startswith("Tiếng") else "Tiếng " + v[0].lower() + v[1:] for k, v in NAMES.items()}  # tên trong mẫu kịch bản
+WRITTEN = {k: v if v.startswith("Tiếng") or k in EFFECTS else "Tiếng " + v[0].lower() + v[1:] for k, v in NAMES.items()}  # tên trong mẫu kịch bản
 
 # Tiếng nền: id -> (tên, từ hay gặp trong ô ngữ cảnh, độ to)
 BEDS = {
@@ -107,8 +111,10 @@ def heard(text: str) -> list[tuple[float, str]]:
 def named(text: str):
     """Tên tiếng động viết trong kịch bản -> mã."""
     low = text.lower()
-    exact = [k for k, v in NAMES.items() if v.lower().replace("tiếng ", "") in low]
-    return max(exact, key=lambda k: len(NAMES[k])) if exact else next((k for _, k in heard(text)), None)
+    exact = [k for k, v in NAMES.items() if re.search(rf"\b{re.escape(v.lower().replace('tiếng ', ''))}\b", low)]
+    if exact:
+        return max(exact, key=lambda k: len(NAMES[k]))
+    return next((k for _, k in heard(text)), None) or next((k for k, w in [*MORE.items(), *((k, v[1]) for k, v in EFFECTS.items())] if re.search(rf"\b(?:{w})\b", low)), None)
 
 
 def named_beds(text: str) -> list[str]:
