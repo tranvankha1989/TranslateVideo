@@ -160,7 +160,18 @@ class GeminiBusy(LyricsError):
 
 # Bước đang chạy của từng lần viết lời, để giao diện hỏi định kỳ (job_id do giao diện đặt)
 PROGRESS: dict[str, dict] = {}
+RUNNING: dict[str, asyncio.Task] = {}  # job_id -> lần viết lời đang chạy, để người dùng dừng được
 _job: ContextVar[Optional[dict]] = ContextVar("lyrics_job", default=None)
+
+
+class LyricsStopped(LyricsError):
+    """Người dùng bấm dừng."""
+
+
+def stop_lyrics(job_id: str) -> bool:
+    """Dừng lần viết lời đang chạy (cả lúc đang chờ thử lại), không gọi Gemini thêm nữa."""
+    task = RUNNING.get(job_id)
+    return bool(task and task.cancel())
 
 
 def _report(**fields) -> None:
@@ -199,9 +210,17 @@ async def write_lyrics(idea: str, length: SongLength, style: MusicStyleSelection
     token = _job.set(PROGRESS.setdefault(job_id, {}))
     _report(step=1, total=4 if careful else 2, note="",
             label="Dựng câu chuyện và viết 2 bản lời" if careful else "Dựng câu chuyện và viết lời")
+    # Task riêng: dừng việc viết lời mà không hủy luôn request đang chờ trả lời
+    task = asyncio.create_task(_write_lyrics(idea, length, style, draft_lyrics, api_key, careful))
+    RUNNING[job_id] = task
     try:
-        return await _write_lyrics(idea, length, style, draft_lyrics, api_key, careful)
+        await asyncio.wait({task})
+        if task.cancelled():
+            raise LyricsStopped("Đã dừng soạn lời.")
+        return task.result()
     finally:
+        task.cancel()  # request bị hủy giữa chừng thì việc bên trong cũng dừng; đã xong thì không ảnh hưởng
+        RUNNING.pop(job_id, None)
         _job.reset(token)
         PROGRESS.pop(job_id, None)
 

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { musicApi } from "@/features/music/api";
+import { musicApi, StoppedError } from "@/features/music/api";
 import {
   EMPTY_STYLE,
   type CotMode,
@@ -110,6 +110,8 @@ interface MusicState extends PersistedMusic {
   /** force = gọi thật tới máy chủ, kể cả khi việc đó bật máy Modal (tính tiền). */
   refreshHealth: (force?: boolean) => Promise<MusicWorkerHealth | null>;
   writeLyrics: (useDraftLyrics: boolean) => Promise<WriteLyricsResult>;
+  /** Dừng lần viết lời đang chạy; lời đang có giữ nguyên. */
+  stopLyrics: () => void;
   analyzeIdea: () => Promise<WriteLyricsResult>;
   composeSheet: () => Promise<SheetView>;
   renderSheet: (sheet: SongSheet, transpose?: number, lyrics?: string) => Promise<void>;
@@ -133,6 +135,9 @@ interface MusicState extends PersistedMusic {
   selectSinger: (id: string | null) => void;
   removeSinger: (id: string) => Promise<void>;
 }
+
+/** Dừng lần viết lời đang chạy; null là không có. */
+let stopWriting: (() => void) | null = null;
 
 export const useMusicStore = create<MusicState>()(
   persist(
@@ -215,6 +220,11 @@ export const useMusicStore = create<MusicState>()(
         const jobId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
         const startedAt = Date.now();
         let active = true;
+        const stopper = new AbortController();
+        stopWriting = () => {
+          stopper.abort(new StoppedError("Đã dừng soạn lời."));
+          musicApi.stopLyrics(jobId).catch(() => {});
+        };
         set({ isWritingLyrics: true, lyricsProgress: { step: 0, total: 0, label: "", note: "", seconds: 0 } });
         const timer = setInterval(async () => {
           // Không hỏi được bước thì vẫn đếm giây, giữ bước đã biết
@@ -231,6 +241,7 @@ export const useMusicStore = create<MusicState>()(
             useDraftLyrics ? lyrics : "",
             careful,
             jobId,
+            stopper.signal,
           );
           set({
             lyrics: result.lyrics,
@@ -247,10 +258,13 @@ export const useMusicStore = create<MusicState>()(
           return result;
         } finally {
           active = false;
+          stopWriting = null;
           clearInterval(timer);
           set({ isWritingLyrics: false, lyricsProgress: null });
         }
       },
+
+      stopLyrics: () => stopWriting?.(),
 
       analyzeIdea: async () => {
         // Bài mới từ ý tưởng: không dùng lời cũ đang có ở tab Soạn nhạc

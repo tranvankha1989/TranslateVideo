@@ -39,7 +39,7 @@ from app.schemas.music import (
     WriteLyricsRequest,
     WriteLyricsResponse,
 )
-from app.services.music.lyrics_writer import PROGRESS, LyricsError, write_lyrics
+from app.services.music.lyrics_writer import PROGRESS, LyricsError, stop_lyrics, write_lyrics
 from app.services.music.sheet import SheetError, reword, transpose
 from app.services.music.sheet_writer import compose, read_images, split_chords, view
 from app.services.music.modal_setup import ModalSetupError, modal_setup
@@ -234,6 +234,11 @@ async def music_write_lyrics(body: WriteLyricsRequest):
 @router.get("/lyrics/progress/{job_id}", response_model=LyricsProgress)
 async def music_lyrics_progress(job_id: str):
     return LyricsProgress(**PROGRESS.get(job_id, {}))
+
+
+@router.post("/lyrics/stop/{job_id}")
+async def music_stop_lyrics(job_id: str):
+    return {"ok": stop_lyrics(job_id)}
 
 
 # ── Bản nhạc: hợp âm, giai điệu ─────────────────────────────────────────────

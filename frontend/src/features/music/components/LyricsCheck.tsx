@@ -64,12 +64,13 @@ export function AutoSheetToggle({ disabled }: { disabled?: boolean }) {
 /** Bước AI viết lời đang chạy, để người dùng biết app không bị treo. */
 export function LyricsProgressBar() {
   const progress = useMusicStore((s) => s.lyricsProgress);
+  const stop = useMusicStore((s) => s.stopLyrics);
   if (!progress) return null;
   const { step, total, label, note, seconds } = progress;
   return (
     <div className="flex flex-col gap-2 text-xs">
-      <div className="flex items-baseline justify-between gap-3" role="status">
-        <span className="text-on-surface">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-on-surface" role="status">
           {step ? (
             <>
               <b className="text-primary">
@@ -81,8 +82,20 @@ export function LyricsProgressBar() {
             "Đang gửi yêu cầu cho AI"
           )}
         </span>
-        <span className="shrink-0 tabular-nums text-on-surface-variant" aria-hidden>
-          {seconds} giây
+        <span className="shrink-0 flex items-center gap-3">
+          <span className="tabular-nums text-on-surface-variant" aria-hidden>
+            {seconds} giây
+          </span>
+          <button
+            type="button"
+            onClick={stop}
+            className="h-8 px-3 rounded-lg border border-error/40 bg-error/10 text-error font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-error/20 transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]" aria-hidden>
+              stop_circle
+            </span>
+            Dừng lại
+          </button>
         </span>
       </div>
       <div className="flex gap-1" aria-hidden>

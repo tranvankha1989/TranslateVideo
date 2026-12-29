@@ -46,6 +46,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Người dùng tự bấm dừng: không phải lỗi. */
+export class StoppedError extends Error {}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -94,9 +97,11 @@ export const musicApi = {
     draft_lyrics: string,
     careful: boolean,
     job_id: string,
+    signal: AbortSignal,
   ) =>
     request<WriteLyricsResult>("/lyrics", {
       method: "POST",
+      signal,
       body: JSON.stringify({
         idea,
         length,
@@ -108,6 +113,7 @@ export const musicApi = {
       }),
     }),
   lyricsProgress: (jobId: string) => request<LyricsProgress>(`/lyrics/progress/${jobId}`),
+  stopLyrics: (jobId: string) => request<{ ok: boolean }>(`/lyrics/stop/${jobId}`, { method: "POST" }),
   composeSheet: (body: { lyrics: string; style: MusicStyleSelection; meter: Meter | null; mode: "major" | "minor" | null; wish: string; title: string }) =>
     request<SheetView>("/sheet/compose", { method: "POST", body: JSON.stringify({ ...body, api_key: getGeminiKey() || null }) }),
   /** images: base64 không kèm "data:...", theo thứ tự trang. */

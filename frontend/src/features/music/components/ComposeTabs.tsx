@@ -7,7 +7,7 @@ import { estimateSongSeconds, formatDuration, genSeconds, hostLabel, parallelGpu
 import { ActionBar, ComposeSteps, type ComposeStep } from "./ComposeSteps";
 import { AutoSheetToggle, CarefulToggle, LyricsCheckPanel, LyricsProgressBar } from "./LyricsCheck";
 import { LyricsEditor } from "./LyricsEditor";
-import { ApiError } from "../api";
+import { ApiError, StoppedError } from "../api";
 import { hasChords, sameLyrics, stripChords } from "../chords";
 import { imagesToBase64 } from "../images";
 import { SheetPanel } from "./SheetPanel";
@@ -135,7 +135,8 @@ export function IdeaTab({ bar }: { bar: HTMLElement | null }) {
       toast.success(`AI đã soạn xong bài "${res.title}". Xem lại lời và phong cách rồi bấm Tạo nhạc.`);
       if (autoSheet) void autoCompose();
     } catch (e) {
-      toast.error((e as Error).message);
+      if (e instanceof StoppedError) toast.info(e.message);
+      else toast.error((e as Error).message);
     }
   };
 
@@ -308,7 +309,8 @@ export function CustomTab({ bar }: { bar: HTMLElement | null }) {
       toast.success("AI đã chỉnh lời cho dễ hát hơn.");
       if (hadSheet) void autoCompose();
     } catch (e) {
-      toast.error((e as Error).message);
+      if (e instanceof StoppedError) toast.info(e.message);
+      else toast.error((e as Error).message);
     }
   };
 
