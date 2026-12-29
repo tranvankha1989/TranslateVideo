@@ -124,8 +124,12 @@ def swing(p, j, ang, *kids):
 DANG = {
     "stand": ((0, 167), 1, 4, (30, -88), (-24, -90), (29, 13, 0), (-29, 5, 0)),
     "guard": ((-2, 149), 7, 2, (62, -34), (34, -52), (46, 13, 0), (-42, 5, 0)),
+    # đứng chờ giao đấu: lưng thẳng, ngực mở, chân sau duỗi thẳng, chân trước hơi chùng. Có kiếm thì tay kia chắp sau lưng
+    "poise": ((-4, 165), 1, 1, (54, -30), (34, -50), (52, 13, 0), (-54, 5, 0)),
+    "poise_blade": ((-4, 165), -3, 0, (-30, -58), (34, -50), (56, 13, 0), (-58, 5, 0)),
     "sag": ((2, 122), 24, 34, (36, -70), (18, -82), (34, 13, 0), (-36, 6, 0)),  # khuỵu
     "kneel": ((-10, 88), 3, 6, (54, -54), (26, -74), (44, 11, 0), (-84, 14, -62)),  # một gối chạm đất, lưng thẳng, tay đặt lên gối kia
+    "seated": ((-26, 26), 14, 6, (64, -40), (52, -50), (62, 12, 0), (40, 6, 0)),  # ngồi co gối, hai tay đưa ra trước như hơ lửa
     "slump": ((-26, 48), 52, 30, (46, -30), (26, -98), (-88, 14, -62), (-104, 14, -62)),  # bị thương: hai gối sụp xuống, gập người, một tay chống đất, tay kia ôm ngực
     "push": ((4, 122), 34, 20, (40, -62), (30, -64), (38, 12, 0), (-46, 22, -38)),  # tì gối đẩy người lên
     "rise": ((2, 152), 13, 10, (30, -80), (-12, -86), (32, 13, 0), (-32, 5, 0)),
@@ -290,9 +294,13 @@ class Actor:
             p[list(UPPER), 1] += 1.6 * np.sin((t - T) / 11) * min(1, over / 3)
         return p
 
+    def still(s, c, t):
+        """Tên dáng đứng yên."""
+        return "poise" if STILL[c] == "guard" else STILL[c]
+
     def stand(s, c, a, b, v, t):
         """Đứng: thở, dồn trọng tâm từ chân này sang chân kia; đang nói thì gật đầu và đưa tay."""
-        r, key = s.beat * 2 * np.pi, _key(STILL[c])
+        r, key = s.beat * 2 * np.pi, _key(s.still(c, t))
         slow = .85 + .3 * ((s.beat * 7) % 1)
         swell = np.sin(t * slow / 17 + r)
         key[4:8] += [2.5 * swell, 2 * swell, -2 * np.sin(t * slow / 29 + r), 2 * swell]

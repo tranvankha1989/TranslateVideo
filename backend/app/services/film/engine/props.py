@@ -5,6 +5,7 @@ import unicodedata
 import cv2
 import numpy as np
 
+from . import draw as D
 from .draw import RR, bgr, circ, ip, line, poly
 from .motion import CHEST, HEAD, HIP, LF, LH, NECK, RF, ss
 
@@ -25,6 +26,8 @@ ITEMS = {
     "pouch": ("Túi vải", r"túi|gói|tay nải"),
 }
 NAMES = tuple(ITEMS)
+EMBER = re.compile(r"(hỏa|hoả|xích|huyết|liệt diễm) (ngọc|châu|linh châu)|ngọc lửa")  # viên ngọc của lửa thì đỏ rực, không phải xanh
+ember = [False]
 TAKE = re.compile(r"^(này[, ]*)?(cậu |ngươi |huynh |đệ |muội |tỷ |con |sư \w+ )?(cầm|nhận|giữ) lấy\b|^(đây(?! là)|của (cậu|ngươi|huynh|đệ|muội|tỷ|con|ngài) đây|trả (lại )?(cho )?(cậu|ngươi|huynh|đệ|muội|tỷ|con|ngài))\b|\b(tặng|trao|gửi) (lại )?(cho )?(cậu|ngươi|huynh|đệ|muội|tỷ|con|ngài)\b")
 NOT = re.compile(r"\b(đừng|không|chưa|chẳng|nếu|sẽ|từng|đã|ai|muốn)\b")
 ARMED = re.compile(r"\b(kiếm|đao|thương|cung|gậy|trượng|côn)\b")
@@ -86,6 +89,68 @@ def traces(scene: dict) -> list[str]:
     if TREE.search(text):
         return ["tree"]
     return [k for k, rule in (("feet", r"dấu chân"), ("scar", r"vết (kiếm|chém)[^.;]{0,30}(đất|nền|đá|mới)")) if re.search(rule, text)]
+
+
+def held(text: str, names: dict[str, str]) -> dict[str, str]:
+    """Lời tả nói ai đang cầm món gì trên tay lúc mở cảnh: mã nhân vật -> món đồ. Vũ khí có phần riêng."""
+    out, text = {}, norm(text)
+    names = {norm(n): i for n, i in names.items() if n.strip()}
+    if not names:
+        return out
+    who = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+    for line in re.split(r"[.;!?\n]+", text):
+        for m in re.finditer(rf"\b({who})\b((?:(?!\b(?:{who})\b).)*)", line):
+            rest = m.group(2)
+            hold = re.search(r"\b(cầm|nâng|ôm|giơ)( chặt| theo| sẵn)? (?P<a>[^,]{2,24})", rest) or re.search(r",\s*(?P<a>[^,]{2,24}?) (sáng |rực |nằm )?(trên|trong) tay\b", rest)
+            if hold and not re.search(r"\b(không|chưa|đã trao|sườn|ngực)\b", rest[:hold.end()]):
+                item = None if ARMED.search(hold["a"]) else item_in(hold["a"])
+                if item:
+                    out[names[m.group(1)]] = item
+    return out
+
+
+def in_hand(a, item, t1):
+    """Cầm món đồ trước ngực từ đầu cảnh tới lúc t1."""
+    def fx_(f, fx, v, q, i):
+        from .stage import last
+        if q < t1 and last(a.vis, q):
+            paint(f, fx, v, item, a.at(q)[LH] + [0, 6 * a.k], .9 * a.k * min(1, max(.05, (t1 - q) / 6)), q, a.f(q))
+        return f
+    a.reach.append((-20, t1, "L", lambda q: (lambda p: p[CHEST] * .8 + p[HIP] * .2 + [a.f(q) * 62 * a.k, 4 * a.k])(a.goc(q))))
+    return fx_
+
+
+def campfire(scene: dict) -> bool:
+    """Lời tả có đống lửa đang cháy thì phải có đống lửa trong hình."""
+    text = norm(scene.get("context") or "")
+    return bool(re.search(r"(đống|đốm|bếp) lửa|lửa trại", text)) and not re.search(r"lửa[^.;,]{0,14}(tắt|tàn|nguội)|(tắt|tàn|nguội)[^.;,]{0,8}lửa", text)
+
+
+def fire(x):
+    """Đống lửa trại: vòng đá, mấy khúc củi gác chéo, ngọn lửa và ánh sáng ấm hắt ra chung quanh."""
+    y0 = 6
+
+    def fx_(f, fx, v, q, i):
+        from .stage import quang
+        warm = .85 + .15 * np.sin(q * .55) * np.sin(q * .23 + 1)
+        c, z = np.array(v.p(x, y0)), v.z
+        cv2.ellipse(f, ip(c), (int(74 * z * 16), int(15 * z * 16)), 0, 0, 360, (26, 30, 44), -1, cv2.LINE_AA, 4)
+        for back in (True, False):
+            for n in range(11):
+                a = n * 6.283 / 11 + .2
+                if (np.sin(a) > 0) == back:
+                    o, r = v.p(x + 66 * np.cos(a), y0 + 13 * np.sin(a) + 3), 11 + 4 * RR[n * 31 + 7][0]
+                    cv2.ellipse(f, ip(o), (int(r * z * 16), int(r * .72 * z * 16)), 0, 0, 360, (38, 40, 50), -1, cv2.LINE_AA, 4)
+                    cv2.ellipse(f, ip((o[0], o[1] - 2 * z)), (int(r * .78 * z * 16), int(r * .5 * z * 16)), 0, 0, 360, (92, 108, 138), -1, cv2.LINE_AA, 4)
+            if back:
+                for a, b in (((-46, 4), (24, 34)), ((46, 4), (-22, 36)), ((-14, 0), (10, 44)), ((-38, 8), (40, 12))):
+                    p, k = v.p(x + a[0], y0 + a[1]), v.p(x + b[0], y0 + b[1])
+                    line(f, p, k, (22, 28, 44), 17 * z)
+                    line(f, p, k, (48, 76, 116), 11 * z)
+                D.flame(f, fx, v, q, lambda t: (x, y0 + 22), 1.9, 40, 71, 13, (.4 * np.sin(q * .05), 0), glow=.16)
+        quang(fx, np.array(v.p(x, y0 + 60)) / 2, 330 * z, tuple(.34 * warm * k for k in (.10, .42, 1.)))
+        return f
+    return fx_
 
 
 SPOT = {"feet": -52, "scar": -49, "scorch": -46, "tree": 172}  # máy quay nhìn vào đâu khi cận cảnh
@@ -239,8 +304,8 @@ def paint(f, fx, v, item, at, k, q, turn=1):
             line(f, P(x * .5, 4), P(x + 2 * np.sin(q / 8), -14), bgr(190, 40, 40), 1.6 * z)
     elif item == "stone":
         for r, a in ((36, .10), (22, .18)):
-            circ(fx, P(0, 12) / 2, r * z / 2, (a, a * .9, a * .4))
-        _disc(f, P, 0, 12, 13, (92, 196, 214), z)
+            circ(fx, P(0, 12) / 2, r * z / 2, (a * .3, a, a * 2) if ember[0] else (a, a * .9, a * .4))
+        _disc(f, P, 0, 12, 13, (236, 78, 36) if ember[0] else (92, 196, 214), z)
         circ(f, P(-4, 17), 4 * z, bgr(230, 252, 255))
     elif item == "key":
         _disc(f, P, 0, 30, 9, (206, 164, 70), z)

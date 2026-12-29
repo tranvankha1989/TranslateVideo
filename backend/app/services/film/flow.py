@@ -151,8 +151,8 @@ def roles(text: str, names: dict[str, str]) -> tuple[list[str], list[str], dict[
     return here, frozen, side
 
 
-def postures(text: str, names: dict[str, str]) -> dict[str, str]:
-    """Lời tả nói rõ ai đang đứng, ngồi hay nằm lúc mở cảnh: mã nhân vật -> "stand", "kneel", "down", "sleep"."""
+def postures(text: str, names: dict[str, str], seat: str = "kneel") -> dict[str, str]:
+    """Lời tả nói rõ ai đang đứng, ngồi hay nằm lúc mở cảnh: mã nhân vật -> "stand", "kneel", "down", "sleep". seat: gọi người đang ngồi là gì."""
     names = {unicodedata.normalize("NFC", n).lower(): i for n, i in names.items() if n.strip()}
     if not names:
         return {}
@@ -176,7 +176,7 @@ def postures(text: str, names: dict[str, str]) -> dict[str, str]:
                     group = group[-1:]
             elif not re.search(r"\b(không|chưa|khỏi|đừng|mất|khó|giả vờ|tỉnh)( chịu| thể| thèm| dám)? $", line[:m.start()]):
                 for i in group:
-                    out[names[i]] = "stand" if m.group(2) else "kneel" if m.group(3) else "down" if m.group(4) else "sleep"
+                    out[names[i]] = "stand" if m.group(2) else seat if m.group(3) == "ngồi" else "kneel" if m.group(3) else "down" if m.group(4) else "sleep"
     return out
 
 
@@ -212,3 +212,8 @@ def heading(s: FilmScene, now: int) -> int:
     if any(p.sign in ("journey", "fly") for b in s.beats for p in b.pics) or ONWARD.search(f"{s.title}. {s.caption}"):
         return 1
     return -1 if BACK.search(f"{s.title}. {s.caption}. {s.context}") else now
+
+
+def seated(text: str, names: dict[str, str]) -> list[str]:
+    """Ai đang NGỒI lúc mở cảnh: ngồi co gối nghỉ ngơi, khác với quỳ."""
+    return sorted(i for i, how in postures(text, names, "seat").items() if how == "seat")

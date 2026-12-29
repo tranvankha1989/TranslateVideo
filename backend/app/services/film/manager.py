@@ -17,8 +17,8 @@ from uuid import uuid4
 from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
-from . import armory, arsenal, joins, load, store, timing
-from .engine import arms
+from . import armory, arsenal, flow, joins, load, store, timing
+from .engine import arms, props
 from .engine.director import VIEW
 from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
@@ -306,7 +306,10 @@ class FilmManager:
     def _spec(self, project: FilmProject, episode, scene, weapons: dict, **more) -> dict:
         cast = set(store.cast_ids(scene, weapons))
         weapons = {k: v for k, v in weapons.items() if k not in (store.OLD, store.UNHEALED)}
-        return {"scene": scene.model_dump(), "characters": [c.model_dump() for c in store.people_at(project, project.episodes.index(episode) + 1) if c.id in cast],
+        names = {c.name: c.id for c in project.characters}
+        sitting = flow.seated(scene.context, names)
+        told = bool(props.EMBER.search(props.norm(" ".join([s.context + " " + " ".join(b.text for b in s.beats) for s in episode.scenes]))))
+        return {"scene": scene.model_dump() | {"seated": sitting, "held": props.held(scene.context, names), "ember": told}, "characters": [c.model_dump() for c in store.people_at(project, project.episodes.index(episode) + 1) if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
                 "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "sub_pos": episode.sub_pos, "tall": project.aspect == "portrait", "genre": project.genre, **more}
 

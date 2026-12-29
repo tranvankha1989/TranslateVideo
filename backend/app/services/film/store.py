@@ -19,17 +19,18 @@ from app.core.config import OUTPUTS_DIR, logger
 from app.schemas.film import CharacterMemory, EpisodeMemory, FilmEpisode, FilmProject, FilmProof, FilmScene, SceneMusic
 
 from . import flow, joins, places as places_of_film, timing
+from .engine import props
 from .engine.backgrounds import VIEWS, place_key
 from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD, ORDER, PLACE, POSE, SIDE, SORE, STAGE, TEAM, VIEW, WOUND, infer_foes, line_up, next_weapons, plan, present, rested, settle
 
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "15"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
+ENGINE_VERSION = "16"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 16: có đống lửa trại, ngồi ra ngồi. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
 UNHEALED = "unhealed"  # sổ như bản 13 trở về trước: được chữa thương mà vết thương vẫn còn
 MUSIC_VERSION = "nhạc 4"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
@@ -452,6 +453,13 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
         b.pop("sound", None)
     ids = cast_ids(scene, weapons)
     redo = ["vai"] * any(b.doing == "touch" for b in scene.beats)  # tranh vỗ vai cũ bị kéo dài tay: chỉ các cảnh này vẽ lại
+    if any(b.type in ("heal", "calm_down") or len(b.pics) > 1 for b in scene.beats):
+        redo.append("chớp")  # tranh cũ chụp đúng lúc chớp sáng hay lúc chuyển hình nên trắng xoá, mờ nhoè
+    if any(b.type in ("fight", "special", "finish", "train") or b.doing == "ready" for b in scene.beats):
+        redo.append("thế")  # tranh cũ thủ kiếm khom lưng, gối trùng
+    names = {c.name: c.id for c in project.characters}
+    if props.campfire({"context": scene.context}) or flow.seated(scene.context, names) or props.held(scene.context, names):
+        redo.append("ngồi")  # tranh cũ thiếu đống lửa, thiếu đồ cầm trên tay, người ngồi thì vẽ thành quỳ: chỉ các cảnh này vẽ lại
     return digest(PICTURE_VERSION, data, _cast(project, ids, False, scene), _carried(weapons, ids), *shape(project), *redo)
 
 
@@ -480,7 +488,7 @@ def picture_keys(project: FilmProject, scene: FilmScene, weapons: dict) -> dict[
     for n, (b, now) in enumerate(zip(scene.beats, beats)):
         if b.type == "narrate" and b.text.strip() and any(p.place or p.sign or p.image for p in b.pics):
             state = next_weapons(weapons, {"beats": [x.model_dump() for x in scene.beats[:n]]})
-            out[b.id] = digest(PICTURE_VERSION, group, data, {**now, "text": True, "take": 0}, look, _carried(state, ids, seats=False), *shape(project))
+            out[b.id] = digest(PICTURE_VERSION, group, data, {**now, "text": True, "take": 0}, look, _carried(state, ids, seats=False), *shape(project), *(["rõ"] if len(b.pics) > 1 else []))
     return out
 
 
@@ -511,10 +519,10 @@ def shape(project: FilmProject) -> list:
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
-    recent = version in (ENGINE_VERSION, "14", "13", "12", "11", "10", "9", "8")
+    recent = version in (ENGINE_VERSION, "15", "14", "13", "12", "11", "10", "9", "8")
     if not recent:
         weapons = weapons.get(OLD, weapons)
-    elif version not in (ENGINE_VERSION, "14"):
+    elif version not in (ENGINE_VERSION, "15", "14"):
         weapons = weapons.get(UNHEALED, weapons)
     seated = recent or version in ("7", "6")  # từ bản 6 mới nhớ chỗ đứng
     if version == "6":  # bản 6 chưa nhớ hướng đi của cả chuyến

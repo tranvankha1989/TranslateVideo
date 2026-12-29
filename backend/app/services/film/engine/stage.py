@@ -28,6 +28,7 @@ HOLD = {
     "shoulder": ((20, -46), (46, -24), (-.90, .44)),   # vác ngang vai
     "back": ((-34, -40), (-18, -88), (-.42, .91)),     # giấu sau lưng, mũi chếch lên
     "guard": ((12, -50), (54, -66), (.66, .75)),       # thủ thế, mũi hướng về đối thủ
+    "level": ((14, -46), (58, -52), (.93, .37)),       # đứng thẳng, mũi kiếm chỉ về phía đối thủ
     "point": ((50, -10), (102, -2), (1., .05)),        # chĩa thẳng vào mặt đối thủ
     "plant": ((26, -46), (66, -44), (.05, 1.)),        # gậy chống thẳng xuống đất
     "palm": ((16, -50), (60, -46), (.35, .94)),        # nâng pháp bảo trên lòng bàn tay
@@ -178,6 +179,10 @@ class NV(Actor):
         w = 1.0 if now and old else float(now) + (float(old) - float(now)) * (1 - ss((t - s.seg[i][0]) / (10 if now else 5)))
         return w * ss(near)
 
+    def still(s, c, t):
+        name = super().still(c, t)
+        return "poise_blade" if name == "poise" and last(s.wpn, t) in BLADES and s.out(t) else name
+
     def lifted(s, t):
         """1 = đang giơ trượng phép lên trời niệm chú."""
         return max([min(1., max(0., (t - a) / 7), max(0., (b - t) / 7)) for a, b in s.lifts if a < t < b], default=0.)
@@ -193,7 +198,7 @@ class NV(Actor):
         if not any(v > 1 for _, v in s.wound) or last(s.wound, t) < 2 or any(a - 1 <= t < b + 1 for a, b in s.hot):
             return 0.0
         i = max([k for k, g in enumerate(s.seg) if g[0] <= t] or [0])
-        rest = lambda k: k < 0 or (s.seg[k][1], s.seg[k][2]) in IDLE or s.seg[k][1] == "@" and s.seg[k][2][-1][0] in ("kneel", "slump", "stand")
+        rest = lambda k: k < 0 or (s.seg[k][1], s.seg[k][2]) in IDLE or s.seg[k][1] == "@" and s.seg[k][2][-1][0] in ("kneel", "slump", "seated", "stand")
         now, old = float(rest(i)), float(rest(i - 1))
         return now + (old - now) * (1 - ss((t - s.seg[i][0]) / 10))
 

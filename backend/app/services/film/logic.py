@@ -16,6 +16,10 @@ ATTACK = ("fight", "shoot", "special", "finish")
 WORN = re.compile(r"đừng (?:mong|hòng) thoát|ta tuyệt đối không|không thể nào|chết đi|ha ?ha|nạp mạng|bằng mọi giá|đỡ (?:lấy )?chiêu này", re.I)
 
 
+# những thứ hay được nhắc trong Ngữ cảnh mà app không vẽ rời được: phải có sẵn trong tranh nền
+UNDRAWN = re.compile(r"\b(?:(?:\w+ ){1,2}(?:nằm |đặt |sáng |sáng ấm )(?:trên|trong|giữa) (?:bệ đá|bàn|hộp|lò|đỉnh)|xe ngựa|con ngựa|cưỡi ngựa|con thuyền|chiếc thuyền|chèo thuyền|cây cầu|quan tài|cái giường|chiếc giường|đèn lồng|cái lồng|lò rèn|lò luyện)\b")
+
+
 def scenery(project: FilmProject, scenes: list[FilmScene], label) -> list[str]:
     """Bối cảnh có hợp lý không: giờ giấc nối nhau, đồ vỡ phải có thật, trong nhà thì không có tuyết rơi."""
     out, prev, hour = [], None, None
@@ -81,6 +85,12 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
         out.append(f"Chưa tính đoạn mở đầu, lời kể ({told} tiếng) nhiều hơn lời thoại ({said} tiếng). Bớt lời kể ở các cảnh có nhân vật, để họ tự nói và tự làm.")
 
     out += scenery(project, scenes, label)
+    for n, s in enumerate(scenes, 1):
+        place = places.of(project, s)
+        drawn = f"{place.name} {place.text}".lower()
+        if lost := [w for w in dict.fromkeys(m.group(0).strip() for m in UNDRAWN.finditer(s.context.lower())) if w not in drawn]:
+            out.append(f"{label(n)}: Ngữ cảnh nhắc {', '.join(f'“{w}”' for w in lost[:3])} nhưng app không vẽ riêng được, người xem sẽ không thấy. "
+                       "Đưa vào mục Tả và Lệnh vẽ của bối cảnh đó, hoặc bỏ khỏi Ngữ cảnh. Đồ nhỏ thì cho nhân vật cầm: “An cầm viên ngọc”.")
     lines: dict[str, int] = {}
     for n, s in enumerate(scenes, 1):
         late = {}

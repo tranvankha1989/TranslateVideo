@@ -68,6 +68,13 @@ def _load_scene(job, stills=False):
     return S, files_by_beat, d.marks
 
 
+def _clear_enough(pic) -> float:
+    """Hình có nhìn ra được không: từ 1 trở lên là rõ. Đo độ tương phản; hình càng gần trắng hay đen thì càng phải tương phản hơn."""
+    g = cv2.cvtColor(cv2.resize(pic, (72, 96), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY).astype(np.float32)
+    mean, spread = float(g.mean()), float(g.std())
+    return spread / (34 if mean > 165 else 7)
+
+
 def render_stills(job):
     """Khung truyện tranh: mỗi bước một hình, kèm vị trí đầu người nói để đặt bong bóng."""
     from .draw import Ht, W
@@ -78,18 +85,32 @@ def render_stills(job):
     S, _, marks = _load_scene(job, stills=True)
     S.bar, S.fin, S.fout, S.phude = [(0, 0)], 0, 0, False
     out, info = Path(job["out_dir"]), dict(job.get("keep") or {})  # keep: khung dùng lại hình cũ
-    S.txt = []
+    S.txt, S.flash = [], []  # chớp sáng chỉ thoáng qua trong phim, vào truyện tranh thì thành khung trắng xoá
     ids, late = [b["id"] for b in job["scene"]["beats"] if b.get("id")], 0
     for k, beat in enumerate(ids):  # động tác diễn chung với câu nói bên cạnh thì không có mốc riêng: lấy hình của câu đó, đừng để khung đen
         if beat not in marks:
             marks[beat] = next((marks[x] for x in ids[k + 1:] if x in marks), late)
         late = marks[beat]
+    for shot in S.story:
+        if shot.get("act"):
+            shot["act"][0].flash = []
     for beat, q in marks.items():
         if beat in info:
             continue
-        i = min(S.N - 1, S.real(q))
+        shot = next((s for s in S.story if s["t0"] <= q < s["t1"]), None)
+        if shot and min(q - shot["t0"], shot["t1"] - q) < 16:  # đúng lúc hai hình lời kể đang hoà vào nhau thì chụp lùi vào giữa hình
+            q = shot["t0"] + .6 * (shot["t1"] - shot["t0"])
+        best = None
+        for step in (0, 10, -10, 20, -20, 32):  # tự nhìn lại hình vừa chụp: trắng xoá, đen kịt hay nhoè thì chụp lúc khác
+            k = max(0, min(S.N - 1, S.real(q + step)))
+            pic = frame(S, k)
+            clear = _clear_enough(pic)
+            if best is None or clear > best[0]:
+                best = (clear, k, pic)
+            if clear >= 1:
+                break
+        i, img = best[1], cv2.resize(best[2], (W * 2 // 3, Ht * 2 // 3), interpolation=cv2.INTER_AREA)
         q = S.CLK[i]
-        img = cv2.resize(frame(S, i), (W * 2 // 3, Ht * 2 // 3), interpolation=cv2.INTER_AREA)
         ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 86])
         (out / f"{beat}.jpg").write_bytes(buf.tobytes())
         v = view(S, i)

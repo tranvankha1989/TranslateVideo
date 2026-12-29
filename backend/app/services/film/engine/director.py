@@ -545,6 +545,8 @@ class Director:
     def __init__(self, scene: dict, characters: list[dict], weapons: dict, voices: dict, art: dict, files_dir: Path, subtitles=True, cache_dir=None, genre=None, sub_size=100, sub_pos=0):
         self.files, self.cache, self.genre_id = files_dir, cache_dir, genre
         self.scene, self.weapons = scene, dict(weapons)
+        if "ember" in scene:  # cảnh hồi tưởng lồng bên trong thì theo cảnh ngoài
+            props.ember[0] = scene["ember"]
         place = place_key(scene.get("background") or "sunset", scene.get("hour"))
         key = "image" if "image" in art else place
         self.S = S = Canh(scene.get("id", "canh"), key, art)
@@ -624,6 +626,10 @@ class Director:
             S.sfx.append((0, "rain", .55, 0))
         if self.genre.drone:
             S.sfx.append((0, "drone", 1., 0))
+        if props.campfire(self.scene):
+            xs = sorted(a.x(0) for a in S.nv) or [0]
+            gaps = [(b - a, (a + b) / 2) for a, b in zip(xs, xs[1:])]
+            S.pre.append(props.fire(max(gaps)[1] if gaps else xs[0] + 190 * S.nv[0].f(0) if S.nv else 0))
         for kind in props.traces(self.scene):
             xs = [a.x(0) for a in S.nv] or [0]
             mid = sum(xs) / len(xs)
@@ -635,7 +641,12 @@ class Director:
                 continue
             S.pre.append(props.feet(min(xs) - 700, max(xs) - 60) if kind == "feet" else props.scar(mid - 230, mid + 230))
             self.trace = (kind, None if kind == "feet" else mid)
+        busy = {}  # tay còn rảnh tới lúc nào: đưa đồ, đánh, ngã, rời đi thì thôi cầm
         for self.now, b in enumerate(beats):
+            if b.get("type") not in ("say", "narrate", "wait"):
+                for who in (b.get("who"), b.get("target")):
+                    if who and not (b.get("type") == "act" and b.get("doing") == "look"):
+                        busy.setdefault(who, self.t)
             handler = getattr(self, "do_" + str(b.get("type")), None)
             if b.get("joined"):  # đã đi chung với người ở bước trước
                 self.marks[b["id"]] = self.marks.get(b["joined"], self.t)
@@ -665,6 +676,9 @@ class Director:
                 self._mark(b, start, hits, cams)
                 if b.get("type") in ("fight", "special", "shoot", "finish", "awaken", "pet") or b.get("type") == "wait" and b.get("sound") == "thunder":
                     S.gusts.append((start, self.t - 20))
+        for who, item in (self.scene.get("held") or {}).items():
+            if who in self.on and self.on[who].xk[0][0] <= 0 and busy.get(who, 1e9) > 6:
+                S.post.append(props.in_hand(self.on[who], item, busy.get(who, 1e9)))
         S.end = max(self.t + 14, 50)
         far = noises.distant(self.scene)
         if S.end > 420:
@@ -727,7 +741,7 @@ class Director:
             return a
         a.upright = who in self.honor
         if self.state[who] == "kneel":
-            a.act(0, ("kneel", 0), bl=1)
+            a.act(0, ("seated" if who in (self.scene.get("seated") or []) and a.wound[-1][1] < 2 else "kneel", 0), bl=1)
         elif self.state[who] == "down":
             a.act(0, ("back", 0), bl=1)
             a.eye = [(0, "closed")]
