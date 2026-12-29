@@ -280,7 +280,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
               <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
             )}
             {!!dated.length && !filmJob && (
-              <Btn icon="auto_awesome" disabled={!!aiJob} title="Các cảnh này dựng bằng bản app cũ. Dựng lại để có dáng cầm vũ khí, vết thương và âm thanh mới" onClick={() => void checkThenRender(dated)}>
+              <Btn icon="auto_awesome" disabled={!!aiJob} title="Các cảnh này dựng bằng bản app cũ. Dựng lại để có cách quay, cách đánh và hiệu ứng mới" onClick={() => void checkThenRender(dated)}>
                 Dựng lại {dated.length} cảnh bằng hình mới
               </Btn>
             )}

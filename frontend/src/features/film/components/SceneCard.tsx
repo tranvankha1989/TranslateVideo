@@ -126,7 +126,7 @@ export function SceneCard(props: SceneCardProps) {
             </Btn>
           )}
           {video && state?.old_look && (
-            <Btn icon="auto_awesome" disabled={!approved || !!renderJob || locked} title={approved ? "Video này dựng bằng bản cũ. Dựng lại để có dáng cầm vũ khí, vết thương và âm thanh mới" : "Duyệt cảnh trước đã"} onClick={props.onRender}>
+            <Btn icon="auto_awesome" disabled={!approved || !!renderJob || locked} title={approved ? "Video này dựng bằng bản cũ. Dựng lại để có cách quay, cách đánh và hiệu ứng mới" : "Duyệt cảnh trước đã"} onClick={props.onRender}>
               Dựng lại bằng hình mới
             </Btn>
           )}

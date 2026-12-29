@@ -25,11 +25,11 @@ from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD,
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "11"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 11: góc quay, thân mềm, nhớ chỗ đứng
+ENGINE_VERSION = "12"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 12: máy đổi góc khi có lý do, không chạy lên khi nói, vô ảnh bộ
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
 MUSIC_VERSION = "nhạc 3"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
 _places: dict[Path, dict[str, dict]] = {}  # sổ chỗ lưu, đọc một lần rồi nhớ
@@ -500,7 +500,7 @@ def shape(project: FilmProject) -> list:
 
 
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
-    recent = version in (ENGINE_VERSION, "8")
+    recent = version in (ENGINE_VERSION, "11", "10", "9", "8")
     if not recent:
         weapons = weapons.get(OLD, weapons)
     seated = recent or version in ("7", "6")  # từ bản 6 mới nhớ chỗ đứng
