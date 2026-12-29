@@ -1,6 +1,6 @@
 {
-  "version": "3.37.3",
+  "version": "3.37.4",
   "name": "VideoTranslate AI",
   "release_date": "2026-12-29",
-  "description": "Kịch bản mới không lặp khuôn các tập trước, tóm tắt tập trước gọn trong nửa phút, bỏ cử chỉ vỗ vai, hai cánh tay tách rõ, cảnh trong hang và trong nhà hết vệt ráp"
+  "description": "Phim không còn nhân vật mặc định, chỉ dùng người trong phim; nút Dừng lại khi AI đang soạn lời bài hát"
 }
