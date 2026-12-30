@@ -17,6 +17,8 @@ export interface MachinesInfo {
   voice: VoiceChoice;
   /** Vẽ phim ngay trên máy tính này. */
   local: { ok: boolean; reason: string; installed: boolean; download_gb: number };
+  /** Space chỉ đọc giọng nên app đã chuyển sang ô máy đọc giọng riêng. */
+  moved?: boolean;
 }
 
 export interface PartState {
@@ -26,6 +28,7 @@ export interface PartState {
 
 export interface MachineCheck {
   ok: boolean;
+  moved?: boolean;
   error?: string;
   gpu?: string | null;
   count?: number;

@@ -357,6 +357,7 @@ async function createMainWindow() {
   const showWindow = () => {
     if (windowShown || !mainWindow || mainWindow.isDestroyed()) return;
     windowShown = true;
+    mainWindow.maximize(); // luôn mở đầy màn hình; nút thu nhỏ vẫn đưa về cỡ 1440x900
     mainWindow.show();
   };
   if (overlay) {

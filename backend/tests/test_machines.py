@@ -65,6 +65,38 @@ class Machines(unittest.TestCase):
         self.assertEqual(self.c.put("/machine-use", json={"voice": "own"}).status_code, 400)
         self.assertEqual(self.c.put("/machine-use", json={"voice": "local"}).json()["voice"], "local")
 
+    def test_pasted_password_is_cleaned_and_errors_name_the_field(self):
+        east = "https://b--x-serve.us-east.modal.run"
+        for text in ("matkhau1", " matkhau1\n", "MUSIC_WORKER_KEY: matkhau1", "MUSIC_WORKER_KEY = matkhau1", "\U0001f511 Mật khẩu       : matkhau1", "\u200bmatkhau1\ufeff"):
+            self.assertEqual(self.save("modal", east + "\u200b", text).status_code, 200, text)
+            self.assertEqual(hosts.address("modal"), (east, "matkhau1"), text)
+        self.save("modal", east, "mot hai")
+        self.assertEqual(hosts.address("modal")[1], "mot hai")
+        self.assertIn("Mật khẩu", self.save("modal", east, "một hai").json()["detail"])
+        self.assertIn("Địa chỉ", self.save("modal", "b--x serve.modal.run").json()["detail"])
+
+    def test_a_voice_only_space_goes_to_the_voice_slot(self):
+        space = "https://ten-doc.hf.space"
+        old = {"DRAW_HUGGINGFACE_URL": space, "MUSIC_WORKER_URL": space, "MUSIC_WORKER_KEY": "h", "DRAW_KAGGLE_URL": KAGGLE, "DRAW_KAGGLE_KEY": "g",
+               "USE_REMOTE_GPU": "true", "REMOTE_GPU_SHARED": "true"}
+
+        async def html(_):
+            raise wc.WorkerError("Worker chưa sẵn sàng.")
+
+        def fine(view):
+            self.assertEqual((view["voice"], view["music"], self.url(view, "huggingface"), model_handler.get_own_gpu_url()), ("own", "kaggle", "", space))
+            self.assertEqual(os.environ["MUSIC_WORKER_KEY"], "g")
+
+        os.environ.update(old)  # đã lỡ lưu nhầm từ trước: bấm Kiểm tra là về đúng chỗ
+        with mock.patch.object(wc.MusicWorkerClient, "health", html), mock.patch.object(machines, "_is_voice_space", lambda url: True):
+            self.assertTrue(self.c.post("/machines/huggingface/check").json()["moved"])
+            fine(self.c.get("/machines").json())
+            os.environ.update(old)
+            fine(self.save("huggingface", "https://huggingface.co/spaces/ten/doc", "").json())
+        with mock.patch.object(wc.MusicWorkerClient, "health", html), mock.patch.object(machines, "_is_voice_space", lambda url: False):
+            self.assertNotIn("moved", self.save("huggingface", space, "h").json())
+            self.assertFalse(self.c.post("/machines/huggingface/check").json()["ok"])
+
     def test_check_tells_what_each_machine_can_do(self):
         self.save("modal", MODAL)
         health = {"ready_gpus": 1, "gpus": [{"name": "Tesla T4", "state": "ready"}], "tts": {"state": "off"}}

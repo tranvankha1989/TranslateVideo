@@ -6,7 +6,7 @@ import { useMusicStore } from "@/store/useMusicStore";
 import { useTTSStore } from "@/store/useTTSStore";
 import { machinesApi, type Machine, type MachineCheck, type MachineKind, type MachinesInfo, type VoiceChoice } from "./api";
 import { MachineDialog, VoiceMachineDialog } from "./MachineDialogs";
-import { MACHINES } from "./machines";
+import { MACHINES, MOVED } from "./machines";
 
 /** Nơi duy nhất cài máy GPU cho cả app: bước 1 cài máy, bước 2 chọn việc nào dùng máy nào. */
 export function GpuPanel() {
@@ -17,6 +17,8 @@ export function GpuPanel() {
   const [info, setInfo] = useState<MachinesInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const [checks, setChecks] = useState<Partial<Record<MachineKind, MachineCheck | "busy">>>({});
+  const testOwn = useTTSStore((s) => s.testRemoteGpuConnection);
+  const [own, setOwn] = useState<{ ok: boolean; error?: string } | "busy" | null>(null);
   const [editing, setEditing] = useState<MachineKind | "own" | null>(null);
 
   const load = useCallback(async () => {
@@ -53,7 +55,17 @@ export function GpuPanel() {
     } catch (e) {
       got = { ok: false, error: (e as Error).message };
     }
-    setChecks((c) => ({ ...c, [kind]: got }));
+    setChecks((c) => ({ ...c, [kind]: got.moved ? undefined : got }));
+    if (got.moved) {
+      toast.success(MOVED);
+      await load();
+      void refreshMusic();
+    }
+  };
+  const checkOwn = async () => {
+    setOwn("busy");
+    const got = await testOwn(hardware.remote_gpu_url || "");
+    setOwn({ ok: got.ok, error: got.error });
   };
 
   const applied = async (next: MachinesInfo) => {
@@ -112,14 +124,15 @@ export function GpuPanel() {
             </MachineRow>
           ))}
           {ownUrl && (
-            <MachineRow icon="record_voice_over" name="Máy đọc giọng riêng" about="Google Colab hoặc Hugging Face, chỉ để đọc giọng." detail={<State icon="link" text="Đã có địa chỉ" />}>
+            <MachineRow icon="record_voice_over" name="Máy đọc giọng riêng" about="Google Colab hoặc Hugging Face, chỉ để đọc giọng." detail={own && own !== "busy" && own.ok ? <State icon="check_circle" tone="text-emerald-300" text="Đọc giọng" /> : <CheckLine check={own ?? undefined} />}>
+              <Btn icon="network_check" busy={own === "busy"} onClick={checkOwn}>Kiểm tra</Btn>
               <Btn onClick={() => setEditing("own")}>Sửa</Btn>
             </MachineRow>
           )}
           <MachineRow
             icon="computer"
             name="Máy tính này"
-            about={hardware.cuda_available ? `Card ${hardware.cuda_device_name || "NVIDIA"}. Chậm hơn máy trên mạng.` : "Không có card NVIDIA nên đọc giọng rất chậm."}
+            about={hardware.cuda_available ? `Card ${hardware.cuda_device_name || "NVIDIA"}. Chậm hơn máy trên mạng.` : "Bản app này đọc giọng bằng CPU nên rất chậm."}
             detail={<State icon="check_circle" tone="text-emerald-300" text={info.local.ok ? "Luôn dùng được" : `Đọc giọng được. Vẽ phim thì không: ${info.local.reason}`} />}
           />
         </ul>
@@ -174,7 +187,7 @@ export function GpuPanel() {
         )}
       </div>
 
-      {editing === "own" && <VoiceMachineDialog onClose={() => setEditing(null)} onSaved={load} />}
+      {editing === "own" && <VoiceMachineDialog onClose={() => setEditing(null)} onSaved={async () => { setOwn(null); await load(); }} />}
       {editing && editing !== "own" && (
         <MachineDialog
           machine={byKind[editing]}

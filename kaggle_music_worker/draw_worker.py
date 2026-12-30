@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -28,11 +29,12 @@ import traceback
 import urllib.error
 import urllib.request
 import uuid
+import zipfile
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-DRAW_VERSION = "1.0.0"
+DRAW_VERSION = "1.0.1"
 ENABLE_DRAW = os.getenv("ENABLE_DRAW", "1").strip().lower() not in ("0", "false", "no", "")
 DRAW_DIR = Path(os.getenv("DRAW_DIR", "/tmp/draw"))
 MODEL_DIR = Path(os.getenv("DRAW_MODELS", str(DRAW_DIR / "models")))
@@ -134,6 +136,20 @@ def _cuda_dirs() -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def _restore_links(bundle: Path, folder: Path) -> None:
+    """zipfile biến lối tắt (libcudart.so.12 -> libcudart.so.12.8.90) thành file chữ, thư viện không nạp được. Nối lại cho đúng."""
+    with zipfile.ZipFile(bundle) as z:
+        links = {i.filename: z.read(i).decode() for i in z.infolist() if stat.S_ISLNK(i.external_attr >> 16)}
+    for name in links:
+        real = name
+        for _ in links:  # lối tắt có thể trỏ tới lối tắt khác
+            real = (PurePosixPath(real).parent / links[real]).as_posix() if real in links else real
+        if ".." in PurePosixPath(real).parts or not (folder / real).is_file():
+            raise RuntimeError(f"Chương trình vẽ thiếu file {real}")
+        (folder / name).unlink(missing_ok=True)
+        os.link(folder / real, folder / name)
+
+
 def install_program() -> None:
     """Tải chương trình vẽ. Không chạy thử ở đây: lúc dựng image Modal chưa có GPU."""
     if (DRAW_DIR / "program.ok").exists():
@@ -152,6 +168,7 @@ def install_program() -> None:
     bin_dir.mkdir(parents=True, exist_ok=True)
     if _sh([sys.executable, "-m", "zipfile", "-e", bundle, bin_dir]).returncode:
         raise RuntimeError("Không giải nén được chương trình vẽ.")
+    _restore_links(bundle, bin_dir)
     bundle.unlink()
     if _sh([sys.executable, "-m", "pip", "install", "-q", "patchelf"]).returncode:
         raise RuntimeError("Không cài được patchelf.")
@@ -181,6 +198,17 @@ def _program_env(gpu: int) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k != "MUSIC_WORKER_KEY"}
     env.update(CUDA_VISIBLE_DEVICES=str(gpu), LD_LIBRARY_PATH=":".join([*libs, str(_program().parent), *_cuda_dirs()]))
     return env
+
+
+def _try_program() -> None:
+    """Mở thử chương trình vẽ lúc bật máy, để thiếu thư viện thì báo ngay chứ không đợi tới hình đầu tiên."""
+    program = _program()
+    try:
+        said = _sh([program, "--help"], cwd=str(program.parent), env=_program_env(0), timeout=60)
+    except subprocess.TimeoutExpired:
+        return
+    if "error while loading shared libraries" in said.stderr:
+        raise RuntimeError(f"Chương trình vẽ không mở được: {said.stderr.strip()[-300:]}")
 
 
 class Painter:
@@ -266,6 +294,7 @@ class Draw:
         self.state, started = "installing", time.time()
         try:
             install_program()
+            _try_program()
             download_models()
             self.state = "ready"
             logger.info(f"✅ Phần vẽ phim đã cài xong sau {(time.time() - started) / 60:.1f} phút")

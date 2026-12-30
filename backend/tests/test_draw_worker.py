@@ -68,7 +68,7 @@ def machine():
     FakePainter.live, FakePainter.peak, FakePainter.slow = set(), 0, 0.05
     patches = [mock.patch.object(*p) for p in ((mw, "detect_gpu_count", lambda: 2), (mw, "ENABLE_VOICE_CLONE", False), (mw, "ENABLE_TTS", False),
                              (mw, "API_KEY", "khoa"), (mw.Gateway, "_spawn", spawn), (dw, "Painter", FakePainter),
-                             (dw, "install_program", lambda: None), (dw, "download_models", lambda: None), (dw, "IDLE_SECONDS", 0.6))]
+                             (dw, "install_program", lambda: None), (dw, "_try_program", lambda: None), (dw, "download_models", lambda: None), (dw, "IDLE_SECONDS", 0.6))]
     for patch in patches:
         patch.start()
     try:
@@ -175,6 +175,44 @@ class Kit(TestCase):
                 dw.MODEL_DIR = home
                 dw.download_models()
                 self.assertEqual((sorted(asked), dw.MODEL_DIR), (sorted(dw.MODELS.values()), home))
+
+
+class Unpack(TestCase):
+    def test_shortcuts_in_the_archive_become_real_libraries_again(self):
+        import subprocess
+        import tempfile
+        import zipfile
+        links = {"libggml.so": "libggml.so.1", "libggml.so.1": "libggml.so.1.3.0", "libcudart.so.12": "libcudart.so.12.8.90"}
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle, folder = Path(tmp, "sd.zip"), Path(tmp, "bin")
+
+            def pack(more):
+                with zipfile.ZipFile(bundle, "w") as z:
+                    for name, to in {**links, **more}.items():
+                        info = zipfile.ZipInfo(name)
+                        info.create_system, info.external_attr = 3, 0o120777 << 16
+                        z.writestr(info, to)
+                    z.writestr("libggml.so.1.3.0", b"G" * 5000)
+                    z.writestr("libcudart.so.12.8.90", b"C" * 7000)
+                subprocess.run([sys.executable, "-m", "zipfile", "-e", str(bundle), str(folder)], check=True)
+
+            pack({})
+            self.assertLess((folder / "libcudart.so.12").stat().st_size, 100)  # đúng lỗi gặp trên Kaggle
+            dw._restore_links(bundle, folder)
+            self.assertEqual([(folder / n).stat().st_size for n in links], [5000, 5000, 7000])
+            for bad in ("../ngoai.so", "khong-co.so"):
+                pack({"x.so": bad})
+                with self.assertRaises(RuntimeError):
+                    dw._restore_links(bundle, folder)
+
+    def test_a_program_that_cannot_open_is_reported_at_start(self):
+        said = mock.Mock(stderr="sd-server: error while loading shared libraries: libcudart.so.12: file too short")
+        with mock.patch.object(dw, "_program", lambda: Path("sd-server")), mock.patch.object(dw, "_program_env", lambda gpu: {}), \
+                mock.patch.object(dw, "_sh", lambda *a, **k: said):
+            with self.assertRaisesRegex(RuntimeError, "không mở được"):
+                dw._try_program()
+            said.stderr = "usage: sd-server"
+            dw._try_program()
 
 
 if __name__ == "__main__":

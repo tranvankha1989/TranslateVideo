@@ -4,7 +4,7 @@ import { Btn, Field, inputClass, Modal } from "@/features/film/components/ui";
 import { ModalGpuSetup } from "@/features/music/components/ModalGpuSetup";
 import { useTTSStore } from "@/store/useTTSStore";
 import { machinesApi, type Machine, type MachinesInfo } from "./api";
-import { MACHINES } from "./machines";
+import { MACHINES, MOVED } from "./machines";
 
 const COLAB = "https://colab.research.google.com/github/tranvankha1989/VoxCPM-TTS/blob/main/notebooks/OmniVoice_Colab_T4.ipynb";
 
@@ -14,6 +14,7 @@ export function MachineDialog({ machine, onClose, onSaved }: { machine: Machine;
   const about = MACHINES[kind];
   const [url, setUrl] = useState(machine.url);
   const [key, setKey] = useState("");
+  const [seen, setSeen] = useState(false);
   const [notebook, setNotebook] = useState(machine.notebook_url);
   const [busy, setBusy] = useState(false);
 
@@ -21,7 +22,7 @@ export function MachineDialog({ machine, onClose, onSaved }: { machine: Machine;
     setBusy(true);
     try {
       const next = await machinesApi.save(kind, { url: address, key: address ? key.trim() || undefined : "", ...(kind === "kaggle" ? { notebook_url: notebook } : {}) });
-      toast.success(address ? `Đã lưu máy ${about.name}.` : `Đã gỡ máy ${about.name} khỏi app.`);
+      toast.success(next.moved ? MOVED : address ? `Đã lưu máy ${about.name}.` : `Đã gỡ máy ${about.name} khỏi app.`);
       onClose();
       await onSaved(next);
     } catch (e) {
@@ -36,7 +37,11 @@ export function MachineDialog({ machine, onClose, onSaved }: { machine: Machine;
         <input className={inputClass} value={url} maxLength={300} spellCheck={false} inputMode="url" placeholder={about.url} onChange={(e) => setUrl(e.target.value)} />
       </Field>
       <Field label="Mật khẩu">
-        <input type="password" autoComplete="off" className={inputClass} value={key} maxLength={200} placeholder={machine.key_set ? "Đã lưu, để trống nếu không đổi" : ""} onChange={(e) => setKey(e.target.value)} />
+        <span className="flex items-center gap-2">
+          <input type={seen ? "text" : "password"} autoComplete="off" spellCheck={false} className={inputClass} value={key} maxLength={200} placeholder={machine.key_set ? "Đã lưu, để trống nếu không đổi" : ""} onChange={(e) => setKey(e.target.value)} />
+          <Btn icon={seen ? "visibility_off" : "visibility"} aria-label={seen ? "Che mật khẩu" : "Xem mật khẩu"} disabled={!key} onClick={() => setSeen(!seen)} />
+        </span>
+        {/\s/.test(key.trim()) && <span className="text-xs text-amber-200">Mật khẩu đang có dấu cách. Bấm hình con mắt để xem có dán nhầm không.</span>}
       </Field>
     </>
   );

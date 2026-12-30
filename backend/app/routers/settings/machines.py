@@ -3,9 +3,12 @@ app/routers/settings/machines.py
 ────────────────────────────────
 Một chỗ cho mọi máy GPU: mỗi máy (Kaggle, Modal, Hugging Face) nhập địa chỉ một lần, rồi chọn việc nào dùng máy nào.
 """
+import asyncio
+import os
 import re
 from typing import Literal, Optional
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -16,6 +19,8 @@ from app.services.music.worker_client import MusicWorkerClient, WorkerError, get
 
 router = APIRouter()
 Kind = Literal["kaggle", "modal", "huggingface"]
+HIDDEN = re.compile("[\u200b-\u200f\u2060\ufeff\u00ad]")  # chữ vô hình hay dính theo khi chép từ trang web
+LABEL = re.compile(r"^\W*(MUSIC_WORKER_KEY|Mật khẩu)\s*[:=]\s*", re.I)  # chép cả tên lẫn mật khẩu
 KAGGLE_LINK = re.compile(r"^https://(www\.)?kaggle\.com/\S+$", re.I)
 
 
@@ -35,6 +40,34 @@ def _music_kind() -> Optional[str]:
     return music.host if music.configured else None
 
 
+def _clean_key(text: str) -> str:
+    """Bỏ chữ vô hình và phần tên dính theo. Dấu cách ở giữa thì giữ: mật khẩu tự đặt có thể có thật."""
+    return LABEL.sub("", HIDDEN.sub("", text).replace("\u00a0", " ").strip()).strip().strip("\"'")
+
+
+def _is_voice_space(url: str) -> bool:
+    """Space OmniVoice chỉ biết đọc giọng, và nằm ở đường dẫn khác với máy tạo nhạc. Người dùng hay nhập nó vào ô Hugging Face."""
+    token = (os.getenv("HF_TOKEN") or "").strip()
+    try:
+        resp = httpx.get(f"{url}/gradio_api/remote/health", headers={"Authorization": f"Bearer {token}"} if token else {}, follow_redirects=True, timeout=25)
+        return resp.status_code == 200 and resp.json().get("status") == "ok"
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
+def _move_to_voice(url: str) -> dict:
+    """Chuyển Space đọc giọng về đúng chỗ. Việc nào đang trỏ nhầm vào nó thì gỡ ra."""
+    updates = {"REMOTE_GPU_URL": url, "DRAW_HUGGINGFACE_URL": "", "DRAW_HUGGINGFACE_KEY": ""}
+    if _music_kind() == "huggingface":
+        music, key = hosts.address("kaggle")  # không tự chuyển sang Modal vì máy đó tính tiền
+        updates |= {"MUSIC_WORKER_URL": music, "MUSIC_WORKER_KEY": key}
+        if model_handler.is_shared_gpu():
+            updates["REMOTE_GPU_SHARED"] = "false"
+    update_env_file(updates)
+    model_handler.forget_remote_gpu()
+    return _view() | {"moved": True}
+
+
 def _view() -> dict:
     music = _music_kind()
     machines = []
@@ -52,13 +85,19 @@ def get_machines():
 
 @router.put("/machines/{kind}", summary="Lưu địa chỉ một máy GPU")
 def save_machine(kind: Kind, req: MachineAddress):
-    url = normalize_worker_url(req.url)
+    url = normalize_worker_url(HIDDEN.sub("", req.url))
+    if kind == "huggingface":
+        url = model_handler.normalize_remote_gpu_url(url)  # dán link trang Space cũng được
     old_url, old_key = hosts.address(kind)
-    key = old_key if req.key is None else req.key.strip()
-    if any(c.isspace() for c in url + key):
-        raise HTTPException(400, "Địa chỉ hoặc mật khẩu có khoảng trắng thừa.")
+    key = old_key if req.key is None else _clean_key(req.key)
+    if any(c.isspace() for c in url):
+        raise HTTPException(400, "Địa chỉ máy có dấu cách ở giữa. Hãy chép lại địa chỉ.")
+    if not all(" " <= c <= "~" for c in key):
+        raise HTTPException(400, "Mật khẩu có chữ có dấu hoặc xuống dòng, có thể đã dán nhầm. Bấm hình con mắt để xem lại.")
     if url and MusicWorkerClient(url, key).host != kind:
         raise HTTPException(400, f"Đây không phải địa chỉ máy {hosts.LABELS[kind]}. Hãy xem lại đã dán đúng máy chưa.")
+    if kind == "huggingface" and url and _is_voice_space(url):
+        return _move_to_voice(url)
     updates = {f"DRAW_{kind.upper()}_URL": url, f"DRAW_{kind.upper()}_KEY": key}
     if req.notebook_url is not None:
         link = req.notebook_url.strip()
@@ -116,6 +155,9 @@ async def check_machine(kind: Kind):
         if not await client.check_auth():
             return {"ok": False, "error": "Sai mật khẩu."}
     except WorkerError as exc:
+        if kind == "huggingface" and await asyncio.to_thread(_is_voice_space, url):
+            _move_to_voice(url)
+            return {"ok": True, "moved": True}
         return {"ok": False, "error": str(exc)}
     gpus = [g for g in data.get("gpus") or [] if isinstance(g, dict)]
     busy = any(g.get("state") == "drawing" for g in gpus)
