@@ -1,6 +1,6 @@
 {
-  "version": "3.37.4",
+  "version": "3.37.5",
   "name": "VideoTranslate AI",
-  "release_date": "2026-12-29",
-  "description": "Phim không còn nhân vật mặc định, chỉ dùng người trong phim; nút Dừng lại khi AI đang soạn lời bài hát"
+  "release_date": "2026-12-30",
+  "description": "Sửa lỗi dừng giữa chừng khi vẽ cảnh nhân vật thoát khỏi băng"
 }
