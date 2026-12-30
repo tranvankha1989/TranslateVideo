@@ -1,6 +1,10 @@
 """Hang đóng băng không phải người bị đóng băng; quỳ thú nhận thì quỳ thật. Chạy: python -m tests.test_film_ice"""
+from types import SimpleNamespace
+
+import numpy as np
+
 from app.services.film import flow
-from app.services.film.engine import director
+from app.services.film.engine import director, draw, vfx
 
 NAMES = {"Lam": "a", "Hỏa": "b", "Mặc": "c"}
 CASES = [
@@ -39,7 +43,25 @@ def test_kneel():
     assert not kneels("Hôm nay trời đẹp quá.", False)
 
 
+def test_ice_breaks():
+    """Băng vỡ tung lúc thoát ra: vẽ được mọi khung, trước, trong và sau lúc vỡ, và có tia băng văng ra."""
+    pose = np.array([(0., 90. + i * 12) for i in range(40)])
+    pose[vfx.LF], pose[vfx.RF] = (-20, 0), (20, 0)
+    man = SimpleNamespace(id="a", k=1., at=lambda q: pose)
+    size = (draw.Ht, draw.W, 3)
+    view = draw.View(0, 200, 1.)
+    for still in (True, False):
+        paint, lit = vfx.frozen(man, [10, 40], .62, still), 0
+        for q in range(5, 72, 3):
+            frame = np.full(size, 245, np.uint8)
+            glow = np.zeros((size[0] // 2, size[1] // 2, 3), np.float32)
+            paint(frame, glow, view, q, q)
+            lit += q > 44 and bool((frame != 245).any())
+        assert lit > 2
+
+
 if __name__ == "__main__":
     test_ice()
+    test_ice_breaks()
     test_kneel()
     print("OK")

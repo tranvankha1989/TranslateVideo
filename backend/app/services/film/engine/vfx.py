@@ -288,7 +288,7 @@ def frozen(a, span, up=.62, still=False):
         tall = 300 * k * up * (1 if still else min(1, .25 + (q - t0) / 26))
         gone = max(0, q - t1)
         if gone:  # vỡ thành mảnh văng ra
-            sparks(f, fx, w, q, (foot[0], foot[1] + 60 * a.k), t1, t1 + 2, 34, (255, 236, 190), power=15, life=24, drop=.9, seed=seed, size=1.6)
+            sparks(f, fx, w, q, lambda _: (foot[0], foot[1] + 60 * a.k), t1, t1 + 2, 34, (255, 236, 190), power=15, life=24, drop=.9, seed=seed, size=1.6)
             if gone > 3:
                 return
         n = 11
