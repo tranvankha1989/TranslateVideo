@@ -42,6 +42,7 @@ from app.schemas.music import (
 from app.services.music.lyrics_writer import PROGRESS, LyricsError, stop_lyrics, write_lyrics
 from app.services.music.sheet import SheetError, reword, transpose
 from app.services.music.sheet_writer import compose, read_images, split_chords, view
+from app.services.film.draw.hosts import remember
 from app.services.music.modal_setup import ModalSetupError, modal_setup
 from app.services.music.music_manager import MUSIC_DIR, music_manager
 from app.services.music.singer_service import (
@@ -113,6 +114,8 @@ async def _read_health(client: MusicWorkerClient) -> MusicWorkerHealth:
     error: Optional[str] = None
     if not auth_ok:
         error = "Sai mật khẩu worker. Kiểm tra lại MUSIC_WORKER_KEY (Secret trên Kaggle, Modal hoặc Space Hugging Face)."
+    elif any(isinstance(g, dict) and g.get("state") == "drawing" for g in data.get("gpus") or []):
+        ready = ready or 1  # đang vẽ phim: vẫn nhận bài hát, máy sẽ nhường một card
     elif ready == 0:
         error = "Worker đang nạp model, chờ thêm vài phút."
     return MusicWorkerHealth(
@@ -167,7 +170,7 @@ async def update_music_settings(body: UpdateMusicSettingsRequest):
         if link and (not KAGGLE_LINK.match(link) or any(c.isspace() for c in link)):
             raise HTTPException(status_code=400, detail="Link notebook phải là link Kaggle, ví dụ kaggle.com/code/ten-ban/ten-notebook")
         updates["MUSIC_NOTEBOOK_URL"] = link
-    update_env_file(updates)
+    update_env_file(remember(updates))
     return _settings()
 
 
@@ -190,6 +193,15 @@ async def music_worker_health(force: bool = False):
     return await _health(client)
 
 
+def _save_film_modal(got: dict[str, str]) -> None:
+    """Cài Modal từ trang Làm phim: chỉ để dành cho phần vẽ, máy tạo nhạc đang chọn giữ nguyên (trừ khi chính nó cũng là Modal)."""
+    if not MusicWorkerClient().is_modal:
+        got = {"DRAW_MODAL_URL": got["MUSIC_WORKER_URL"], "DRAW_MODAL_KEY": got["MUSIC_WORKER_KEY"]}
+        update_env_file(got)
+    else:
+        update_env_file(remember(got))
+
+
 # ── Tạo máy chủ trên Modal ──────────────────────────────────────────────────
 @router.get("/modal/setup", response_model=ModalSetupStatus)
 async def modal_setup_status():
@@ -202,7 +214,7 @@ async def modal_setup_start(body: ModalSetupRequest):
     if music_manager.has_active():
         raise HTTPException(status_code=409, detail="Đang có bài hát tạo dở. Chờ bài xong rồi hãy tạo máy chủ mới.")
     try:
-        return modal_setup.start(body.name, body.password, body.gpu, save=update_env_file)
+        return modal_setup.start(body.name, body.password, body.gpu, save=_save_film_modal if body.for_film else lambda got: update_env_file(remember(got)))
     except ModalSetupError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 

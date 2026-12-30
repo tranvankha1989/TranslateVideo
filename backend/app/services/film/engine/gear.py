@@ -445,7 +445,7 @@ def _hem(style, L, R, d, z, i):
     return [L + (R - L) * k / 8 + d * z * 9 * np.sin(np.pi * k / 8) for k in range(1, 8)]
 
 
-def draw_cape(im, pt, z, i, col, style, trim, mono=None, rim=None):
+def draw_cape(im, pt, z, i, col, style, trim, mono=None, rim=None, gale=0.):
     """pt: đường sống lưng của áo trên màn hình, từ cổ xuống gấu."""
     n = len(pt)
     d = np.gradient(pt, axis=0)
@@ -453,8 +453,23 @@ def draw_cape(im, pt, z, i, col, style, trim, mono=None, rim=None):
     nn = np.stack([-d[:, 1], d[:, 0]], 1)
     s = np.arange(n) / (n - 1)
     wd = ((11 + 37 * s ** .75) * WIDE.get(style, 1))[:, None] * z
-    L, R = pt + nn * wd, pt - nn * wd
+    if gale > 0:  # gió lớn: cả tấm vải uốn thành sóng, hai mép không song song, gấu xoè nhọn ra
+        w = lambda a, lag: (np.sin(s * a - i / 4.2 + lag) * s ** .8)[:, None] * gale * z
+        t = np.linspace(0, n - 1, 26)
+        more = lambda A: np.stack([np.interp(t, np.arange(n), A[:, k]) for k in (0, 1)], 1)
+        base_, d, nn, wd, s = more(pt), more(d), more(nn), np.interp(t, np.arange(n), wd[:, 0])[:, None], t / (n - 1)
+        n = len(t)
+        pt = base_ + nn * w(5.2, 0) * 13
+        flare = 1 - gale * (.30 - .18 * s[:, None] ** 2)
+        L, R = pt + nn * (wd * flare + w(7.5, .9) * 10), pt - nn * (wd * flare + w(6.4, 2.6) * 11)
+        L, R = L - d * (s ** 4)[:, None] * 22 * z * gale, R + d * (s ** 4)[:, None] * 30 * z * gale  # một góc áo vểnh dài ra như đuôi cờ
+    else:
+        L, R = pt + nn * wd, pt - nn * wd
     hem = [np.asarray(h) for h in _hem(style, L[-1], R[-1], d[-1], z, i)]
+    if gale > 0 and style in ("royal", "plain"):
+        a, b = L[-1], R[-1]
+        t = np.linspace(0, 1, 12)[1:-1]
+        hem = [a + (b - a) * u + d[-1] * z * gale * 13 * np.sin(u * 3 * np.pi + i / 4.) * np.sin(np.pi * u) ** .5 for u in t]
     edge = np.array([*L, *hem, *R[::-1]])
     if mono:
         poly(im, edge, mono)
@@ -483,7 +498,7 @@ def draw_cape(im, pt, z, i, col, style, trim, mono=None, rim=None):
             poly(im, [o + [-2.4 * w, 0], o + [0, .5 * w], o + [2.4 * w, 0], o - [0, .5 * w]], shade(trim, 1.3))
     else:
         for b, w in ((-.55, 5), (.05, 7), (.6, 4)):
-            pen.path([at(a, b) for a in np.linspace(.14, .96, 7)], shade(col, .74), w * z, False)
+            pen.path([at(a, b) for a in np.linspace(.14, .96 - .18 * gale, 7)], shade(col, .74), w * z, False)
     if style == "flame":
         side, w = R[-1] - L[-1], np.linalg.norm(R[-1] - L[-1]) / 7
         e = side / (np.linalg.norm(side) + 1e-6)

@@ -6,6 +6,7 @@ from typing import Optional
 from app.schemas.film import FilmBeat, FilmEpisode, FilmPlace, FilmProject, FilmScene
 
 from . import diction, fate, flow, fresh, mates, newcomers, pace, pictures, places as film_places, reason, retell, story_depth
+from .draw import shots
 from .engine import arms, craft, doings, genres, noises, props, weather
 from .engine.elements import move_of
 from .engine.situation import SITUATIONS
@@ -52,7 +53,7 @@ ACTION_WORDS = {w: "act" for w in DOING_WORDS} | {_fold(v): k for k, v in ACTION
     "cat vu khi": "get_weapon", "doi vu khi": "get_weapon", "doi hinh thai": "awaken", "dua": "give", "trao": "give", "trao do": "give", "dua vat": "give", "trao tay": "give", "khoang lang": "wait", "hieu ung": "wait", "hieu ung canh": "wait", "tieng dong": "wait", "am thanh": "wait", "lang": "wait", "nghi": "wait"}
 FIELDS = {"ten tap": "title", "tua de": "title", "tieu de": "title", "noi chon": "place", "boi canh": "place", "dia diem": "place", "thoi gian": "hour", "gio": "hour", "buoi": "hour", "dung tu trai sang phai": "row", "cho dung": "row", "vi tri dung": "row", "tieng nen": "ambient", "am thanh nen": "ambient", "thoi tiet": "weather", "khong khi": "weather", "hieu ung": "weather", "nhac": "music", "nhac nen": "music",
           "ngu canh": "context", "mo ta": "context", "chu hien": "caption", "chu hien dau canh": "caption", "chu hien tren man hinh": "caption", "ke": "narrate", "loi ke": "narrate", "nguoi ke": "narrate",
-          "nguoi ke chuyen": "narrate", "nguoi dan chuyen": "narrate", "dan chuyen": "narrate", "hinh": "pics", "hinh minh hoa": "pics", "tom tat": "summary", "tom tat tap": "summary", "tom tat tap nay": "summary",
+          "nguoi ke chuyen": "narrate", "nguoi dan chuyen": "narrate", "dan chuyen": "narrate", "hinh": "pics", "hinh minh hoa": "pics", "khung ve": "frames", "khung": "frames", "khung hinh": "frames", "tom tat": "summary", "tom tat tap": "summary", "tom tat tap nay": "summary",
           "tinh trang": "status", "tinh trang nhan vat": "status", "tinh trang sau tap": "status", "tinh trang sau tap nay": "status", "dang do": "threads", "chuyen dang do": "threads", "chuyen con dang do": "threads", "con dang do": "threads"}
 PRELUDE = re.compile(r"^(?:phần\s+)?(?:dẫn truyện|dẫn chuyện|mở đầu|mở màn|lời dẫn|giới thiệu|đoạn kết|phần kết|kết phim|vĩ thanh|hậu truyện|hồi tưởng)\b", re.I)  # đầu mục không đánh số cảnh
 HERE = r" (?:bien|dao|bai da|mat nuoc|bo da|mom da) "  # nơi ngay tại cảnh đang kể
@@ -70,7 +71,11 @@ BLOCKING = {"door": "cua da|canh cua|cua hang|cong da|loi vao|da lap", "trees": 
 
 # ── Tạo mẫu để chép ─────────────────────────────────────────────────────────
 def beat_text(b: FilmBeat, name, form) -> list[str]:
-    """Một bước viết theo mẫu."""
+    """Một bước viết theo mẫu, kèm các khung vẽ của nó."""
+    return [*_beat_line(b, name, form), *(f"Khung vẽ: {x}" for x in b.frames)]
+
+
+def _beat_line(b: FilmBeat, name, form) -> list[str]:
     who, target = name(b.who), name(b.target)
     if b.type == "narrate":
         rows = [f"Kể: {b.text}"]
@@ -224,6 +229,7 @@ BỐI CẢNH DO BẠN THIẾT KẾ cho đúng câu chuyện này, khai ở mục
 - Không nói điều người xem đang nhìn thấy. Người trong cuộc đã biết rồi thì đừng giảng lại cho nhau, nhưng điều NGƯỜI XEM chưa biết thì phải có người hỏi để được nói ra. Tránh câu sáo như "đừng mong thoát", "không thể nào", "ta tuyệt đối không để".
 - Không viết tiếng kêu như "a", "hự". Động tác viết thành dòng hành động riêng, không để trong lời thoại.
 
+{shots.guide(a, b)}
 LỜI KỂ:
 - Kể như một người đang kể chuyện, KHÔNG phải gạch đầu dòng: mỗi câu Kể 15–30 tiếng, có từ nối (vì thế, nhưng, cho tới một đêm, từ đó), câu sau là hậu quả của câu trước.
 - Có đoạn dẫn truyện mở đầu thì đi theo một mạch từ quá khứ tới đúng lúc Cảnh 1 bắt đầu, câu cuối dẫn thẳng vào Cảnh 1. Dài bao nhiêu theo ý tưởng: 1 phút khoảng 200 tiếng, chia ra 2–3 cảnh, mỗi câu Kể kèm 2–3 hình.
@@ -233,10 +239,10 @@ GIỚI HẠN CỦA APP:
 - Tối đa 4 người một cảnh. Ai không có dòng [Vào] thì coi như đứng sẵn từ đầu cảnh; ai vào sau thì có dòng [Vào] trước khi nói. Đã [Rời đi] thì không nói nữa. Đã [Ngã] thì có [Đứng dậy] mới làm tiếp.
 - HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại, lúc đó viết [Đi tiếp] Tên, sang trái và có câu nói rõ là đang quay về.
 - Ngữ cảnh chỉ tả người đang có mặt. Đừng nhắc tên người vắng mặt ở đó. Đưa đồ thì hai người đứng cạnh nhau. Người bị thương rời đi thì lùi về phía sau lưng đồng đội, không đi về phía kẻ địch.
-- Mỗi cảnh một nơi chốn, 6–18 dòng. Cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp 15–25 giây. Cảnh cuối theo đúng phần KẾT TẬP.
+- Mỗi cảnh một nơi chốn, 6–18 dòng (không tính các dòng Khung vẽ). Cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp 15–25 giây. Cảnh cuối theo đúng phần KẾT TẬP.
 - Chỉ viết hành động có trong bảng chọn. Không dùng nhân vật, tên chiêu của truyện hay phim đã có.
 
-TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 24 giây chỉ đứng nói, có khoảng lặng nào thừa không; đọc lại như người xem lần đầu, câu nào phải nghe hai lần mới hiểu thì viết lại, tin quan trọng nào chưa đủ bốn nhịp thì viết thêm. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, cao trào đã ngã ngũ trong tập chưa, có cảnh dư âm chưa, sau điều gợi sang tập sau đã có một nhịp đón nhận chưa.
+TỰ SOÁT trước khi trả lời (không in ra), sai thì sửa luôn: từng cảnh có phải hậu quả của cảnh trước không; từng câu thoại có đáp lại câu trước và hợp với tình cảnh lúc đó không, câu nào nghe ngớ ngẩn hay lạc đề thì thay; trận đánh, chiêu thức nào cũng đã có đủ Khung vẽ, người trúng đòn có phản ứng; ai cũng có mặt đúng lúc; độ dài đã đủ chưa; cộng giây từng cảnh xem có cảnh nào quá 24 giây chỉ đứng nói, có khoảng lặng nào thừa không; đọc lại như người xem lần đầu, câu nào phải nghe hai lần mới hiểu thì viết lại, tin quan trọng nào chưa đủ bốn nhịp thì viết thêm. Rồi soát riêng cảnh cuối thêm một lượt: có ai kết luận vội, có tin nặng nào bị lướt qua, cao trào đã ngã ngũ trong tập chưa, có cảnh dư âm chưa, sau điều gợi sang tập sau đã có một nhịp đón nhận chưa.
 Nếu bạn có skill duyet-kich-ban thì dùng nó để viết và tự duyệt trước khi trả lời.
 
 TRẢ LỜI ĐÚNG MẪU SAU, chỉ có sổ lý lẽ và kịch bản, không giải thích thêm, không dùng bảng. {reason.ORDER}
@@ -269,6 +275,8 @@ Hình: làng cháy; đối mặt {a} và {b}
 [Vào] {a}, ngự kiếm, bên trái
 {a} (điềm tĩnh) nói với {b}: Câu nói.
 [Tung chiêu] {a} → {b}{f', chiêu {skill}' if skill else ''}
+Khung vẽ: {a}: … | {b}: … | va chạm: … | máy: toàn thân
+Khung vẽ: … (xem mục KHUNG VẼ)
 {b} (tức giận): Câu nói.
 
 CẢNH 2: …
@@ -467,7 +475,7 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
         n = re.search(r"\d+", v)
         b |= {"shots": int(n[0]) if n else 3, "death": "pierce" if has("ha sat", "giet", "chet", "dam xuyen", "chem") else None}
     elif kind == "finish":
-        b["death"] = "behead" if has("dut dau", "chem dau", "bay dau", "lia dau") else "pierce" if has("dam xuyen", "xuyen nguoi", "xuyen tim", "xuyen nguc") else "slain" if has("bo mang", "chet", "giet chet", "mat mang") else None
+        b["death"] = "clone" if has("phan than", "phan anh") else ("flash_halve" if has("dut doi", "dut than", "dut nguoi", "lam doi", "ngang nguoi") else "flash") if has("rut kiem", "rut dao", "luot qua", "bat dao") else "halve" if has("dut doi", "dut than", "dut nguoi", "lam doi", "ngang nguoi") else "behead" if has("dut dau", "chem dau", "bay dau", "lia dau") else "pierce" if has("dam xuyen", "xuyen nguoi", "xuyen tim", "xuyen nguc") else "slain" if has("bo mang", "chet", "giet chet", "mat mang") else None
     elif kind == "shoot":
         n = re.search(r"\d+", v)
         b |= {"shots": min(10, max(1, int(n[0]))) if n else 3, "result": "miss" if has("truot", "ne duoc", "tranh duoc", "khong trung") else "hit"}
@@ -566,9 +574,9 @@ def _settle(r: Reader, scenes: list[dict], status: Optional[dict]) -> list[str]:
     for cid, b in ends.items():  # ghi đã chết ở cuối tập thì đòn quyết định là đòn chí mạng, và ngược lại
         if status and status.get(cid, {}).get("condition") == "dead" and not b.get("death"):
             b["death"] = "pierce"
-        if b.get("death") and status is not None and status.get(cid, {}).get("condition") != "dead":
+        if b.get("death") and b["death"] != fate.LOST and status is not None and status.get(cid, {}).get("condition") != "dead":
             status[cid] = {"id": cid, "condition": "dead", "status": "Đã chết trong tập này."}
-        if b.get("death") and not fate.allowed(r.project, cid):
+        if b.get("death") and not fate.allowed(r.project, cid, b["death"]):
             notes.append(f"{names[cid]} chết trong tập này. Nếu người này còn cần cho tập sau thì sửa bước đó thành chỉ bị đánh gục.")
     for cid, k in blocked.items():
         notes.append(f"{k} chiêu đánh vào {names[cid]} được tính là đỡ được, vì lời kể nói né được hoặc cuối tập người này vẫn khoẻ mạnh.")
@@ -584,6 +592,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
     title, summary, threads, status = "", [], None, None
     scenes: list[dict] = []
     section = ""
+    tail: list[dict] = []  # bước vừa đọc xong, để các dòng Khung vẽ ngay dưới gắn vào
 
     def skip(line: str, why: str):
         skipped.append({"line": line[:200], "why": why})
@@ -595,6 +604,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
 
     def add(beat: dict, line: str):
         kind = beat["type"]
+        tail.clear()
         if kind == "pet" and not beat.get("who"):
             return skip(line, "chưa rõ thú cưng của ai, hoặc con thú chưa có chiêu này")
         if kind not in ("narrate", "wait") and not beat.get("who"):
@@ -612,6 +622,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
         if beat.pop("thing", False):
             notes.append(f"{line[:120]} → không có người bị đánh nên thành luyện tập với tảng đá.")
         scene()["beats"].append(beat)
+        tail.append(beat)
 
     for raw in rows:
         line = re.sub(r"[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}", "", raw).strip()
@@ -622,6 +633,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
             continue
         head = HEADING.match(line.strip("[]"))
         if head:
+            tail.clear()
             scenes.append({"title": (head[1] or "").strip(" .\"«»“”"), "beats": []})
             section = ""
             continue
@@ -640,6 +652,7 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
                 label, _, more = act[1].partition(":")
                 kind, act = ACTION_WORDS.get(_fold(label)), {1: label, 2: f"{more} {act[2]}"}
             section = ""
+            tail.clear()
             skip(line, "hành động này app chưa có") if not kind else add(_action(r, kind, act[1], act[2]), line)
             continue
         # tách "đầu dòng: nội dung" ở dấu hai chấm đầu tiên nằm ngoài ngoặc
@@ -695,6 +708,15 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
                             b["pics"] = some
                 elif _fold(value) not in ("", "khong", "khong co"):
                     skip(line, "không nhận ra hình" if last and last["type"] == "narrate" else "dòng Hình phải nằm ngay dưới dòng Kể")
+            elif field == "frames":
+                if _fold(value) in ("", "khong", "khong co"):
+                    pass
+                elif not tail:
+                    skip(line, "dòng Khung vẽ phải nằm ngay dưới một hành động hay câu thoại")
+                elif len(tail[0].setdefault("frames", [])) >= shots.MOST:
+                    skip(line, f"mỗi hành động tối đa {shots.MOST} khung vẽ")
+                else:
+                    tail[0]["frames"] += shots.clean(value)
             elif field == "place":
                 own = _spot(project, value)
                 place = own.base if own else _named(PLACES, PLACE_WORDS, value)

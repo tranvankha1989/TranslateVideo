@@ -1,7 +1,7 @@
 """Các cách diễn một trận theo tình thế (xem situation.py). Mỗi hàm nhận lúc bắt đầu, a là người thắng, trả về (lúc xong, lúc v ngã xuống đất hay 0)."""
 import numpy as np
 
-from . import camera, duels, vfx
+from . import arms, camera, duels, vfx
 from .draw import TALL
 from .motion import CHEST, HEAD, NECK, RF, RH
 from .stage import BLADES
@@ -102,15 +102,18 @@ def part(D, t, a, v):
     D._face(a, v, t)
     D._face(v, a, t)
     tc = t + 9
-    gap = (285 if _blade(D, a) else 190) * k
+    tip = arms.ARMS[D.weapons[a.id]].tip if _blade(D, a) else 0  # mũi kiếm dừng ngay trước cổ, cả lưỡi kiếm nằm ngoài thân người kia
+    gap = (tip + 142 if tip else 190) * k
     a.move(t, tc, v.x(tc) - d * gap, "in")
     a.act(t, ("coil", 3), ("lunge", 6), ("lunge", 22), ("guard", 9), bl=4)
-    v.act(t + 3, ("guard", 0), ("sag", 5), ("sag", 22), ("stand", 10), bl=5)
+    v.act(t + 3, ("guard", 0), ("stand", 6), ("stand", 21), ("stand", 10), bl=5)
     v.eye += [(tc, "wide"), (tc + 26, "normal")]
     a.eye.append((tc + 20, "normal"))
     if _blade(D, a):
-        M = np.array([v.x(tc) - d * 46 * k, v.at(tc, False)[NECK, 1] + 2 * k])
-        a.cross.append((t, tc, tc + 20, M, 0, 96, 92 * k))
+        neck = v.at(tc + 4, False)[NECK]
+        M = np.array([neck[0] - d * 34 * v.k, neck[1] - 13 * v.k])
+        a.cross.append((t, tc, tc + 20, M, 0, 96, tip * a.k))
+        a.fore.append((tc - 4, tc + 26))
     S.gh.append((a, t, tc, (190, 214, 240)))
     S.sfx += [(t + 3, "swoosh", 1., 0), (tc, "cloth", .7, 0), (tc + 24, "cloth", .5, 0)]
     S.dust.append((tc, a.x(tc), 8, 90, 26, d * 40))

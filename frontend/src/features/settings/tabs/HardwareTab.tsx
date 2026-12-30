@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
+  Brush,
   Server,
   CloudLightning,
   CheckCircle2,
@@ -23,6 +24,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { DrawHosts } from "@/features/film/components/DrawMachines";
 import { cn } from "@/lib/utils";
 import { useTTSStore, type TestGpuResult } from "@/store/useTTSStore";
 import { API_BASE_URL } from "@/constants/api";
@@ -547,7 +549,7 @@ export const HardwareTab: React.FC = () => {
             <ul className="text-xs text-on-surface-variant space-y-1.5 pt-2">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                Tận dụng card Tesla T4 (16GB VRAM) miễn phí từ Google Colab.
+                Dùng card đồ hoạ trên Kaggle, Modal, Google Colab hoặc Hugging Face.
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
@@ -562,7 +564,7 @@ export const HardwareTab: React.FC = () => {
 
           <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] text-on-surface-variant">
             <span>Yêu cầu:</span>
-            <span className="font-mono text-primary">Cần mạng & Bật Colab</span>
+            <span className="font-mono text-primary">Cần mạng & bật máy từ xa</span>
           </div>
         </div>
       </div>
@@ -822,6 +824,19 @@ export const HardwareTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <div className="p-6 rounded-3xl bg-surface-variant/20 border border-white/10 space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-on-surface flex items-center gap-2">
+            <Brush className="w-4 h-4 text-primary" />
+            Máy GPU Để Vẽ Phim
+          </h3>
+          <p className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
+            App gọi Kaggle trước, không được thì sang Modal. Cả hai không được thì app hỏi bạn có muốn vẽ trên máy này không.
+          </p>
+        </div>
+        <DrawHosts />
+      </div>
 
       {/* Section 2: Đồng Bộ Đám Mây & Dữ Liệu */}
       <div className="p-6 rounded-3xl bg-surface-variant/20 border border-white/10 space-y-5">

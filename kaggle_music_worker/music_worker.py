@@ -18,6 +18,7 @@ API (gửi header X-Worker-Key nếu có đặt MUSIC_WORKER_KEY):
   GET    /api/music/jobs/{id}/score        Bản nhạc và mã âm thanh của bài, app giữ lại để hát lại từng câu
   DELETE /api/music/jobs/{id}              Xóa việc + file (app gọi sau khi đã tải về)
   *      /api/remote/...                   Đọc giọng, tách lời (dùng chung GPU): chuyển cho colab_worker.py chạy cạnh bên
+  *      /api/draw/...                     Vẽ khung hình phim (dùng chung GPU): xem draw_worker.py
 
 Biến môi trường:
   YUE2_MODEL / YUE2_VAE   Đường dẫn model cục bộ (bộ chuẩn bị sẵn) hoặc tên repo Hugging Face
@@ -59,7 +60,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-WORKER_VERSION = "1.5.0"
+try:
+    import draw_worker  # phần vẽ khung hình phim, nằm cạnh file này
+except ImportError:
+    draw_worker = None
+
+WORKER_VERSION = "1.6.0"
 PORT = int(os.getenv("WORKER_PORT", "8000"))
 JOBS_DIR = Path(os.getenv("MUSIC_JOBS_DIR", "/tmp/music_jobs"))
 IDLE_MINUTES = float(os.getenv("IDLE_MINUTES", "30") or 0)
@@ -236,6 +242,8 @@ class Tts:
         self.error: str | None = None
         self.proc: subprocess.Popen | None = None
         self.active = 0           # số yêu cầu đang chạy
+        self.waiting = 0          # số yêu cầu đang chờ card (phần vẽ thấy thì trả card)
+        self.last_used = 0.0
         self.crashes = 0          # số lần tự tắt khi chưa kịp nạp xong
 
     @property
@@ -283,11 +291,28 @@ class Tts:
         self.proc = subprocess.Popen([str(TTS_PY), str(TTS_SERVER), "--host", "127.0.0.1", "--port", str(TTS_PORT)], env=env)
 
     def wait_ready(self, seconds: float) -> None:
+        with self.gw.lock:
+            self.waiting += 1
+        try:
+            self._wait_ready(seconds)
+        finally:
+            with self.gw.lock:
+                self.waiting -= 1
+
+    def _wait_ready(self, seconds: float) -> None:
         deadline = time.time() + seconds
         while True:
             with self.gw.lock:
-                self._ensure()
-                self.gw.last_activity = time.time()
+                drawing = bool(self.gw.gpus) and self.gw.gpus[self.gpu]["state"] == "drawing"
+                if not drawing:
+                    self._ensure()
+                self.gw.last_activity = self.last_used = time.time()
+            if drawing:
+                if time.time() > deadline:
+                    raise TtsBusy("Máy đang vẽ phim. Đợi vẽ xong rồi đọc giọng nhé.")
+                time.sleep(1)
+                continue
+            with self.gw.lock:
                 if self.state == "ready":
                     return
             try:
@@ -332,6 +357,8 @@ class Tts:
     def run(self, method: str, path: str, headers: dict, body: bytes | None) -> tuple[int, str, bytes]:
         self.wait_ready(TTS_WAIT_SECONDS)
         with self.gw.lock:
+            if self.gw.gpus and self.gw.gpus[self.gpu]["state"] == "drawing":
+                raise TtsBusy("Máy đang vẽ phim. Đợi vẽ xong rồi đọc giọng nhé.")
             self._ensure()  # một bài hát có thể vừa giành card
             if self.state != "ready":
                 raise TtsBusy("Phần đọc giọng đang khởi động lại, thử lại sau một phút.")
@@ -341,7 +368,7 @@ class Tts:
         finally:
             with self.gw.lock:
                 self.active -= 1
-                self.gw.last_activity = time.time()
+                self.gw.last_activity = self.last_used = time.time()
                 self.gw._dispatch()
 
 
@@ -719,6 +746,7 @@ class Gateway:
         self.voice_state = "disabled"   # disabled | installing | ready | failed
         self.voice_error: str | None = None
         self.tts = Tts(self)
+        self.draw = draw_worker.Draw(self) if draw_worker and draw_worker.ENABLE_DRAW else None
 
     # ── Vòng đời ────────────────────────────────────────────────────────────
     def start(self) -> None:
@@ -741,6 +769,8 @@ class Gateway:
             threading.Thread(target=self._install_voice, name="voice-install", daemon=True).start()
         if ENABLE_TTS and count:
             threading.Thread(target=self.tts.install, name="tts-install", daemon=True).start()
+        if self.draw and count:
+            threading.Thread(target=self.draw.install, name="draw-install", daemon=True).start()
         logger.info(f"🚀 Music worker v{WORKER_VERSION}: {count} GPU | model={MODEL} | idle={IDLE_MINUTES} phút")
 
     def _install_voice(self) -> None:
@@ -907,7 +937,9 @@ class Gateway:
     def _handle(self, event: tuple) -> None:
         kind = event[0]
         with self.lock:
-            if kind == "ready":
+            if kind in ("ready", "fatal") and self.gpus[event[1]]["state"] == "drawing":
+                pass  # tin đến muộn của tiến trình vừa bị cất đi để nhường card cho phần vẽ
+            elif kind == "ready":
                 _, index, info = event
                 gpu = self.gpus[index]
                 gpu.update(state="ready", error=None, name=info["name"], backend=info["backend"],
@@ -917,9 +949,7 @@ class Gateway:
                 logger.error(f"❌ GPU {index} không nạp được model: {message}\n{trace}")
                 self.gpus[index].update(state="failed", error=message)
             if kind in ("ready", "fatal") and not self.stopping:
-                waiting = next((g for g in self.gpus if g.get("proc") is None), None)
-                if waiting is not None:
-                    self._spawn(waiting["index"])
+                self._spawn_waiting()
             elif kind == "progress":
                 _, job_id, stage, percent = event
                 job = self.jobs.get(job_id)
@@ -937,6 +967,12 @@ class Gateway:
                 _, job_id = event
                 self._finish_job(job_id, status="cancelled", stage="cancelled")
             self._dispatch()
+
+    def _spawn_waiting(self) -> None:
+        """Nạp card còn chờ tới lượt (gọi khi đã giữ khóa)."""
+        waiting = next((g for g in self.gpus if g.get("proc") is None and g["state"] == "loading"), None)
+        if waiting is not None:
+            self._spawn(waiting["index"])
 
     # ── Giám sát: tiến trình GPU chết, dọn file cũ, tự tắt khi rảnh ─────────
     def _watchdog(self) -> None:
@@ -959,7 +995,10 @@ class Gateway:
                         self._spawn(gpu["index"])
                     else:
                         gpu.update(state="failed", error=message)
-                busy = bool(self.pending) or any(g["job_id"] for g in self.gpus) or bool(self.tts.active)
+                if not any(g["state"] == "loading" and g.get("proc") for g in self.gpus):
+                    self._spawn_waiting()  # card đầu bị mượn đi vẽ khi đang nạp thì không ai gọi card sau
+                busy = (bool(self.pending) or any(g["job_id"] for g in self.gpus) or bool(self.tts.active)
+                        or bool(self.draw and self.draw.active))
                 if busy:
                     self.last_activity = time.time()
                 cutoff = time.time() - JOB_TTL_HOURS * 3600
@@ -1021,6 +1060,7 @@ class Gateway:
                 "idle_shutdown_in_seconds": idle_left,
                 "ready_gpus": sum(1 for g in self.gpus if g["state"] == "ready"),
                 "tts": {"state": self.tts.state, "error": self.tts.error},
+                "draw": {"state": self.draw.state, "error": self.draw.error} if self.draw else {"state": "disabled", "error": None},
                 "voice_clone": {"state": self.voice_state, "error": self.voice_error},
                 "gpus": [{k: g[k] for k in ("index", "state", "name", "backend", "job_id", "error", "load_seconds")}
                          for g in self.gpus],
@@ -1157,6 +1197,9 @@ def create_app():
         get_job(job_id)
         gateway.delete(job_id)
         return {"ok": True}
+
+    if gateway.draw:
+        draw_worker.add_routes(app, gateway.draw, require_key)
 
     # ── Đọc giọng dùng chung GPU ────────────────────────────────────────────
     @app.get("/api/remote/health", dependencies=[Depends(require_key)])

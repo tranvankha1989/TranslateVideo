@@ -124,8 +124,8 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
             elif b.type == "fall":
                 down.add(b.who)
             elif b.type == "finish":
-                down.add(b.target)
-                if b.death:
+                (gone if b.death == "clone" else down).add(b.target)
+                if b.death and b.death != "clone":
                     dead.add(b.target)
             hits = hits + 1 if b.type in ATTACK else 0
             if hits == 3 and not tired:

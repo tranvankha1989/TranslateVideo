@@ -646,7 +646,7 @@ export const FIGHT_MOODS: Record<FightMood | "", string> = {
   "": "Để app tự hiểu", even: "Ngang sức", test: "Thử sức, dừng đòn kịp lúc", crush: "Áp đảo", comeback: "Lội ngược dòng", guard: "Che chở người phía sau", fury: "Căm hận, đánh dồn", mercy: "Không nỡ xuống tay",
 };
 /** Đòn chí mạng, khớp với craft.ENDINGS. */
-export const DEATHS: Record<Death | "", string> = { "": "Bị đánh gục, vẫn sống", pierce: "Chết, bị đâm xuyên", behead: "Chết, bị chém đứt đầu", slain: "Chết, ngã xuống" };
+export const DEATHS: Record<Death | "", string> = { "": "Bị đánh gục, vẫn sống", pierce: "Chết, bị đâm xuyên", behead: "Chết, bị chém đứt đầu", halve: "Chết, bị chém đứt đôi thân", flash: "Chết, rút kiếm lướt qua, đứt đầu", flash_halve: "Chết, rút kiếm lướt qua, đứt đôi thân", slain: "Chết, ngã xuống", clone: "Chỉ mất một phân thân, người thật vẫn sống" };
 
 export const NO_ACTOR: BeatType[] = ["narrate", "wait"];
 

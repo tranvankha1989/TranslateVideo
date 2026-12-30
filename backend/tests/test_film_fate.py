@@ -8,8 +8,8 @@ from app.schemas.film import FilmEpisode, FilmScene
 from app.services.film import fate, logic, script_form, writer
 from app.services.film.engine import craft, deadly
 from app.services.film.engine.director import DEAD, FOE, WOUND, Director, next_weapons, rested
-from app.services.film.engine.motion import HIP
-from app.services.film.engine.stage import loose
+from app.services.film.engine.motion import HIP, NECK
+from app.services.film.engine.stage import frame, loose
 from tests.test_film_duels import project, staged
 
 blow = lambda a, b, **k: {"type": "finish", "who": a, "target": b, **k}
@@ -119,7 +119,7 @@ class Afterwards(unittest.TestCase):
 
 class Acting(unittest.TestCase):
     def test_both_blows_end_with_a_body_that_never_rises(self):
-        for death in craft.ENDINGS:
+        for death in set(craft.ENDINGS) - {"clone"}:
             for arms in ("sword", "none", "bow"):
                 p = cast()
                 p.characters[0].weapon = arms
@@ -129,7 +129,10 @@ class Acting(unittest.TestCase):
                     self.assertEqual(d.state["dich"], "down")
                     self.assertLess(v.at(S.end - 3)[HIP, 1], 70)
                     self.assertGreater(d.on["tro"].at(S.end - 3)[HIP, 1], 100)
-                    cut = death == "behead" and arms == "sword"
+                    cut = death in deadly.HEADLESS and arms == "sword"
+                    self.assertEqual(v.halve is not None, death in deadly.TORN and arms == "sword")
+                    self.assertEqual(v.hole is not None, death == "pierce" and arms != "sword")  # lỗ thủng to chỉ dành cho bàn tay
+                    self.assertEqual(v.stab is not None, death == "pierce" and arms == "sword")
                     self.assertEqual(v.sever is not None, cut)
                     if cut:
                         self.assertTrue(all(np.isfinite(loose(v, q)).all() for q in np.arange(v.sever[0], S.end, 3)))
@@ -142,6 +145,51 @@ class Acting(unittest.TestCase):
         S = d.build()
         self.assertEqual(d.state["dich"], "down")
         self.assertLess(d.on["dich"].at(S.end - 3)[HIP, 1], 70)
+
+
+    def test_the_flash_ends_behind_the_loser_with_the_sword_put_away_before_anything_falls(self):
+        d, S = staged(cast(), [blow("tro", "dich", death="flash"), {"type": "wait", "seconds": 1}])
+        a, v = d.on["tro"], d.on["dich"]
+        go = a.iai[0][1] + 1
+        self.assertLess((a.x(go - 2) - v.x(go - 2)) * (a.x(go + 12) - v.x(go + 12)), 0)  # đã lướt sang phía bên kia
+        self.assertFalse(a.out(v.sever[0]))  # kiếm đã nằm trong vỏ
+        self.assertGreater(v.at(v.sever[0] - 1)[HIP, 1], 100)  # đối thủ vẫn còn đứng
+        self.assertGreater(v.sever[0] - go, 30)
+
+    def test_only_a_shadow_is_lost(self):
+        for genre in ("wuxia", "fairy"):
+            p = cast(genre)
+            beats = [blow("tro", "dich", death="clone"), say("tro", "Chỉ là một phân thân!"), {"type": "enter", "who": "dich", "side": "right"}, say("dich", "Ngươi tìm ta sao?")]
+            self.assertEqual(writer.clean_scene({"beats": beats}, p).beats[0].death, "clone")
+            self.assertEqual(writer.clean_scene({"beats": [blow("dich", "tro", death="clone")]}, p).beats[0].death, "clone")  # nhân vật chính cũng được
+            d, S = staged(p, beats)
+            self.assertEqual(d.state["dich"], "stand")
+            self.assertEqual(len([c for c in S.nv if c.id == "dich"]), 2)
+            self.assertFalse(S.blood and genre == "fairy")
+            book = {"tro": "sword", "dich": "sword", "dich" + FOE: 1}
+            self.assertFalse([k for k in next_weapons(book, {"beats": beats[:2]}) if k in ("dich" + DEAD, "dich" + WOUND)])
+            s = writer.clean_scene({"beats": beats}, p)
+            self.assertEqual(fate.killed([s]), set())
+            self.assertFalse(any("Địch" in x and ("đã chết" in x or "ngã gục" in x or "Rời đi" in x) for x in logic.problems(p, [s], 60)))
+            self.assertTrue(any("Rời đi" in x for x in logic.problems(p, [writer.clean_scene({"beats": [beats[0], beats[3]]}, p)], 60)))
+
+    def test_every_broken_body_can_be_drawn(self):
+        for death in deadly.PLAY:
+            d, S = staged(cast(), [blow("tro", "dich", death=death), {"type": "wait", "seconds": .5}])
+            v = next(c for c in S.nv if c.id == "dich")
+            S.nen = None
+            t = next(x[0] for x in (v.sever, v.halve, v.fade, v.hole, v.stab) if x)
+            for q in (t + 1, t + 12, t + 30):
+                self.assertEqual(frame(S, S.real(min(q, S.end - 2))).ndim, 3)
+
+    def test_a_blade_held_at_the_throat_stays_outside_the_body(self):
+        d, S = staged(cast(), [{"type": "fight", "who": "tro", "target": "thay", "mood": "test"}])
+        a, v = d.on["tro"], d.on["thay"]
+        t0, t1 = a.fore[-1]
+        for q in (t0 + 8, t1 - 8):
+            tip, neck = a.sword(q)[1], v.at(q)[NECK]
+            self.assertGreater(abs(tip[0] - neck[0]), 14)
+            self.assertLess((tip[0] - neck[0]) * (a.sword(q)[0][0] - tip[0]) * -1, 0)
 
 
 class Script(unittest.TestCase):

@@ -37,6 +37,10 @@ CRAFTS = {
 ENDINGS = {
     "pierce": Craft("đâm xuyên", ("death",), "cái chết có sức nặng: khựng lại một nhịp cho người xem kịp hiểu", "người trúng đòn còn được dùng ở cảnh sau hay tập sau", 0),
     "behead": Craft("chém đứt đầu", ("death",), "kết thúc dứt khoát một kẻ ác hoặc một vai phụ", "người trúng đòn là nhân vật chính, là người được thương mến, hoặc còn quay lại", 3),
+    "halve": Craft("chém đứt đôi thân", ("death",), "sức mạnh áp đảo, không còn gì để nói", "người trúng đòn là nhân vật chính, là người được thương mến, hoặc còn quay lại", 3),
+    "flash": Craft("rút kiếm lướt qua đứt đầu", ("death",), "cao thủ thắng bằng đúng một chiêu: thủ thế, lướt qua nhanh như chớp, tra kiếm xong đối thủ mới ngã", "hai bên ngang sức, người ra đòn đang hoảng hay chưa phải cao thủ, hoặc không dùng kiếm, đao có vỏ", 3),
+    "flash_halve": Craft("rút kiếm lướt qua đứt đôi thân", ("death",), "như trên, dành cho kẻ to lớn hoặc hung hãn đang lao tới", "hai bên ngang sức, người ra đòn đang hoảng hay chưa phải cao thủ, hoặc không dùng kiếm, đao có vỏ", 3),
+    "clone": Craft("chỉ mất một phân thân", ("death",), "lật ngược điều người xem vừa tin: kẻ bị giết tan thành khói, nguyên thần vẫn còn sống ở nơi khác", "nhân vật không biết phân thân, hoặc trước đó không gài một dấu hiệu nào", 4),
     "slain": Craft("bỏ mạng", ("death",), "chết vì đòn tay không, chưởng lực hay đòn từ xa", "người trúng đòn còn sống sau trận", 0),
 }
 

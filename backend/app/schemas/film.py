@@ -195,7 +195,7 @@ class FilmBeat(_Model):
     shots: int = Field(default=5, ge=1, le=10)
     length: Literal["short", "long"] = "short"
     mood: Optional[Literal["even", "test", "crush", "comeback", "guard", "fury", "mercy"]] = None  # tình thế của trận "fight"; trống thì app tự hiểu theo câu chuyện
-    death: Optional[Literal["pierce", "behead", "slain"]] = None  # "mob": có ghi là hạ sát cả toán, trống là chỉ đánh gục. "finish": truyện định cho target chết ngay ở đây, và chết kiểu gì; trống là chỉ bị đánh gục
+    death: Optional[Literal["pierce", "behead", "halve", "flash", "flash_halve", "slain", "clone"]] = None  # "mob": có ghi là hạ sát cả toán, trống là chỉ đánh gục. "finish": truyện định cho target chết ngay ở đây, và chết kiểu gì; trống là chỉ bị đánh gục
     # "mob": who đánh dẹp shots người của vai quần chúng target
     seconds: float = Field(default=1.2, ge=.3, le=6)
     sound: Optional[Sound] = None  # tiếng động vang lên trong khoảng lặng
@@ -209,6 +209,7 @@ class FilmBeat(_Model):
     shield: Optional[str] = Field(default=None, max_length=40)  # chiêu "special": ai lao ra đỡ thay cho target
     area: bool = False  # chiêu "special": đánh trúng cả nhóm đứng quanh target
     pics: list[Picture] = Field(default_factory=list, max_length=MAX_PICS)  # hình chiếu lần lượt trong lời kể; trống thì giữ nguyên cảnh đang có
+    frames: list[Annotated[str, Field(max_length=600)]] = Field(default_factory=list, max_length=8)  # khung vẽ: lời tả từng hình cho máy vẽ, xem draw/shots.py
 
     @model_validator(mode="before")
     @classmethod

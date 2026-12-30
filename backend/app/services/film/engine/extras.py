@@ -14,6 +14,7 @@ from .staging import _way
 
 CROWD = re.compile(r"quần chúng|quân lính|(?<!\w)lính(?!\w)|binh sĩ|quân sĩ|lâu la")
 MOST = 6
+LAST = ("pierce", "flash", "behead", "pierce", "halve", "flash_halve")
 
 
 def is_crowd(role: str) -> bool:
@@ -68,6 +69,7 @@ def _run_through(D, t, a, v):
     a.act(t, ("coil", 3), ("lunge", 5), ("lunge", 9), ("guard", 5), bl=3)
     a.move(t, tc, v.x(tc) - d * 225 * k, "in")
     v.fore.append((tc - 1, out + 4))
+    v.stab = (tc, out, a, D.genre.blood)
     a.cross.append((t, tc, out, np.array([v.x(tc) - d * 4 * k, v.at(tc, False)[CHEST, 1] - 14 * k]), 0, 20, 112 * k))
     S.hit(tc, "slash", a, v, RH, 10, 6)
     S.sfx += [(t + 2, "swoosh", .9, 0), (tc, "slash", 1., 0)]
@@ -135,7 +137,7 @@ def fight(D, a, who, count, kill):
         else:
             v.act(t, ("coil", 6), bl=3)
         if last and kill:
-            end = deadly.PLAY["pierce" if count % 2 else "behead"](D, t, a, v)
+            end = deadly.PLAY[LAST[count % len(LAST)]](D, t, a, v)  # người cuối cùng: mỗi toán một kiểu hạ, theo số người
             D.state[v.id] = "down"
             t = end
         elif not kill:

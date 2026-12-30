@@ -6,6 +6,7 @@ import { filmApi } from "@/features/film/api";
 import { AutoVoices } from "@/features/film/components/AutoVoices";
 import { CharacterEditor } from "@/features/film/components/CharacterEditor";
 import { ConditionBadges } from "@/features/film/components/ConditionBadge";
+import { DrawMachines } from "@/features/film/components/DrawMachines";
 import { FilmFrame } from "@/features/film/components/FilmFrame";
 import { FilmPlace } from "@/features/film/components/FilmPlace";
 import { FilmScenery } from "@/features/film/components/FilmScenery";
@@ -193,6 +194,8 @@ export default function FilmProject() {
         </div>
         <FilmVoices film={film} onSave={save} />
       </section>
+
+      <DrawMachines film={film} />
 
       <FilmFrame film={film} onSave={save} />
 

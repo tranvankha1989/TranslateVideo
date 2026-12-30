@@ -86,7 +86,7 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
         </>
       )}
       {t === "finish" && (
-        <Field label="Số phận" hint={beat.death ? "Người này không xuất hiện lại ở các cảnh, các tập sau." : undefined}>
+        <Field label="Số phận" hint={beat.death === "clone" ? "Phân thân tan thành khói và biến khỏi cảnh. Người thật vẫn xuất hiện lại được." : beat.death ? "Người này không xuất hiện lại ở các cảnh, các tập sau." : undefined}>
           <Select value={beat.death ?? ""} options={DEATHS} onChange={(death) => onChange({ death: death || null })} />
         </Field>
       )}
@@ -225,6 +225,25 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
             <Btn icon="volume_up" className="self-end" onClick={() => playSound(beat.sound!).catch(() => toast.error("Chưa phát được tiếng này."))}>Nghe thử</Btn>
           )}
         </>
+      )}
+      {t !== "narrate" && t !== "wait" && (
+        <details className="col-span-2">
+          <summary className="cursor-pointer text-sm text-on-surface-variant">Khung vẽ{beat.frames?.length ? ` (${beat.frames.length})` : ""}</summary>
+          <div className="pt-2">
+            <Field label="Mỗi dòng một khung hình" hint="Lời tả dáng và vẻ mặt cho máy vẽ, viết bằng tiếng Anh. Tối đa 8 dòng.">
+              <textarea
+                key={beat.id}
+                rows={Math.min(10, Math.max(3, (beat.frames?.length ?? 0) * 2))}
+                defaultValue={beat.frames?.join("\n") ?? ""}
+                className="w-full rounded-lg bg-black/20 border border-white/10 p-2 text-sm leading-relaxed"
+                onBlur={(e) => {
+                  const frames = e.target.value.split("\n").map((x) => x.trim().slice(0, 600)).filter(Boolean).slice(0, 8);
+                  if (frames.join("\n") !== (beat.frames ?? []).join("\n")) onChange({ frames });
+                }}
+              />
+            </Field>
+          </div>
+        </details>
       )}
     </div>
   );

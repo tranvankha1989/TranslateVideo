@@ -27,6 +27,7 @@ import modal
 
 HERE = Path(__file__).resolve().parent
 WORKER_SRC = HERE.parent / "kaggle_music_worker" / "music_worker.py"
+DRAW_SRC = HERE.parent / "kaggle_music_worker" / "draw_worker.py"  # phần vẽ khung hình phim, dùng chung máy này
 TTS_SRC = HERE.parent / "backend" / "colab_worker.py"  # phần đọc giọng, dùng chung máy này
 
 # Tên app và tên Secret chứa mật khẩu trên Modal (hai tên giống nhau)
@@ -59,8 +60,11 @@ image = (
         "python-multipart soundfile scipy",
         "touch /opt/tts/ready",
     )
+    # Vẽ phim: cài sẵn chương trình trong image, AI vẽ nằm ở kho model
+    .add_local_file(DRAW_SRC, "/root/draw_worker.py", copy=True)
+    .run_commands("cd /root && DRAW_DIR=/opt/draw python -c 'import draw_worker; draw_worker.install_program()'")
     .env({"PYTHONUNBUFFERED": "1", "MODELS_DIR": MODELS_DIR, "MUSIC_MODAL_APP": APP_NAME,
-          "TTS_DIR": "/opt/tts", "HF_HOME": f"{MODELS_DIR}/hf"})
+          "DRAW_DIR": "/opt/draw", "DRAW_MODELS": f"{MODELS_DIR}/draw", "TTS_DIR": "/opt/tts", "HF_HOME": f"{MODELS_DIR}/hf"})
     .add_local_file(WORKER_SRC, "/root/music_worker.py")
     .add_local_file(HERE / "serve.py", "/root/serve.py")
     .add_local_file(TTS_SRC, "/root/colab_worker.py")
@@ -72,7 +76,7 @@ models = modal.Volume.from_name("yue2-models", create_if_missing=True)
 
 @app.function(volumes={MODELS_DIR: models}, timeout=3600)
 def download_models() -> None:
-    """Tải YuE2-3B + YuE2-Vae + OmniVoice vào Volume "yue2-models" (chạy 1 lần; máy CPU nên gần như không tốn tiền)."""
+    """Tải YuE2-3B + YuE2-Vae + OmniVoice + AI vẽ phim vào Volume "yue2-models" (chạy 1 lần; máy CPU nên gần như không tốn tiền)."""
     from huggingface_hub import snapshot_download
 
     for repo, folder in (("m-a-p/YuE2-3B", "YuE2-3B"), ("m-a-p/YuE2-Vae", "YuE2-Vae")):
@@ -81,6 +85,13 @@ def download_models() -> None:
         print(f"✓ {repo} -> {path} ({size:.1f} GB)")
     snapshot_download("k2-fsa/OmniVoice")  # vào HF_HOME, cũng nằm trong Volume
     print("✓ k2-fsa/OmniVoice (đọc giọng)")
+    import sys
+
+    sys.path.insert(0, "/root")
+    import draw_worker
+
+    draw_worker.download_models()
+    print("✓ FLUX.2 klein 4B (vẽ phim)")
     models.commit()
 
 

@@ -88,6 +88,7 @@ export function formatMinutes(seconds: number): string {
 export function gpuStateLabel(state: string, jobId?: string | null): string {
   if (state === "ready") return jobId ? "đang tạo nhạc" : "sẵn sàng";
   if (state === "loading") return "đang nạp model";
+  if (state === "drawing") return "đang vẽ phim";
   if (state === "failed") return "lỗi";
   return state;
 }

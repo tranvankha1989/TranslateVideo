@@ -83,10 +83,10 @@ export const musicApi = {
     }),
   health: (force = false) => request<MusicWorkerHealth>(`/worker/health${force ? "?force=true" : ""}`),
   modalSetup: () => request<ModalSetupStatus>("/modal/setup"),
-  startModalSetup: (name: string, password: string, gpu: ModalGpu) =>
+  startModalSetup: (name: string, password: string, gpu: ModalGpu, forFilm = false) =>
     request<ModalSetupStatus>("/modal/setup", {
       method: "POST",
-      body: JSON.stringify({ name, password, gpu }),
+      body: JSON.stringify({ name, password, gpu, for_film: forFilm }),
     }),
   cancelModalSetup: () => request<ModalSetupStatus>("/modal/setup/cancel", { method: "POST" }),
   modalLogout: () => request<ModalSetupStatus>("/modal/logout", { method: "POST" }),

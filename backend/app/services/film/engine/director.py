@@ -387,6 +387,9 @@ def _after(state: dict, scene: dict, beats: list) -> list[str]:
                 row.insert(len(row) if right else 0, who)  # đã đi về phía đó, lần sau gặp lại vẫn từ phía đó
             gone.add(who)
             continue
+        if b.get("type") == "finish" and b.get("death") == "clone" and b.get("target") in row:
+            gone.add(b["target"])
+            continue
         for w in (who, b.get("target")):
             if w in known and (w not in row or w in gone and b.get("type") == "enter"):
                 gone.discard(w)
@@ -516,6 +519,8 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
             if kind == "fight":
                 if not (b.get("stated") and b["mood"] in situation.GENTLE):  # dừng tay đúng lúc thì không ai bị thương
                     hurt(target, 1, 0, None)
+            elif kind == "finish" and b.get("death") == "clone":  # mất một phân thân, nguyên thần không hề hấn gì
+                here.discard(target)
             elif kind == "finish":
                 hurt(target, 3, 0, "down")
                 if b.get("death"):
@@ -785,8 +790,8 @@ class Director:
         elif self.state[who] == "down" and who in self.dead:
             a.act(0, ("front", 0), bl=1)
             a.prone, a.eye = True, [(0, "closed")]
-            if self.weapons[who + DEAD] == "behead" and self.genre.blood:
-                a.sever = (-999, a.f(0))
+            if self.genre.blood:
+                deadly.lie(a, self.weapons[who + DEAD])
         elif self.state[who] == "down":
             a.act(0, ("back", 0), bl=1)
             a.eye = [(0, "closed")]
@@ -2914,7 +2919,8 @@ class Director:
         S.sfx.append((t + 4, "drum", .6, 0))
         self._clear(t, a, v)
         if b.get("death"):
-            self.dead.add(v.id)
+            if b["death"] != "clone":
+                self.dead.add(v.id)
             end = deadly.strike(self, b, a, v, t)
             if end:
                 self.last_speaker, self.t = None, end

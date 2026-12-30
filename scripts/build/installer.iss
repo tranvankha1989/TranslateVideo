@@ -68,6 +68,7 @@ Source: "..\..\build_staging\backend\*"; DestDir: "{app}\backend"; Flags: ignore
 ; 5b. File may chu nhac: nut "Tao GPU" gui cac file nay len Modal (phai la .py, khong nam trong backend vi backend chi con .pyc)
 Source: "..\..\modal_music_worker\*.py"; DestDir: "{app}\modal_music_worker"; Flags: ignoreversion
 Source: "..\..\kaggle_music_worker\music_worker.py"; DestDir: "{app}\kaggle_music_worker"; Flags: ignoreversion
+Source: "..\..\kaggle_music_worker\draw_worker.py"; DestDir: "{app}\kaggle_music_worker"; Flags: ignoreversion
 
 ; 6. File thong tin phien ban Version
 Source: "..\..\version.json"; DestDir: "{app}"; Flags: ignoreversion

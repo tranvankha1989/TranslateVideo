@@ -18,6 +18,9 @@ from app.core.config import BASE_DIR, export_file_to_custom_directory, logger
 from app.schemas.film import AiRequest, FilmCharacter, FilmOutput, FilmProject, SceneMusic
 
 from . import armory, arsenal, flow, joins, load, store, timing
+from .draw import sample
+from .draw.chain import Chain
+from .draw.hosts import Stopped
 from .engine import arms, props
 from .engine.director import VIEW
 from .importer import MAX_TEXT, Importer, save_plan
@@ -60,9 +63,27 @@ class Job:
         self.scene_id, self.result, self.created = "", None, time.time()
         self.drawn: dict[str, float] = {}  # vẽ truyện tranh: mỗi cảnh đã xong mấy phần
         self.cancel, self.procs = threading.Event(), []
+        self.ask: Optional[dict] = None   # đang dừng lại chờ người dùng chọn
+        self._answer, self._answered = "", threading.Event()
 
     def report(self, label: str, progress: float) -> None:
         self.label, self.progress = label, round(min(1, max(0, progress)), 3)
+
+    def wait_answer(self, question: dict) -> str:
+        """Hiện câu hỏi rồi đợi (gọi trong luồng phụ). Bấm dừng việc cũng là trả lời "stop"."""
+        self._answered.clear()
+        self.ask, label, self.label = question, self.label, "Chưa kết nối được máy vẽ, đang chờ bạn chọn"
+        while not self._answered.wait(.3):
+            if self.cancel.is_set():
+                self._answer = "stop"
+                break
+        self.ask, self.label = None, label
+        return self._answer
+
+    def reply(self, answer: str) -> None:
+        if self.ask:
+            self._answer = answer
+            self._answered.set()
 
     @property
     def active(self) -> bool:
@@ -70,7 +91,7 @@ class Job:
 
     def view(self) -> dict:
         return {k: getattr(self, k) for k in ("id", "kind", "project_id", "episode_id", "scene_ids", "scene_id", "status",
-                                              "label", "progress", "drawn", "error", "result")}
+                                              "label", "progress", "drawn", "error", "result", "ask")}
 
 
 class FilmManager:
@@ -352,6 +373,43 @@ class FilmManager:
             for old in sorted(files.glob("xem_*"), key=lambda f: f.stat().st_mtime)[:-40]:
                 old.unlink(missing_ok=True)
         return store.url(out)
+
+    def start_draw_sample(self, project_id: str, character_id: str) -> Job:
+        """Vẽ thử một hình qua đúng đường sẽ dùng khi vẽ phim."""
+        project = store.load(project_id)
+        person = next((c for c in project.characters if c.id == character_id), None)
+        if person is None:
+            raise FilmError("Không tìm thấy nhân vật này nữa. Hãy tải lại trang.")
+        if any(j.active and j.kind == "draw" for j in self.jobs.values()):
+            raise FilmError("Đang vẽ thử một hình rồi. Đợi xong đã nhé.")
+        files = store.files_dir(project_id)
+        todo = {person.id: sample.request(files, person, random.randrange(2 ** 31))}
+
+        async def work(job: Job):
+            failed: list[str] = []
+
+            def done(_name: str, image: bytes, host: str) -> None:
+                for old in files.glob("ve_thu_*.png"):
+                    old.unlink(missing_ok=True)
+                out = files / f"ve_thu_{job.id}.png"
+                out.write_bytes(image)
+                job.result = {"url": store.url(out), "host": host, "seconds": round(time.time() - begun)}
+
+            def report(label: str) -> None:
+                nonlocal begun
+                job.report(label, .1)
+                begun = time.time()
+
+            begun = time.time()
+            chain = Chain(report, job.wait_answer, job.cancel.is_set, on_open=lambda label: job.report(f"Đang vẽ trên {label}", .3))
+            try:
+                await asyncio.to_thread(chain.run, todo, done, lambda _n, why: failed.append(why))
+            except Stopped:
+                raise Cancelled from None
+            if failed:
+                raise FilmError(f"Chưa vẽ được: {failed[0]}")
+
+        return self._start(Job("draw", project_id, ""), "draw", work)
 
     def prepare_place(self, project_id: str, name: str) -> None:
         """Dựng chiều sâu cho tranh bối cảnh vừa thả vào. Hỏng thì thôi, lúc dựng cảnh app tự làm lại."""

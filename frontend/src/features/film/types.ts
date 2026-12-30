@@ -223,7 +223,7 @@ export interface ProofItem {
 }
 
 export type FightMood = "even" | "test" | "crush" | "comeback" | "guard" | "fury" | "mercy";
-export type Death = "pierce" | "behead" | "slain";
+export type Death = "pierce" | "behead" | "halve" | "flash" | "flash_halve" | "slain" | "clone";
 
 export interface FilmBeat {
   id: string;
@@ -264,6 +264,8 @@ export interface FilmBeat {
   area: boolean;
   /** Các hình chiếu lần lượt trong lời kể; trống thì giữ cảnh đang có. */
   pics: Picture[];
+  /** Khung vẽ: lời tả từng hình cho máy vẽ, theo thứ tự thời gian. */
+  frames?: string[];
 }
 
 export interface Picture {
@@ -537,7 +539,7 @@ export interface ImportPlan {
 
 export interface FilmJob {
   id: string;
-  kind: "ai" | "import" | "panels" | "render" | "join";
+  kind: "ai" | "import" | "panels" | "render" | "join" | "draw";
   project_id: string;
   episode_id: string;
   scene_ids: string[];
@@ -548,7 +550,37 @@ export interface FilmJob {
   /** Vẽ truyện tranh: mỗi cảnh đã xong mấy phần (0..1). */
   drawn: Record<string, number>;
   error: string;
-  result: WrapUp | null;
+  result: WrapUp | DrawSample | null;
+  /** Không kết nối được máy vẽ nào: việc đang dừng, chờ người dùng chọn. */
+  ask: { tried: { host: string; reason: string }[]; local: LocalDraw } | null;
+}
+
+export interface LocalDraw {
+  ok: boolean;
+  reason: string;
+  installed: boolean;
+  download_gb: number;
+  seconds: number;
+}
+
+export interface DrawSample {
+  url: string;
+  host: string;
+  seconds: number;
+}
+
+export interface DrawHost {
+  host: "kaggle" | "modal";
+  label: string;
+  url: string;
+  key_set: boolean;
+  state: "ready" | "installing" | "standby" | "off" | "none";
+  reason: string;
+}
+
+export interface DrawMachinesInfo {
+  hosts: DrawHost[];
+  local: LocalDraw;
 }
 
 /** Điều cần nhớ sau một tập để tập sau nối đúng. */

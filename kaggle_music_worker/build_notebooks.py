@@ -1,8 +1,10 @@
 """
-build_notebooks.py — Tạo 2 notebook Kaggle cho tính năng Tạo nhạc AI (YuE2).
+build_notebooks.py — Tạo các notebook Kaggle/Colab cho máy chủ tạo nhạc (YuE2) và vẽ phim.
 
   notebooks/YuE2_Music_Prepare_Kaggle.ipynb  Chạy 1 lần (CPU, không tốn quota GPU):
                                              tải sẵn thư viện + model thành "bộ cài" yue2_kit.
+  notebooks/Film_Draw_Prepare_Kaggle.ipynb   Chạy 1 lần (CPU): tải sẵn AI vẽ phim thành bộ cài draw_kit.
+                                             Tách riêng vì gộp với yue2_kit sẽ quá 20 GB Kaggle cho lưu.
   notebooks/YuE2_Music_Worker_Kaggle.ipynb   Chạy mỗi lần dùng: cài từ bộ cài, bật worker,
                                              mở đường hầm ngrok/Cloudflare.
   notebooks/YuE2_Music_Worker_Colab.ipynb    Dự phòng khi Kaggle kẹt hàng đợi: cùng worker trên GPU T4 Colab
@@ -132,12 +134,48 @@ print("👉 Bước tiếp theo: notebook YuE2 Music Worker → Add Input → Yo
 """
 
 
+DRAW_PREPARE_INTRO = r"""
+# 🎬 Vẽ phim — Chuẩn bị bộ cài (chạy 1 lần)
+
+Notebook này tải sẵn **AI vẽ khung hình (~9,5 GB)** thành **bộ cài `draw_kit`**, để máy chủ khỏi tải lại mỗi lần bật.
+
+## Cách chạy
+1. **Session options**: **Accelerator `None`** (không tốn quota GPU), **Internet `On`**.
+2. **Save Version** → **Save & Run All (Commit)** → **Save**. *Phải dùng Save Version thì kết quả mới được lưu lại.*
+3. Chờ tới khi trạng thái là **Successful**.
+4. Mở notebook **YuE2 Music Worker** → **Add Input** → **Your Work** → **Notebooks** → chọn notebook này.
+   Vẫn giữ **YuE2 Music Prepare** đã gắn từ trước.
+"""
+
+DRAW_PREPARE_CODE = r"""
+import base64, shutil, sys, time
+from pathlib import Path
+
+KIT, CODE = Path("/kaggle/working/draw_kit"), Path("/tmp/draw_code")
+shutil.rmtree(KIT, ignore_errors=True)
+KIT.mkdir(parents=True)
+CODE.mkdir(exist_ok=True)
+(CODE / "draw_worker.py").write_bytes(base64.b64decode("__DRAW_B64__"))
+sys.path.insert(0, str(CODE))
+import draw_worker
+
+t0 = time.time()
+print("📥 Tải AI vẽ phim (khoảng 9,5 GB)...")
+draw_worker.build_kit(KIT)
+for f in sorted(KIT.iterdir()):
+    print(f"   ✓ {f.name}: {f.stat().st_size / 1024**2:,.0f} MB")
+print(f"\n✅ Xong sau {(time.time() - t0) / 60:.0f} phút.")
+print("👉 Tiếp theo: notebook YuE2 Music Worker → Add Input → Your Work → Notebooks → chọn notebook này.")
+"""
+
+
 # ─────────────────────────────── Notebook worker ───────────────────────────────
 
 WORKER_INTRO = r"""
-# 🎵 YuE2 Music Worker — Máy chủ tạo nhạc AI cho app
+# 🎵🎬 Máy chủ AI cho app: tạo nhạc, đọc giọng, vẽ phim
 
-Notebook này bật máy chủ tạo bài hát YuE2 trên **2 card T4** (2 bài cùng lúc) và mở đường hầm để app trên máy bạn kết nối tới.
+Notebook này bật máy chủ trên **2 card T4** và mở đường hầm để app trên máy bạn kết nối tới. Một notebook lo cả ba việc:
+tạo bài hát, đọc giọng và **vẽ khung hình phim**. Card tự chuyển qua lại giữa các việc.
 
 ## Thiết lập 1 lần
 1. **Session options**: Accelerator **`GPU T4 x2`**, Internet **`On`**.
@@ -150,7 +188,7 @@ Notebook này bật máy chủ tạo bài hát YuE2 trên **2 card T4** (2 bài 
    | `MUSIC_WORKER_KEY` | Mật khẩu tự đặt, để người lạ không dùng được GPU của bạn |
 
    Không có ngrok thì để trống: worker tự dùng **Cloudflare Tunnel** miễn phí (nhưng địa chỉ đổi mỗi lần chạy).
-3. (Nên làm) **Add Input** → **Your Work** → **Notebooks** → chọn **YuE2 Music Prepare** để khởi động nhanh.
+3. (Nên làm) **Add Input** → **Your Work** → **Notebooks** → chọn **YuE2 Music Prepare** (nhạc) và **Film Draw Prepare** (vẽ phim) để khởi động nhanh.
 
 ## Mỗi lần dùng
 - **Save Version → Save & Run All (Commit)**: chạy ngầm, **không cần mở tab**, tự tắt khi rảnh lâu (tiết kiệm quota). Xem địa chỉ ở tab **Logs**.
@@ -170,6 +208,7 @@ IDLE_MINUTES = 30      # Tự tắt sau N phút không có việc để tiết k
 MAX_GPUS = 2           # Số card dùng song song (T4 x2 -> 2 bài cùng lúc)
 VOICE_CLONE = True     # Giọng hát clone: cài bộ đổi giọng (Seed-VC + BS-RoFormer) ở nền, mất thêm ~10 phút lần đầu
 VOICE_READER = True    # Đọc giọng: app dùng chung máy này để đọc lời thoại, lồng tiếng (cài ở nền, thêm vài phút)
+FILM_DRAWING = True    # Vẽ khung hình phim (cài ở nền, lấy từ bộ cài Film Draw Prepare, chưa gắn thì tải 9,5 GB)
 """
 
 WORKER_MAIN = r"""
@@ -239,6 +278,10 @@ if KIT:
     print(f"   ✓ Có bộ cài: {KIT} (tạo lúc {info.get('created')}, Python {info.get('python')})")
 else:
     print("   ⚠️ Chưa gắn bộ cài -> tải thư viện + model qua Internet (chậm hơn, ~15-25 phút).")
+if FILM_DRAWING:
+    draw_kit = next(iter(Path("/kaggle/input").glob("**/draw_kit/kit.json")), None)
+    print(f"   ✓ Có bộ cài vẽ phim: {draw_kit.parent}" if draw_kit else
+          "   ⚠️ Chưa gắn bộ cài vẽ phim (notebook Film Draw Prepare) -> tải 9,5 GB ở nền.")
 
 # ── 3. Cài thư viện ──────────────────────────────────────────────────────
 print("\n🧩 [3/5] Cài thư viện...")
@@ -266,12 +309,14 @@ subprocess.run("pkill -f music_worker.py", shell=True)
 worker_file = Path("/kaggle/working/music_worker.py")
 worker_file.write_bytes(base64.b64decode("__WORKER_B64__"))
 worker_file.with_name("colab_worker.py").write_bytes(base64.b64decode("__TTS_B64__"))
+worker_file.with_name("draw_worker.py").write_bytes(base64.b64decode("__DRAW_B64__"))
 env = dict(os.environ,
            MUSIC_WORKER_KEY=MUSIC_WORKER_KEY,
            IDLE_MINUTES=str(IDLE_MINUTES),
            MAX_GPUS=str(MAX_GPUS),
            ENABLE_VOICE_CLONE="1" if VOICE_CLONE else "0",
            ENABLE_TTS="1" if VOICE_READER else "0",
+           ENABLE_DRAW="1" if FILM_DRAWING else "0",
            WORKER_PORT=str(PORT),
            PYTHONUNBUFFERED="1")
 if KIT:
@@ -388,7 +433,7 @@ if not public_url:
     raise RuntimeError("❌ Không mở được đường hầm. Kiểm tra NGROK_AUTHTOKEN / NGROK_DOMAIN.")
 
 print("\n" + "=" * 72)
-print("🎉 WORKER TẠO NHẠC ĐÃ SẴN SÀNG")
+print("🎉 MÁY CHỦ AI ĐÃ SẴN SÀNG (nhạc, đọc giọng, vẽ phim)")
 print(f"🔗 Địa chỉ worker : {public_url}")
 if key_generated:
     print(f"🔑 Mật khẩu       : {MUSIC_WORKER_KEY}   (tự sinh — đặt Secret MUSIC_WORKER_KEY để cố định)")
@@ -397,15 +442,26 @@ else:
 print("👉 App: Tạo nhạc → nút Máy chủ → dán địa chỉ và mật khẩu → Thử kết nối → Lưu")
 if IDLE_MINUTES:
     print(f"💤 Tự tắt sau {IDLE_MINUTES} phút không có việc để tiết kiệm quota GPU.")
+if FILM_DRAWING:
+    print("🎬 Phần vẽ phim đang cài ở nền (vài phút). Cài xong sẽ hiện dòng 'Vẽ phim: sẵn sàng' bên dưới.")
 if VOICE_CLONE:
     print("🎤 Bộ đổi giọng hát clone đang cài ở nền (~10 phút). Bài dùng giọng clone gửi sớm sẽ tự chờ cài xong.")
 print("=" * 72)
 
 # ── Giữ notebook chạy, in trạng thái định kỳ ─────────────────────────────
 last_report = 0.0
+draw_told = not FILM_DRAWING
 try:
     while server.poll() is None:
         time.sleep(15)
+        if not draw_told:
+            try:
+                drawing = health().get("draw") or {}
+                if drawing.get("state") in ("ready", "failed"):
+                    draw_told = True
+                    print("🎬 Vẽ phim: sẵn sàng" if drawing["state"] == "ready" else f"❌ Vẽ phim: {drawing.get('error')}")
+            except Exception:
+                pass
         if time.time() - last_report >= 600:
             last_report = time.time()
             try:
@@ -435,7 +491,9 @@ print("🛑 Worker đã tắt.\n" + log_tail(8))
 def build_worker_main() -> str:
     worker_b64 = base64.b64encode((HERE / "music_worker.py").read_bytes()).decode()
     tts_b64 = base64.b64encode((ROOT / "backend" / "colab_worker.py").read_bytes()).decode()
+    draw_b64 = base64.b64encode((HERE / "draw_worker.py").read_bytes()).decode()
     return (WORKER_MAIN
+            .replace("__DRAW_B64__", draw_b64)
             .replace("__TORCH_PINS__", TORCH_PINS)
             .replace("__YUE2_WHEEL__", YUE2_WHEEL)
             .replace("__SERVER_PKGS__", SERVER_PKGS)
@@ -479,6 +537,7 @@ IDLE_MINUTES = 30      # Tự tắt (và ngắt runtime) sau N phút không có 
 MAX_GPUS = 1           # Colab miễn phí chỉ có 1 card T4
 VOICE_CLONE = True     # Giọng hát clone: cài bộ đổi giọng ở nền, mất thêm ~10 phút
 VOICE_READER = True    # Đọc giọng: app dùng chung máy này để đọc lời thoại, lồng tiếng (cài ở nền, thêm vài phút)
+FILM_DRAWING = True    # Vẽ khung hình phim (cài ở nền, tải khoảng 9,5 GB, thêm vài phút)
 """
 
 COLAB_HEAD = r"""
@@ -600,6 +659,9 @@ def main() -> None:
     NOTEBOOKS.mkdir(exist_ok=True)
     outputs = {
         "YuE2_Music_Prepare_Kaggle.ipynb": notebook([md(PREPARE_INTRO), code(PREPARE_CODE)], gpu=False),
+        "Film_Draw_Prepare_Kaggle.ipynb": notebook(
+            [md(DRAW_PREPARE_INTRO), code(DRAW_PREPARE_CODE.replace(
+                "__DRAW_B64__", base64.b64encode((HERE / "draw_worker.py").read_bytes()).decode()))], gpu=False),
         "YuE2_Music_Worker_Kaggle.ipynb": notebook(
             [md(WORKER_INTRO), code(WORKER_CONFIG), code(build_worker_main())], gpu=True),
         "YuE2_Music_Worker_Colab.ipynb": colab_notebook(

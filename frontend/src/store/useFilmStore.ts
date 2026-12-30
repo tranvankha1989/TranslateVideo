@@ -18,6 +18,7 @@ const DONE_TEXT: Record<FilmJob["kind"], string> = {
   import: "Đã chia xong kịch bản thành từng tập, mời bạn xem lại.",
   panels: "",
   render: "Đã dựng xong các cảnh.",
+  draw: "Đã vẽ thử xong.",
   join: "Đã ghép xong tập phim!",
 };
 

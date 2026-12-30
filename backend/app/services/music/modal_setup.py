@@ -24,6 +24,7 @@ from app.schemas.music import ModalSetupStatus
 MODAL_VERSION = "1.7.1"
 WORKER_DIR = BASE_DIR.parent / "modal_music_worker"
 MUSIC_WORKER = BASE_DIR.parent / "kaggle_music_worker" / "music_worker.py"
+DRAW_WORKER = MUSIC_WORKER.with_name("draw_worker.py")
 DATA_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "OmniVoice" / "modal"
 TOOL_DIR = DATA_DIR / f"tool-{MODAL_VERSION}"
 CONFIG_FILE = DATA_DIR / "modal.toml"
@@ -84,7 +85,7 @@ class ModalSetup:
 
     def start(self, name: str, password: str, gpu: str, save: Callable[[dict[str, str]], None]) -> ModalSetupStatus:
         missing = [p.name for p in (WORKER_DIR / "app.py", WORKER_DIR / "serve.py", WORKER_DIR / "modal_cli.py",
-                                    MUSIC_WORKER, BASE_DIR / "colab_worker.py") if not p.is_file()]
+                                    MUSIC_WORKER, DRAW_WORKER, BASE_DIR / "colab_worker.py") if not p.is_file()]
         if missing:
             raise ModalSetupError(f"Bản cài này thiếu file máy chủ nhạc ({', '.join(missing)}). Hãy cập nhật app.")
         with self._lock:

@@ -358,6 +358,7 @@ class ModalSetupRequest(BaseModel):
     name: str = Field("yue2-music-worker", pattern=r"^[a-z][a-z0-9-]{1,28}[a-z0-9]$")
     password: str = Field(..., pattern=r"^[A-Za-z0-9_-]{12,64}$")
     gpu: Literal["T4", "L4"] = "T4"
+    for_film: bool = False   # cài từ trang Làm phim: không đổi máy tạo nhạc đang chọn
 
 
 class ModalSetupStatus(BaseModel):

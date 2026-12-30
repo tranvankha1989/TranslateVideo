@@ -12,6 +12,7 @@ from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
 from . import diction, fate, flow, manners, mates, fresh, newcomers, pace, pictures, places, reason, retell, story_depth
+from .draw import shots
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
@@ -58,7 +59,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"pet","who":"id người CHỦ","target","form":"mã chiêu của thú cưng"}  thú cưng của who tự ra tay. Chiêu đánh địch: target là địch, bị trúng đòn nặng. Chiêu che chắn: target là địch,
   địch tung chiêu vào who và con thú đỡ trọn (đừng viết thêm bước special cho đòn đó). Chiêu chữa thương: target là người được chữa, bỏ trống là chính who.
   who đang quỳ hay gục vẫn được. Chỉ dùng khi thú cưng có mã chiêu, mỗi tập 1–2 lần vào lúc ngặt nghèo, đừng để nó giải quyết hết phần của nhân vật chính
-- {"type":"finish","who","target","death":"pierce|behead|slain"}  đòn quyết định, target ngã hẳn. Chỉ ghi "death" khi target CHẾT ngay ở đây; không ghi là chỉ bị đánh gục, vẫn sống
+- {"type":"finish","who","target","death":"pierce|behead|halve|flash|flash_halve|slain|clone"}  đòn quyết định, target ngã hẳn. Chỉ ghi "death" khi target CHẾT ngay ở đây (clone: chỉ mất một phân thân, rời cảnh luôn); không ghi là chỉ bị đánh gục, vẫn sống
 - {"type":"mob","who","target":"id vai quần chúng","shots":2-6,"death":"pierce"}  một mình who dẹp cả toán shots người; target phải là nhân vật có vai "quần chúng" trong danh sách. Có death là hạ sát, bỏ trống là chỉ đánh gục
 - {"type":"hurt","who"}  ho ra máu, khuỵu một gối ôm vết thương (vết thương cũ tái phát, trúng độc, dùng sức quá độ)
 - {"type":"heal","who"}  được chữa lành, hết vết thương, đứng dậy
@@ -78,7 +79,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
   bung ra theo hệ của hình thái, dấu ấn và vũ khí phát sáng. Đang thức tỉnh mà dùng bước này với form khác là đổi hình thái.
   Các bước đánh và "special" sau đó tự mang hiệu ứng của hệ đang dùng. Giữ nguyên qua các cảnh sau cho tới khi có bước {"type":"calm_down","who"} (trở lại bình thường)
 - {"type":"wait","seconds":0.5-4,"sound":"@TIENG@"}  khoảng lặng; sound là hiệu ứng cảnh lúc đó, app diễn đủ hình lẫn tiếng (sấm có chớp, gió cuốn lá, đất rung), không có thì bỏ. Không có tiếng thì tối đa 1 giây, cả tập tối đa 2 lần
-""".replace("@VIEC@", doings.GUIDE).replace("@TIENG@", "|".join(f"{k}({v[0].lower() + v[1:]})" for k, v in noises.NAMES.items())).replace("@NEN@", ", ".join(f"{k} = {v[0].lower()}" for k, v in noises.BEDS.items())).replace("@DO@", "|".join(f"{k}({v[0]})" for k, v in props.ITEMS.items())).replace("@KHO@", arms.listing()).replace("@HINH@", pictures.GUIDE).replace("@AIR@", ", ".join(f"{k} = {v[0]}" for k, v in weather.AIR.items()))
+""".replace("@VIEC@", doings.GUIDE).replace("@TIENG@", "|".join(f"{k}({v[0].lower() + v[1:]})" for k, v in noises.NAMES.items())).replace("@NEN@", ", ".join(f"{k} = {v[0].lower()}" for k, v in noises.BEDS.items())).replace("@DO@", "|".join(f"{k}({v[0]})" for k, v in props.ITEMS.items())).replace("@KHO@", arms.listing()).replace("@HINH@", pictures.GUIDE).replace("@AIR@", ", ".join(f"{k} = {v[0]}" for k, v in weather.AIR.items())) + shots.JSON_GUIDE
 
 RULES = """
 QUY TẮC VIẾT:
@@ -246,6 +247,9 @@ def _script(scenes: list[FilmScene]) -> str:
         for b in d["beats"]:
             if "pics" in b:
                 b["pics"] = [{k: v for k, v in p.items() if v and k in ("place", "sign", "who", "target")} for p in b["pics"]]
+        for b, whole in zip(d["beats"], s.beats):
+            if whole.frames:
+                b["frames"] = whole.frames
         keep.append(d)
     return json.dumps(keep, ensure_ascii=False)
 
@@ -277,13 +281,14 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         b = {k: v for k, v in b.items() if v is not None and k not in ("id", "take")}
         b["who"], b["target"] = fix(b.get("who")), fix(b.get("target"))
         b["text"] = str(b.get("text") or "").strip()[:400]
+        b["frames"] = shots.clean(b.get("frames"))
         kind = b.get("type")
         if kind in ("say", "narrate") and not b["text"]:
             continue
         if kind == "pet":
             done = mates.settle(project, b["who"], b["target"], str(b.get("form") or ""))
             if done:
-                beats.append(FilmBeat(**done))
+                beats.append(FilmBeat(**done, frames=b["frames"]))
             continue
         if kind not in ("narrate", "wait") and not b["who"]:
             continue
@@ -297,7 +302,7 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
             continue
         if kind != "fight" or b.get("mood") not in SITUATIONS:
             b.pop("mood", None)
-        if kind not in ("finish", "mob") or b.get("death") not in fate.NAMES or strict and not fate.allowed(project, b["target"]):
+        if kind not in ("finish", "mob") or b.get("death") not in fate.NAMES or strict and not fate.allowed(project, b["target"], b.get("death")):
             b.pop("death", None)
         if kind != "wait" or b.get("sound") not in SOUNDS:
             b.pop("sound", None)

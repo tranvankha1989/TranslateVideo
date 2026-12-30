@@ -53,10 +53,10 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
 
   // Đề xuất chốt tập về tới thì mở hộp xem lại (chỉ cho lượt vừa bấm ở trang này)
   useEffect(() => {
-    const done = api.jobs.find((j) => j.id === waitingWrap.current && j.status === "done" && j.result && !shown.current.has(j.id));
+    const done = api.jobs.find((j) => j.id === waitingWrap.current && j.status === "done" && j.kind === "ai" && j.result && !shown.current.has(j.id));
     if (done) {
       shown.current.add(done.id);
-      setWrapUp(done.result);
+      setWrapUp(done.result as WrapUp);
     }
   }, [api.jobs]);
 

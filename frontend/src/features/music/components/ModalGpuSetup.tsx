@@ -8,6 +8,8 @@ import { formatDuration } from "../utils";
 interface ModalGpuSetupProps {
   /** Gọi khi máy chủ tạo xong và backend đã lưu địa chỉ + mật khẩu. */
   onReady: () => Promise<void>;
+  /** Cài từ trang Làm phim: máy tạo nhạc đang chọn giữ nguyên. */
+  forFilm?: boolean;
 }
 
 const NAME_RULE = /^[a-z][a-z0-9-]{1,28}[a-z0-9]$/;
@@ -33,7 +35,7 @@ const inputClass =
 const smallButton =
   "px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs text-on-surface hover:bg-white/10 cursor-pointer disabled:opacity-50";
 
-export function ModalGpuSetup({ onReady }: ModalGpuSetupProps) {
+export function ModalGpuSetup({ onReady, forFilm = false }: ModalGpuSetupProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("yue2-music-worker");
   const [password, setPassword] = useState("");
@@ -66,7 +68,7 @@ export function ModalGpuSetup({ onReady }: ModalGpuSetupProps) {
         setStatus(next);
         if (next.state === "done") {
           await onReadyRef.current();
-          toast.success("Đã tạo xong máy chủ nhạc trên Modal.");
+          toast.success("Đã tạo xong máy chủ trên Modal.");
         } else if (next.state === "error") {
           toast.error(next.error || "Chưa tạo được máy chủ.");
         }
@@ -97,7 +99,7 @@ export function ModalGpuSetup({ onReady }: ModalGpuSetupProps) {
       toast.error("Mật khẩu cần từ 12 ký tự, chỉ gồm chữ không dấu, số, dấu - hoặc _.");
       return;
     }
-    void act(() => musicApi.startModalSetup(name, password, gpu));
+    void act(() => musicApi.startModalSetup(name, password, gpu, forFilm));
   };
 
   if (!open) {

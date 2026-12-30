@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  Related,
+  DrawHost, DrawMachinesInfo, Related,
   AiAction, Arsenal, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, SceneryPlace, ScenerySlot, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
@@ -166,6 +166,10 @@ export const filmApi = {
   join: (pid: string, eid: string) => request<FilmJob>(`${ep(pid, eid)}/join`, "POST"),
   jobs: () => request<FilmJob[]>("/jobs"),
   cancel: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/cancel`, "POST"),
+  answerJob: (id: string, answer: "local" | "retry" | "stop") => request<{ ok: boolean }>(`/jobs/${id}/answer`, "POST", { answer }),
+  drawMachines: () => request<DrawMachinesInfo>("/draw/hosts"),
+  setDrawMachine: (host: DrawHost["host"], url: string, key?: string) => request<DrawMachinesInfo>(`/draw/hosts/${host}`, "PUT", { url, key }),
+  drawSample: (pid: string, cid: string) => request<FilmJob>(`/projects/${pid}/draw/sample/${cid}`, "POST"),
 
   read: (pid: string, text: string, voice: FilmVoice, emotion: string, take: number) =>
     request<{ url: string }>(`/projects/${pid}/read`, "POST", { text, voice, emotion, take }),
