@@ -8,7 +8,7 @@ export interface Arsenal {
 }
 export type Emotion = "normal" | "calm" | "angry" | "sad" | "scared" | "surprised";
 export type BeatType =
-  | "say" | "narrate" | "enter" | "leave" | "fight" | "shoot" | "special" | "finish"
+  | "say" | "narrate" | "enter" | "leave" | "fight" | "shoot" | "special" | "finish" | "mob"
   | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait"
   | "hurt" | "heal" | "train" | "give" | "act" | "pet";
 /** Việc nhỏ nhân vật làm ngoài đánh nhau. */
@@ -222,6 +222,9 @@ export interface ProofItem {
   sound: Sound | null;
 }
 
+export type FightMood = "even" | "test" | "crush" | "comeback" | "guard" | "fury" | "mercy";
+export type Death = "pierce" | "behead" | "slain";
+
 export interface FilmBeat {
   id: string;
   type: BeatType;
@@ -235,6 +238,10 @@ export interface FilmBeat {
   result: "hit" | "miss" | "block" | null;
   shots: number;
   length: "short" | "long";
+  /** Tình thế của trận đánh; null là app tự hiểu theo câu chuyện. */
+  mood?: FightMood | null;
+  /** Đòn quyết định: người trúng đòn chết ngay ở đây, và chết kiểu gì; null là chỉ bị đánh gục. */
+  death?: Death | null;
   seconds: number;
   /** Tiếng động vang lên trong khoảng lặng. */
   sound: Sound | null;

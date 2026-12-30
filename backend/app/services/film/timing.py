@@ -25,6 +25,8 @@ def beat_seconds(b, speeds: dict[str, float], narrator: float) -> float:
         return n / (WORDS * speed) + .75 if n else 0
     if b.type == "fight":
         return 13.4 if b.length == "long" else 7.6
+    if b.type == "mob":
+        return 2.6 + 1.9 * b.shots
     if b.type == "shoot":
         return 3.4 + .47 * b.shots
     if b.type == "wait":

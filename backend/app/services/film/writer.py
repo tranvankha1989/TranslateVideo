@@ -11,11 +11,12 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import diction, flow, manners, mates, fresh, newcomers, pace, pictures, places, reason, retell, story_depth
+from . import diction, fate, flow, manners, mates, fresh, newcomers, pace, pictures, places, reason, retell, story_depth
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
 from .engine.director import AWAKE, POSE, WOUND, next_weapons
 from .engine.elements import move_of
+from .engine.situation import SITUATIONS
 from .timing import episode_seconds
 from .store import FilmError, approval_hash, before, digest, english_key, lines_hash, recap, scene_of, script_hash, spoken, start_weapons
 
@@ -47,7 +48,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"enter","who","side":"left|right","run":bool,"how":"walk|sword|sky|blink|leap"}  xuất hiện trong cảnh: walk = đi bộ (hoặc chạy),
   sword = ngự kiếm bay tới, sky = từ trên trời lao xuống, blink = hoá khói sáng hiện ra tức thì, leap = khinh công nhảy vào. Ai KHÔNG có bước enter thì đã đứng sẵn từ đầu cảnh.
 - {"type":"leave","who","side","run","how"}  rời cảnh, "how" như trên
-- {"type":"fight","who","target","length":"short|long"}  who THẮNG hiệp này, target bị đánh văng ra nhưng vẫn đứng được
+- {"type":"fight","who","target","length":"short|long","mood":"even|test|crush|comeback|guard|fury|mercy"}  who THẮNG hiệp này, target bị đánh văng ra nhưng vẫn đứng được
 - {"type":"shoot","who","target","shots":1-10,"result":"hit|miss"}  bắn tên, phóng ám khí, tung pháp bảo theo món đang cầm (cầm kiếm, gậy, tay không thì rút súng,
   nên truyện kiếm hiệp chỉ dùng bước này cho người cầm cung nỏ, ám khí, pháp bảo); hit = trúng, ngã xuống
 - {"type":"special","who","target","result":"hit|block"}  tung chiêu vào ĐỐI THỦ; block = target đỡ được; hit = target văng ra, bị thương nặng rồi tự gượng dậy một gối.
@@ -57,7 +58,8 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
 - {"type":"pet","who":"id người CHỦ","target","form":"mã chiêu của thú cưng"}  thú cưng của who tự ra tay. Chiêu đánh địch: target là địch, bị trúng đòn nặng. Chiêu che chắn: target là địch,
   địch tung chiêu vào who và con thú đỡ trọn (đừng viết thêm bước special cho đòn đó). Chiêu chữa thương: target là người được chữa, bỏ trống là chính who.
   who đang quỳ hay gục vẫn được. Chỉ dùng khi thú cưng có mã chiêu, mỗi tập 1–2 lần vào lúc ngặt nghèo, đừng để nó giải quyết hết phần của nhân vật chính
-- {"type":"finish","who","target"}  đòn quyết định, target ngã hẳn, không dậy nữa
+- {"type":"finish","who","target","death":"pierce|behead|slain"}  đòn quyết định, target ngã hẳn. Chỉ ghi "death" khi target CHẾT ngay ở đây; không ghi là chỉ bị đánh gục, vẫn sống
+- {"type":"mob","who","target":"id vai quần chúng","shots":2-6,"death":"pierce"}  một mình who dẹp cả toán shots người; target phải là nhân vật có vai "quần chúng" trong danh sách. Có death là hạ sát, bỏ trống là chỉ đánh gục
 - {"type":"hurt","who"}  ho ra máu, khuỵu một gối ôm vết thương (vết thương cũ tái phát, trúng độc, dùng sức quá độ)
 - {"type":"heal","who"}  được chữa lành, hết vết thương, đứng dậy
 - {"type":"fall","who"}  kiệt sức hoặc ngất đi, gục tại chỗ (KHÔNG dùng ngay sau khi bị special, finish đánh trúng vì lúc đó đã ngã rồi)
@@ -110,7 +112,7 @@ QUY TẮC VIẾT:
   + Kẻ địch được nhắc tên thế nào thì giữ đúng một tên đó. Ai bị đánh gục thì phải cho biết sau đó họ ra sao.
   + Trời đất đổi giữa hai cảnh liền nhau cùng chỗ (bình minh → trời đỏ máu) phải do biến cố trong truyện gây ra và có người nhận ra. Máy tự làm đoạn mây kéo tới giữa hai cảnh.
 - HƯỚNG ĐI: cả chuyến đi giữ một hướng. Đi tới thì vào từ bên trái, đi sang phải, rời đi bên phải, cảnh nào cũng vậy. Chỉ khi quay đầu đi về mới đi ngược lại (walk kèm "way":"left") và phải có câu nói rõ là đang quay về.
-- Mỗi "fight" máy tự dựng một kiểu khác nhau và đã có đòn phân thắng bại ở cuối (truyện kiếm hiệp thường là chiêu tung từ trên không). Muốn kết bằng chiêu có tên thì cho "special" của người thắng ngay sau; đừng viết hai "fight" y hệt nhau, mỗi lần đánh phải khác chỗ, khác thế, khác cái được mất.
+- "mood" của "fight" là tình thế, chọn theo điều đang xảy ra trong truyện chứ không chọn cho lạ mắt: @SITUATIONS@. Lời thoại ngay trước trận phải cho thấy đúng tình thế ấy. Mỗi trận đã có đòn phân thắng bại ở cuối. Muốn kết bằng chiêu có tên thì cho "special" của người thắng ngay sau; đừng viết hai "fight" y hệt nhau, mỗi lần đánh phải khác chỗ, khác thế, khác cái được mất.
 - Đánh nhau phải có lý do và làm thay đổi tình thế. Xen lời thoại giữa các hiệp đánh; không quá 2 bước đánh liền nhau.
 - Mỗi cảnh có một thay đổi (biết thêm điều gì, ai mạnh lên hay yếu đi). Cảnh cuối theo đúng phần KẾT TẬP.
 - Tiếp nối đúng tóm tắt các tập trước và tình trạng nhân vật. Không để chuyện dang dở biến mất vô cớ.
@@ -119,8 +121,12 @@ QUY TẮC VIẾT:
 - Không dùng nhân vật, chiêu thức, tên riêng của truyện hay phim đã có.
 """
 
+RULES = RULES.replace("- Người đã chết chỉ được", f"- CÁI CHẾT (mục \"death\"): {fate.rules()}.\n- Người đã chết chỉ được")
+RULES = RULES.replace("@SITUATIONS@", "; ".join(f"{k} = {name}: {what}" for k, (name, what) in SITUATIONS.items()))
+
 # Dùng chung cho AI trong app và câu lệnh chép ra AI ngoài
 SENSE = """ĐÚNG LÚC, ĐÚNG TÂM TRẠNG (quan trọng hơn mọi mẹo làm câu thoại lạ tai):
+- KỸ NĂNG LÀ CÔNG CỤ, KHÔNG PHẢI KHUÔN. Mọi hành động, hiệu ứng, kiểu đánh, hồi tưởng, khoảng lặng có trong danh sách đều là đồ nghề để sẵn: chỉ lấy ra khi tình huống tự đòi hỏi, và bỏ nó đi thì cảnh mất nghĩa. Mỗi lần định dùng, tự trả lời: vì sao đúng người này, đúng lúc này lại làm việc đó? Không trả lời được thì bỏ. Đừng dùng cho đủ, đừng tập nào cũng lặp lại; cùng một tình huống, người khác tính thì phản ứng khác.
 - Trước mỗi câu, tự hỏi: người này đang ở đâu, đau hay sợ tới mức nào, lúc này cần gì nhất. Câu nói phải là điều một người bình thường sẽ nói trong đúng tình cảnh đó.
 - Có người bị thương, bị sốt, có người chết hay nguy hiểm sát bên thì mọi người lo chuyện đó trước: hỏi han, dìu đi, tìm chỗ trú, cảnh giác. Không cãi nhau chuyện ăn uống, không đùa, không nói lạc sang chuyện vặt.
 - Tính "hài hước", "ham ăn", "hay càu nhàu" chỉ là gia vị: cả tập nhiều nhất 2–3 câu đùa, đặt ở lúc đã an toàn, và câu đùa phải nảy ra từ chuyện đang xảy ra.
@@ -233,10 +239,10 @@ def _script(scenes: list[FilmScene]) -> str:
         d.pop("place") if not d["place"] else None
         d["air"] = weather.of(s)
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
-                "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length"), "shoot": ("who", "target", "shots", "result"),
-                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing", "way"), "awaken": ("who", "form"),
+                "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length", "mood"), "shoot": ("who", "target", "shots", "result"),
+                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target", "death"), "mob": ("who", "target", "shots", "death"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing", "way"), "awaken": ("who", "form"),
                 "train": ("who", "result", "form", "obstacle"), "pet": ("who", "target", "form")}
-        d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area", "obstacle")}} for b in d["beats"]]
+        d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area", "obstacle", "mood", "death")}} for b in d["beats"]]
         for b in d["beats"]:
             if "pics" in b:
                 b["pics"] = [{k: v for k, v in p.items() if v and k in ("place", "sign", "who", "target")} for p in b["pics"]]
@@ -258,8 +264,8 @@ SOUNDS = get_args(Sound)
 HOWS = ("sword", "sky", "blink", "leap")
 
 
-def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None) -> FilmScene:
-    """Nhận cảnh do AI viết: bỏ bước sai loại hoặc nhắc người không có trong phim."""
+def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None, strict: bool = True) -> FilmScene:
+    """Nhận cảnh do AI viết: bỏ bước sai loại hoặc nhắc người không có trong phim. strict: AI không được tự cho nhân vật chính, sư phụ, đồng đội chết."""
     ids = {c.id for c in project.characters}
     names = {c.name.lower(): c.id for c in project.characters}
     fix = lambda w: w if w in ids else names.get(str(w or "").lower())
@@ -285,8 +291,14 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         if kind == "special" and shield and shield not in (b["who"], b["target"]) and b.get("result") != "block":
             b["shield"] = shield
         b["area"] = kind == "special" and b.get("area") is True and not shield
-        if kind in ("fight", "shoot", "special", "finish", "give") and (not b["target"] or b["target"] == b["who"]):
+        b = fate.as_mob(project, b)
+        kind = b.get("type")
+        if kind in ("fight", "shoot", "special", "finish", "give", "mob") and (not b["target"] or b["target"] == b["who"]):
             continue
+        if kind != "fight" or b.get("mood") not in SITUATIONS:
+            b.pop("mood", None)
+        if kind not in ("finish", "mob") or b.get("death") not in fate.NAMES or strict and not fate.allowed(project, b["target"]):
+            b.pop("death", None)
         if kind != "wait" or b.get("sound") not in SOUNDS:
             b.pop("sound", None)
         if b.get("how") not in (HOWS if kind in ("enter", "leave") else ()):  # giá trị lạ thì bỏ, đừng vì thế mà mất cả bước
@@ -923,8 +935,10 @@ class Writer:
             'Trả về JSON: {"summary": "tóm tắt 3–5 câu", "characters": [{"id", "condition": "alive|hurt|dead|missing (còn sống|bị thương|đã chết|mất tích) sau tập này", "status": "tình trạng hiện tại: sống hay chết, bị thương, '
             'cầm gì, biết điều gì"}], "threads": ["những chuyện còn dang dở sau tập này, bỏ chuyện đã giải quyết"]}',
             .2, lambda d: (str(d["summary"]), list(d["characters"]), list(d["threads"])))
+        gone = fate.killed(episode.scenes)  # chết trên phim là chết, dù thư ký ghi thế nào
+        data["characters"] += [{"id": k, "status": "Đã chết trong tập này."} for k in sorted(gone - {c.get("id") for c in data["characters"] if isinstance(c, dict)})]
         return {"summary": str(data["summary"])[:1500],
                 "characters": [{"id": c["id"], "status": str(c.get("status") or "")[:400],
-                                "condition": c.get("condition") if c.get("condition") in CONDITIONS else ""} for c in data["characters"]
+                                "condition": "dead" if c["id"] in gone else c.get("condition") if c.get("condition") in CONDITIONS else ""} for c in data["characters"]
                                if isinstance(c, dict) and c.get("id") in ids],
                 "threads": [str(t)[:300] for t in data["threads"] if str(t).strip()][:12]}

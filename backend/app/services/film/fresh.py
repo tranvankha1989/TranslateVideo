@@ -6,7 +6,7 @@ from app.schemas.film import FilmEpisode, FilmProject, FilmScene
 from . import flow, retell
 
 LOOK_BACK = 4  # nhìn lại chừng này tập
-BLOWS = {"special", "finish", "shoot", "fight"}
+BLOWS = {"special", "finish", "shoot", "fight", "mob"}
 # Việc gắn với một tình huống riêng, diễn lại lần hai là người xem nhận ra ngay
 ONCE = {"soak": "ngâm, nhúng tay xuống suối chữa thương"}
 SHAPES = ("điều tra một vụ lạ trong làng, hộ tống người hay vật qua chỗ hiểm, đột nhập lấy lại thứ bị cướp, tỉ thí hay thi tài có luật lệ, giữ một nơi suốt một đêm, "

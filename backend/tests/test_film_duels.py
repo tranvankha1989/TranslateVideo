@@ -20,9 +20,9 @@ def project(genre="wuxia"):
     return FilmProject(name="Phim", genre=genre, characters=[person("tro", "Trò", "Đệ tử"), person("thay", "Thầy", "Sư phụ"), person("dich", "Địch", "Phản diện")])
 
 
-def staged(p, beats, count=0, background="bamboo"):
+def staged(p, beats, count=0, background="bamboo", log=()):
     s = FilmScene(background=background, beats=[FilmBeat(**b) for b in beats])
-    weapons = {c.id: c.weapon for c in p.characters} | {"dich" + FOE: 1, FIGHTS: count}
+    weapons = {c.id: c.weapon for c in p.characters} | {"dich" + FOE: 1, FIGHTS: count, "fights_log": list(log)}
     d = Director(s.model_dump(), [c.model_dump() for c in p.characters], weapons, {}, {}, __import__("pathlib").Path("."), genre=p.genre)
     return d, d.build()
 

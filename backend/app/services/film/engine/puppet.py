@@ -763,8 +763,8 @@ def _windy(which, face, path, joints, cape, facing, i):
     return blow(img, c, r, -facing, i), np.array([[1, 0, -m], [0, 1, -m], [0, 0, 1.]])
 
 
-def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None, yaw=1., flex=(0., 0.)):
-    """Vẽ con rối theo tư thế p. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân. yaw < 1 = đang xoay người: mặt và ngực trượt về phía người xem, hai vai dang ra."""
+def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=None, wind=None, grips=(), wear=None, yaw=1., flex=(0., 0.), loose=None):
+    """Vẽ con rối theo tư thế p. loose = (cổ, đỉnh đầu) trên màn hình khi đầu đã rời khỏi thân. flat = màu đặc (khung va chạm, tàn ảnh). face = hình nét mặt thay cho cái đầu. wind = số khung hình khi trời có gió. grips = tay đang nắm vũ khí ("a" gần, "b" xa). wear(lớp) vẽ phụ kiện xen giữa các phần thân. yaw < 1 = đang xoay người: mặt và ngực trượt về phía người xem, hai vai dang ra."""
     turned = 1 - yaw
     joints = key(joints)
     pieces = _pieces(path, joints, cape)[0]
@@ -830,11 +830,12 @@ def draw_puppet(im, v, p, k, facing, path, joints, flat=None, cape=None, face=No
     if "head" in pieces:
         piece, a, b = pieces["head"]
         ue = (b - a) / (np.linalg.norm(b - a) + 1e-6)
-        uf = q[HEAD] - q[NECK]
+        root, top = (np.array(x, float) for x in loose) if loose else (q[NECK], q[HEAD])
+        uf = top - root
         uf = uf / (np.linalg.norm(uf) + 1e-6)
         ne, nf = np.array([-ue[1], ue[0]]), np.array([-uf[1], uf[0]]) * facing
         L = (np.outer(uf, ue) + np.outer(nf, ne)) * g
-        M = np.column_stack([L, q[NECK] - L @ a])
+        M = np.column_stack([L, root - L @ a])
         def spin(img, c, r):
             """(hình cái đầu đang quay, phép dời lại chỗ cũ sau khi thêm lề cho hai bên cân nhau)."""
             if turned <= .02:

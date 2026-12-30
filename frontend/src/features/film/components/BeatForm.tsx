@@ -1,4 +1,4 @@
-import { ARRIVALS, CONDITIONS, conditionOf, BEATS, DOINGS, EMOTIONS, formName, ITEMS, NEEDS_TARGET, NO_ACTOR, OBSTACLES, PAIRED, NO_PET_SKILL, petBeat, PET_RESULT, petSkillName, newBeat, SOUNDS } from "../options";
+import { ARRIVALS, CONDITIONS, conditionOf, isCrowd, BEATS, DEATHS, DOINGS, EMOTIONS, FIGHT_MOODS, formName, ITEMS, NEEDS_TARGET, NO_ACTOR, OBSTACLES, PAIRED, NO_PET_SKILL, petBeat, PET_RESULT, petSkillName, newBeat, SOUNDS } from "../options";
 import type { Arrival, BeatType, Doing, FilmBase, FilmBeat, Obstacle } from "../types";
 import { toast } from "sonner";
 import { playSound } from "../api";
@@ -22,6 +22,7 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
   const people = characters.map((c) => ({ value: c.id, label: conditionOf(c) === "dead" || conditionOf(c) === "missing" ? `${c.name} (${CONDITIONS[conditionOf(c)].toLowerCase()})` : c.name }));
   const pick = (v: string | null) => (v ? people : [{ value: "", label: "Chọn…" }, ...people]);
   const t = beat.type;
+  const crowds = new Set(characters.filter((c) => isCrowd(c.role)).map((c) => c.id));
 
   const forms = characters.find((c) => c.id === beat.who)?.look.forms ?? [];
 
@@ -54,7 +55,7 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
         <Field label={t === "say" ? "Nói với" : t === "fight" ? "Người thua" : t === "act" || t === "give" ? "Với ai" : t === "pet" && trick?.does === "heal" ? "Chữa cho" : "Đối thủ"}>
           <Select
             value={beat.target ?? ""}
-            options={[...(t === "say" || !beat.target || (t === "pet" && trick?.does === "heal") ? [{ value: "", label: t === "say" ? "Không ai" : t === "pet" && trick?.does === "heal" ? "Chính chủ" : "Chọn…" }] : []), ...people.filter((p) => p.value !== beat.who)]}
+            options={[...(t === "say" || !beat.target || (t === "pet" && trick?.does === "heal") ? [{ value: "", label: t === "say" ? "Không ai" : t === "pet" && trick?.does === "heal" ? "Chính chủ" : "Chọn…" }] : []), ...people.filter((p) => p.value !== beat.who && (t !== "mob" || p.value === beat.target || crowds.has(p.value)))]}
             onChange={(target) => onChange({ target: target || null })}
           />
         </Field>
@@ -65,8 +66,28 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
         </Field>
       )}
       {t === "fight" && (
-        <Field label="Độ dài">
-          <Select value={beat.length} options={{ short: "Ngắn (5 đòn)", long: "Dài (10 đòn)" }} onChange={(length) => onChange({ length })} />
+        <>
+          <Field label="Độ dài">
+            <Select value={beat.length} options={{ short: "Ngắn (5 đòn)", long: "Dài (10 đòn)" }} onChange={(length) => onChange({ length })} />
+          </Field>
+          <Field label="Tình thế" hint="Quyết định trận đánh được diễn thế nào.">
+            <Select value={beat.mood ?? ""} options={FIGHT_MOODS} onChange={(mood) => onChange({ mood: mood || null })} />
+          </Field>
+        </>
+      )}
+      {t === "mob" && (
+        <>
+          <Field label="Số người" hint={crowds.size ? undefined : "Phim chưa có vai quần chúng. Thêm một nhân vật với vai “Quần chúng”, app nhân hình đó ra thành cả toán."}>
+            <Select value={String(Math.min(6, beat.shots))} options={Array.from({ length: 6 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} onChange={(v) => onChange({ shots: Number(v) })} />
+          </Field>
+          <Field label="Kết cục">
+            <Select value={beat.death ? "kill" : "down"} options={{ down: "Chỉ bị đánh gục", kill: "Bị hạ sát" }} onChange={(v) => onChange({ death: v === "kill" ? "pierce" : null })} />
+          </Field>
+        </>
+      )}
+      {t === "finish" && (
+        <Field label="Số phận" hint={beat.death ? "Người này không xuất hiện lại ở các cảnh, các tập sau." : undefined}>
+          <Select value={beat.death ?? ""} options={DEATHS} onChange={(death) => onChange({ death: death || null })} />
         </Field>
       )}
       {t === "shoot" && (

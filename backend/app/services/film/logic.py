@@ -12,7 +12,7 @@ BREAK = r"(?:gãy|vỡ|sập|đập|văng|lật|tan|hất|đá)"
 RANK = {"day": 0, "dusk": 1, "night": 2}
 NEXT_DAY = re.compile(r"\b(?:hôm sau|ngày (?:sau|hôm sau)|sáng (?:hôm sau|ra|sớm|mai)|trời (?:đã |vừa |hửng |sắp )?sáng|bình minh|rạng sáng|hửng đông|mặt trời lên|đêm qua|(?:ngày|tháng|năm|tuần) (?:sau|trước|trôi qua)|(?:một|hai|ba|mấy) (?:ngày|đêm|canh giờ))\b", re.I)
 OUTDOOR = {"snow": "tuyết rơi", "rain": "mưa", "leaves": "lá bay", "petals": "cánh hoa bay", "wind": "gió thổi", "fireflies": "đom đóm"}
-ATTACK = ("fight", "shoot", "special", "finish")
+ATTACK = ("fight", "mob", "shoot", "special", "finish")
 WORN = re.compile(r"đừng (?:mong|hòng) thoát|ta tuyệt đối không|không thể nào|chết đi|ha ?ha|nạp mạng|bằng mọi giá|đỡ (?:lấy )?chiêu này", re.I)
 
 
@@ -70,6 +70,8 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
                 sick.setdefault(b.shield or b.target, n)
             elif b.type == "hurt":
                 sick.setdefault(b.who, n)
+            elif b.type == "finish" and b.death:
+                sick.pop(b.target, None)
             elif b.type == "heal":
                 sick.pop(b.who, None)
             elif b.type == "act" and b.doing == "tend" or b.type == "pet" and b.result is None:
@@ -123,14 +125,18 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
                 down.add(b.who)
             elif b.type == "finish":
                 down.add(b.target)
+                if b.death:
+                    dead.add(b.target)
             hits = hits + 1 if b.type in ATTACK else 0
             if hits == 3 and not tired:
                 tired = True
                 out.append(f"{label(n)}: hơn 2 hành động đánh liền nhau. Xen lời thoại hoặc phản ứng của nhân vật vào giữa.")
+            if b.type == "heal":
+                dead.discard(b.who)
+            elif b.type not in ("narrate", "wait") and b.who in dead:
+                out.append(f"{label(n)}: {names.get(b.who, '')} đã chết từ trước mà vẫn {'nói' if b.type == 'say' else 'có mặt và hành động'}. Bỏ đi, hoặc giải thích vì sao trở lại.")
+                dead.discard(b.who)
             if b.type == "say":
-                if b.who in dead:
-                    out.append(f"{label(n)}: {who} đã chết từ trước mà vẫn nói. Bỏ đi, hoặc giải thích vì sao trở lại.")
-                    dead.discard(b.who)
                 if words(b.text) > story_depth.LONG_LINE:
                     out.append(f"{label(n)}: câu của {who} quá dài ({words(b.text)} tiếng): «{b.text[:50]}…». Tách ra hoặc rút gọn.")
                 for word, better in diction.lapses(project.genre, b.text):

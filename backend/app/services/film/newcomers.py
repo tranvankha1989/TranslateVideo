@@ -1,5 +1,6 @@
 """Người và thú cưng ra mắt giữa phim: ai chưa từng xuất hiện, và đưa họ vào truyện sao cho hợp lý."""
 from app.schemas.film import FilmCharacter, FilmEpisode, FilmProject, ReviewNote
+from .engine.extras import is_crowd
 from .store import cast_ids
 
 RULES = """Cách đưa họ vào truyện:
@@ -23,7 +24,7 @@ def fresh(project: FilmProject, episode: FilmEpisode) -> tuple[list[FilmCharacte
     if not past:
         return [], []
     seen = {i for s in past for i in cast_ids(s)}
-    return [c for c in project.characters if c.id not in seen], [c for c in project.characters if c.look.pet and c.look.pet.since == n]
+    return [c for c in project.characters if c.id not in seen and not is_crowd(c.role)], [c for c in project.characters if c.look.pet and c.look.pet.since == n]
 
 
 def cards(project: FilmProject, episode: FilmEpisode) -> list[dict]:

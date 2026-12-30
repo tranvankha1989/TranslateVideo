@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import angles, arenas, arms, camera, closing, cues, duels, elements, gear, genres, hands, moves, noises, props, stances, tactics, terrain, things, vfx, weather, wounds, pets
+from . import angles, arenas, arms, camera, closing, craft, cues, deadly, duels, elements, extras, gear, genres, hands, moves, noises, props, situation, staging, stances, tactics, terrain, things, vfx, weather, wounds, pets
 from .backgrounds import INSIDE, base, is_dark, place_key
 from .barriers import Barrier
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
@@ -41,7 +41,8 @@ PLACE = "@"  # nơi diễn ra cảnh trước: sang nơi khác thì không còn 
 COURTLY = (None, "wuxia", "fairy")  # thể loại chào nhau bằng ôm quyền
 HONOR = "?"  # đang quỳ để tỏ lòng kính trọng ai, chứ không phải vì bị thương
 TEAM = "|"  # nhóm nhân vật chính hiện lên khi lời kể không gọi tên ai
-MARKS = (AWAKE, WOUND, POSE, FOE, "=", "+", HONOR)
+MARKS = (AWAKE, WOUND, POSE, FOE, "=", "+", HONOR, deadly.DEAD)
+DEAD = deadly.DEAD
 ICE, EXTRA, SIDE = "=", "&", "%"  # đang bị đóng băng; người đứng đó mà không có việc; lời tả đặt ai bên trái (-1), giữa (0), phải (1)
 VIEW = "$"  # góc nhìn thứ mấy của nơi này, để hai cảnh cùng một chỗ không trông y hệt
 HEADING = ">"  # chuyến đi đang về phía nào: 1 sang phải, -1 sang trái (đường về)
@@ -49,7 +50,7 @@ STAGE = (EXTRA, SIDE, VIEW, HEADING, TEAM)
 SORE = "+"  # vết thương nằm ở cánh tay
 FIGHTS = "fights"  # trận thứ mấy của phim: để trận sau không đánh y như trận trước
 ORDER = "#"  # trong sổ vũ khí: thứ tự đứng từ trái sang phải lúc hết cảnh trước, để sang cảnh sau không ai nhảy bên
-RISE = ("enter", "leave", "fight", "shoot", "special", "finish", "get_up", "get_weapon", "awaken", "calm_down", "break_weapon", "train")
+RISE = ("enter", "leave", "fight", "shoot", "special", "finish", "get_up", "get_weapon", "awaken", "calm_down", "break_weapon", "train", "mob")
 WALK, RUN = 9.4, 13.5  # quãng đường mỗi khung
 
 
@@ -129,7 +130,7 @@ def form_of(look: dict, form_id) -> dict:
 
 
 SOARING = ("lightning", "wind", "light")  # hệ nào thì bay lên không rồi mới tung chiêu
-EXHAUSTED = ("fight", "special", "shoot", "train", "finish", "awaken")
+EXHAUSTED = ("fight", "mob", "special", "shoot", "train", "finish", "awaken")
 BLADED = re.compile(r"\b(kiếm|trảm|đao|chém|rìu|binh khí|vũ khí)\b")  # chiêu phải có binh khí trong tay mới thi triển được
 DRAWN = re.compile(r"\b(nhát|đường|mũi|lưỡi|thanh|chiêu) (kiếm|đao)\b")
 FAKE = re.compile(r"(không phải|đâu phải|chẳng phải)( là)? (sư|thầy|người|cha|mẹ|huynh|tỷ|chủ|ông|bà)|giả (mạo|dạng|danh)|kẻ giả|mạo danh|ngươi là ai")
@@ -157,6 +158,9 @@ def plan(beats: list, state: dict | None = None, scene: dict | None = None) -> l
     state, scene = state or {}, scene or {}
     out = [dict(b) for b in beats if isinstance(b, dict)]
     foes = {k[:-1] for k in state if k.endswith(FOE)}
+    for b in out:  # cả toán quần chúng chạy vào lúc đánh, không phải người đứng sẵn trong cảnh
+        if b.get("type") == "mob":
+            b["crew"], b["target"] = b.get("target") or b.get("crew"), None
     for b, after in zip(out, out[1:]):  # A tung chiêu trúng B mà ngay sau đó C ngã: C lao vào đỡ thay B, nhưng chỉ khi C cùng phe với B
         if (b.get("type") == "special" and b.get("result") != "block" and not b.get("shield") and not b.get("area")
                 and after.get("type") == "fall" and after.get("who") not in (None, b.get("who"), b.get("target"))
@@ -170,7 +174,32 @@ def plan(beats: list, state: dict | None = None, scene: dict | None = None) -> l
         if b.get("type") == "fight":
             b["kneels"] = after.get("type") in ("kneel", "fall", "hurt") and after.get("who") == b.get("target")  # thua rồi quỳ luôn thì đừng đứng dậy cho có
             b["again"] = after.get("type") in ("special", "finish") and after.get("who") == b.get("who")  # chiêu lớn kịch bản đã để dành cho bước sau
-    return _meaning(out, state, scene, foes)
+    return _tempers(_meaning(out, state, scene, foes), state, scene, foes)
+
+
+def _skill(b: dict, weapons: dict, log: list | None = None) -> str:
+    """Kỹ năng dàn dựng hợp với tình thế của trận này. Có người đánh xa thì cách đánh do vũ khí quyết định."""
+    if any(tactics.reach(weapons.get(b.get(k))) for k in ("who", "target")):
+        return ""
+    return craft.choose(b.get("mood") or "even", weapons.get(craft.LOG) or [] if log is None else log)
+
+
+def _tempers(beats: list, state: dict, scene: dict, foes: set) -> list[dict]:
+    """Ghi tình thế cho từng trận, có tính cả ai vừa bị thương ngay trong cảnh này."""
+    wounds = {k[:-1]: v for k, v in state.items() if k.endswith(WOUND)}
+    for k, b in enumerate(beats):
+        kind, who, target = b.get("type"), b.get("who"), b.get("target")
+        if kind == "fight" and who and target:
+            b["stated"], b["mood"] = bool(b.get("mood")), situation.read(beats, k, wounds, foes, f"{scene.get('title') or ''}. {scene.get('context') or ''}")
+        elif kind in ("special", "shoot", "finish") and b.get("result") not in ("block", "miss") and target:
+            wounds[b.get("shield") or target] = 2
+        elif kind in ("hurt", "fall") and who:
+            wounds[who] = 2
+        elif kind == "heal":
+            wounds.pop(who, None)
+        elif kind == "act" and b.get("doing") == "tend":
+            wounds.pop(target, None)
+    return beats
 
 
 GREET = re.compile(r"bái kiến|tham kiến|ra mắt|bái tạ|đa tạ|cáo từ|cáo lui|kính chào|khấu kiến|tuân (lệnh|mệnh)|vâng lệnh|(đệ tử|con|đồ nhi|vãn bối|tại hạ|thuộc hạ) (xin )?(kính )?chào|chào (sư|thầy|tiền bối|chưởng môn|đại nhân)")
@@ -472,18 +501,25 @@ def next_weapons(weapons: dict, scene: dict) -> dict:
     sore = relapses(beats)
     for n, b in enumerate(beats):
         who, kind, target = b.get("who"), b.get("type"), b.get("target")
+        if who and kind in ("enter", "heal"):  # truyện cho sống lại
+            out.pop(who + DEAD, None)
         if who and kind in RISE:
             out.pop(who + POSE, None)
             out.pop(who + HONOR, None)
         if kind == "fight":
             out[FIGHTS] = out.get(FIGHTS, 0) + 1
+            if b.get("mood"):
+                out[craft.LOG] = [*out.get(craft.LOG, []), _skill(b, out)][-12:]
         if who and target and kind in ("fight", "shoot", "special", "finish") and target != who:
             out.pop(target + POSE, None)
             out.pop(target + HONOR, None)
             if kind == "fight":
-                hurt(target, 1, 0, None)
+                if not (b.get("stated") and b["mood"] in situation.GENTLE):  # dừng tay đúng lúc thì không ai bị thương
+                    hurt(target, 1, 0, None)
             elif kind == "finish":
                 hurt(target, 3, 0, "down")
+                if b.get("death"):
+                    out[target + DEAD] = b["death"]
             elif kind == "shoot" and b.get("result") == "hit" or kind == "special" and b.get("result") != "block":
                 foe, group = lambda x: x + FOE in out, [b.get("shield") if kind == "special" and b.get("shield") else target]
                 if b.get("area") and foe(who) != foe(target):
@@ -574,8 +610,12 @@ class Director:
         S.hill = terrain.make(key, f"{place}{weapons.get(VIEW, 0)}") if key != "image" and "deep" not in art else None  # cùng nơi, cùng góc nhìn thì cùng địa thế
         S.rain = 1 if scene.get("rain") or key == "harbor" else 0
         self.honor = {k[:-1]: v for k, v in weapons.items() if k.endswith(HONOR)}  # ai đang quỳ trước ai thì cứ hướng mặt về người đó
+        self.dead: set[str] = {k[:-1] for k in weapons if k.endswith(DEAD)}  # người đã chết thì không bao giờ gượng dậy
+        self.enlisted = 0  # đã có bao nhiêu vai quần chúng chạy vào cảnh này
         self.asleep: set[str] = set()  # ai đang ngủ lúc mở cảnh
         self.fights = int(weapons.get(FIGHTS) or 0)  # trận thứ mấy của phim
+        self.log = list(weapons.get(craft.LOG) or [])  # những kỹ năng dàn dựng đã dùng trong phim
+        self.lofty = False  # nơi này có được bay lên đánh không
         self.fresh: set[str] = set()  # ai vừa bị thương ngay trong cảnh này mà chưa ho ra máu
         self.dips: dict[str, list] = {}  # ai đang ngâm tay xuống nước
         self.marks: dict[str, float] = {}  # bước -> mốc đẹp nhất để làm khung truyện tranh
@@ -670,11 +710,11 @@ class Director:
                         if a.lane[-1][1]:
                             a.lane.append((self.t, 0))
                 handler(b)
-                if b.get("type") in ("fight", "special", "shoot", "finish"):  # vừa đánh nhau thì ai cũng thủ thế
+                if b.get("type") in ("fight", "special", "shoot", "finish", "mob"):  # vừa đánh nhau thì ai cũng thủ thế
                     for who in (b.get("who"), b.get("target")):
                         self._hold(who, start, "guard")
                 self._mark(b, start, hits, cams)
-                if b.get("type") in ("fight", "special", "shoot", "finish", "awaken", "pet") or b.get("type") == "wait" and b.get("sound") == "thunder":
+                if b.get("type") in ("fight", "special", "shoot", "finish", "awaken", "pet", "mob") or b.get("type") == "wait" and b.get("sound") == "thunder":
                     S.gusts.append((start, self.t - 20))
         for who, item in (self.scene.get("held") or {}).items():
             if who in self.on and self.on[who].xk[0][0] <= 0 and busy.get(who, 1e9) > 6:
@@ -708,7 +748,7 @@ class Director:
         if end <= start or not b.get("id"):
             return
         q = start + (end - start) * {"say": .5, "narrate": .5, "enter": .8, "leave": .35, "fall": .75, "get_up": .85, "kneel": .85}.get(kind, .6)
-        if kind in ("fight", "finish") and len(self.S.HIT) > hits:
+        if kind in ("fight", "finish", "mob") and len(self.S.HIT) > hits:
             q = self.S.HIT[-1][0] + (.3 if kind == "fight" else 11)
         elif kind == "special":
             q = end - 46 - 22
@@ -728,7 +768,7 @@ class Director:
         a.hold = [(0, self._own_hold(who))]
         self.S.add(a)
         self.on[who] = a
-        self.state[who] = self.weapons.get(who + POSE, "stand") if t <= 0 else "stand"
+        self.state[who] = ("down" if who in self.dead else self.weapons.get(who + POSE, "stand")) if t <= 0 else "stand"
         if self.state[who] == "sleep":
             self.state[who] = "down"
             self.asleep.add(who)
@@ -742,6 +782,11 @@ class Director:
         a.upright = who in self.honor
         if self.state[who] == "kneel":
             a.act(0, ("seated" if who in (self.scene.get("seated") or []) and a.wound[-1][1] < 2 else "kneel", 0), bl=1)
+        elif self.state[who] == "down" and who in self.dead:
+            a.act(0, ("front", 0), bl=1)
+            a.prone, a.eye = True, [(0, "closed")]
+            if self.weapons[who + DEAD] == "behead" and self.genre.blood:
+                a.sever = (-999, a.f(0))
         elif self.state[who] == "down":
             a.act(0, ("back", 0), bl=1)
             a.eye = [(0, "closed")]
@@ -874,7 +919,7 @@ class Director:
     def _bring(self, b):
         """Sắp ra đòn: món đang khoác lưng, giắt hông, giấu trong người thì lấy ra trước đã (kiếm có vỏ thì từng đòn tự lo lúc tuốt)."""
         kind, w = b.get("type"), self.weapons.get
-        who = {"fight": (b.get("who"), b.get("target")), "shoot": (b.get("who"),), "finish": (b.get("who"),), "train": (b.get("who"),),
+        who = {"fight": (b.get("who"), b.get("target")), "shoot": (b.get("who"),), "finish": (b.get("who"),), "mob": (b.get("who"),), "train": (b.get("who"),),
                "special": (b.get("who"),) if w(b.get("who")) in arms.MAGIC else ()}.get(kind, ())
         late = [self.on[x] for x in who if x in self.on and w(x) in arms.STOW and not self._armed(x)]
         for a in late:
@@ -929,7 +974,7 @@ class Director:
         """Người được nhắc tới mà chưa có mặt thì cho bước vào luôn."""
         self.late.pop(who, None)
         if who in self.on:
-            if self.state[who] != "stand":
+            if who not in self.dead and self.state[who] != "stand":
                 self.do_get_up({"who": who})
             return self.on[who]
         if who not in self.cast:
@@ -977,7 +1022,7 @@ class Director:
         """Trúng đòn mà chưa chết thì chống tay gượng lên một gối, ôm vết thương. Trả về lúc xong."""
         self.late.pop(who, None)
         a = self.on.get(who)
-        if a is None or self.state[who] != "down":
+        if a is None or self.state[who] != "down" or who in self.dead:
             return t
         end = a.act(t, *self._up_from(a, "kneel"), bl=9)
         a.eye.append((t, "normal"))
@@ -2312,12 +2357,18 @@ class Director:
         lofty = self.genre_id in (None, "wuxia", "fairy") and base(S.nen) not in INSIDE and not afar
         way, again, fell = duels.shape(self.fights, lofty, bool(afar)), bool(b.get("again")), 0
         self.fights += 1
+        play = _skill(b, self.weapons, self.log)
+        self.log.append(play)
+        self.lofty, way = lofty, play or way
         mid, half = (a.x(t0) + v.x(t0)) / 2, (230 if way in ("meteor", "cross") else max(125, afar / 2)) * np.sign(gap or 1)
         mid = float(np.clip(mid, self.limit[0] + abs(half), self.limit[1] - abs(half)))
+        if play in staging.STEADY:  # người mạnh hơn, người đang che chở thì đứng yên, đối thủ tự lao tới
+            half *= 2.4
+            mid = a.x(t0) + half
         far = max(abs(mid - half - a.x(t0)), abs(mid + half - v.x(t0)))
         glide = self.genre_id in COURTLY
         n = float(np.clip(far / 26, 10, 20) if glide else np.clip(far / 13, 8, 34))
-        for c in (a, v):
+        for c in ((v,) if play in staging.STEADY else (a, v)):
             if glide:  # lao vào trận bằng khinh công
                 self._soar(c, t0 + 4, t0 + 4 + n, 110 if far > 160 and base(S.nen) not in INSIDE else 0)
             else:
@@ -2331,7 +2382,9 @@ class Director:
         t, rounds = go + 12, (8 if afar else 10) if b.get("length") == "long" else 4 if afar else 5
         both = self.weapons.get(a.id) in BLADES and self.weapons.get(v.id) in BLADES and not afar
         long = rounds > 6
-        if way in ("meteor", "cross"):
+        if play:
+            end, fell = staging.PLAY[play](self, go, a, v, long, again)
+        elif way in ("meteor", "cross"):
             t = duels.passes(self, go, a, v, 4 if long and way == "cross" else 2)
         if way == "meteor":  # lướt qua nhau hai lượt, (trận dài thì áp sát thêm một hồi,) rồi một người vút lên giáng chiêu xuống
             if long and both:
@@ -2349,7 +2402,7 @@ class Director:
                     t += 17
             ring = arenas.kind(self.scene.get("background") or "sunset", S.art, (self.scene.get("spot") or {}).get("floor")) if not S.arenas else None  # mỗi cảnh một lần, lần sau nhún lên tại chỗ
             fell = self._arena(t + 6, a, v, ring, again) if ring else self._aloft(t + 6, a, v, 4, again)
-        elif both:  # hai người cùng cầm gươm đao: quấn lấy nhau từ đầu tới cuối
+        elif both and not play:  # hai người cùng cầm gươm đao: quấn lấy nhau từ đầu tới cuối
             t = self._bout(go if way == "ground" else t, a, v, (12 if long else 7) if way == "ground" else 4, first=v if way == "ground" else a)
             t = self._clash(t + 6, a, v, True) + 11
         if fell:
@@ -2363,7 +2416,10 @@ class Director:
             duels.give_way(self, t0, end, a, v)
             self.last_speaker, self.t = None, end + 2
             return
-        for k in range(rounds - 1 if both else 0, rounds):
+        for k in range(rounds) if play else range(rounds - 1 if both else 0, rounds):
+            if play:  # đã diễn trọn theo tình thế
+                t = end - 26
+                break
             last = k == rounds - 1
             hitter, other = (a, v) if last or k == rounds - 2 else rng.choice([(a, v), (v, a)]) if k else (v, a)
             if last or k == rounds - 2:
@@ -2835,6 +2891,15 @@ class Director:
         self.last_speaker = None
         self.t = at + 40
 
+    def do_mob(self, b):
+        """Một người dẹp cả toán quần chúng."""
+        a, crew = self._need(b.get("who")), b.get("crew")
+        if a is None or crew not in self.cast or crew == a.id:
+            return
+        self._bars(0)
+        self.t = extras.fight(self, a, crew, int(np.clip(b.get("shots") or 3, 1, extras.MOST)), b.get("death"))
+        self.last_speaker = None
+
     def do_finish(self, b):
         """Đòn quyết định: có kiếm thì lướt qua một nhát, tay không thì đá bay."""
         a, v = self._pair(b)
@@ -2848,6 +2913,12 @@ class Director:
         self._cam_wide(t, True)
         S.sfx.append((t + 4, "drum", .6, 0))
         self._clear(t, a, v)
+        if b.get("death"):
+            self.dead.add(v.id)
+            end = deadly.strike(self, b, a, v, t)
+            if end:
+                self.last_speaker, self.t = None, end
+                return
         d = a.f(t)
         if self.weapons.get(a.id) in BLADES:
             a.play(t, "02_09", 160, 182, .75, bl=8)

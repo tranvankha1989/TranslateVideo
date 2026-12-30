@@ -55,6 +55,8 @@ class NV(Actor):
         s.aims = []
         s.sore = None  # từ lúc nào vết thương ở cánh tay toạc ra
         s.prone = False  # đang nằm sấp (True) hay nằm ngửa
+        s.sever = None  # (lúc nào, văng về phía nào): đầu đã rời khỏi thân, xem deadly.py và loose()
+        s.fore = []  # (từ, tới): vẽ đè lên người kia, để thân che khúc kiếm đâm qua
         s.ice = None  # [từ lúc nào, tới lúc nào] bị băng khoá chân
         s.reach = []  # (từ, tới, tay nào, chỗ cần với tới theo thời gian): cầm, đưa, chỉ trỏ
         s.looks = []  # (từ, tới, góc): cúi hay ngẩng đầu nhìn vật đang nói tới
@@ -795,18 +797,41 @@ def flexing(c, p, q):
     return -.17 * np.tanh(whip * 1.3) + .012 * np.sin(q / 15), .16 * np.tanh(push * .9) - .010 * np.sin(q / 15 + .9)
 
 
+def loose(c, q):
+    """Cái đầu đã rời khỏi thân đang ở đâu: (cổ, đỉnh) trong thế giới, None là vẫn liền."""
+    if c.sever is None or q < c.sever[0]:
+        return None
+    t0, way = c.sever
+    if t0 < -900:  # đã nằm đó từ cảnh trước
+        x, half = c.x(q) + way * 120 * c.k, np.array([way * 22 * c.k, 4])
+        return np.array([x, 22 * c.k]) - half, np.array([x, 22 * c.k]) + half
+    p = c.at(t0, False)
+    axis, mid = p[HEAD] - p[NECK], (p[HEAD] + p[NECK]) / 2
+    long, rest = float(np.linalg.norm(axis)), 22 * c.k
+    drop = max(0, min(q - t0, 34) - 7)  # lặng một thoáng rồi mới trượt xuống
+    y = max(rest, mid[1] + 6.5 * drop - .62 * drop * drop)
+    x = mid[0] + way * (3 * min(q - t0, 7) / 7 + 14 * drop * (1 - drop / 70))
+    lean = np.arctan2(axis[0], axis[1]) + way * 1.9 * float(ss(drop / 22))
+    half = np.array([np.sin(lean), np.cos(lean)]) * long / 2
+    return np.array([x, y]) - half, np.array([x, y]) + half
+
+
 def man(im, v, c, p, i, q0, mono=None, mouth=0):
     k = c.k
     z = v.z * k
     w = 19 * z
     q = [v.p(*a) for a in p]
     fx = c.f(q0)
+    off = loose(c, q0) if c.sever else None
+    if off:  # đầu đã rời khỏi thân: đầu vẽ theo đường rơi riêng, thân vẽ theo dáng
+        head = p.copy()
+        head[NECK], head[HEAD] = off
     H = last(c.hats, q0)
     worn = bool(c.look.get("gear")) or c.look.get("cape_style") == "royal"
     yaw = min(1., (abs(c.turn(q0)) - EDGE) / (1 - EDGE))  # 1 = nhìn nghiêng, 0 = đang xoay ngang qua, quay thẳng mặt ra trước
     A = None
     if worn:
-        A = gear.anchors(v, c, p, i, fx, *(measure(v, p, k, fx, c.look) if c.look.get("body_image") else ()))
+        A = gear.anchors(v, c, p, i, fx, *(measure(v, head if off else p, k, fx, c.look) if c.look.get("body_image") else ()))
         A.ht = A.ht * (.86 + .14 * yaw)
         gear.draw(im, A, "back", mono, c.rim)
     if c.cape is not None:
@@ -818,7 +843,7 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     form = (last(c.awake, q0) or {}).get("image")  # hình riêng của hình thái
     if c.look.get("body_image"):
         face = None if form or mono else expression(c, i, q0, mouth)
-        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0), wear, yaw, flexing(c, p, q0))
+        draw_puppet(im, v, p, k, fx, form or c.look["body_image"], c.look.get("joints"), mono, c.look.get("cape"), face, i if c.windy and not mono else None, "" if mono else gripping(c, q0), wear, yaw, flexing(c, p, q0), [v.p(*a) for a in off] if off else None)
         return
     u = U(p[HEAD] - p[NECK])
     u = np.array([u[0], -u[1]])
@@ -826,6 +851,10 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
     if t @ np.array([fx, 0]) < 0 and u[1] < 0:
         t = -t
     h = np.array(q[HEAD])
+    if off:
+        h = np.array(v.p(*off[1]))
+        u = U(off[1] - off[0]) * [1, -1]
+        t = np.array([-u[1], u[0]]) * fx
     r = 31 * z
     b = h + u * 9 * z
     ln = last(c.hair, q0)
@@ -847,7 +876,8 @@ def man(im, v, c, p, i, q0, mono=None, mouth=0):
                 poly(im, [L[j], L[j + 1], Rr[j + 1], Rr[j]], c.look["scarf"] if j % 3 else tuple(k_ * 0.85 for k_ in c.look["scarf"]))
         limb(im, q[NECK], q[CHEST], q[HIP], C, w * 1.12 + ex)
         leg(near[1], C)
-        line(im, q[NECK], h, C, w + ex)
+        if not off:
+            line(im, q[NECK], h, C, w + ex)
         circ(im, h, r + ex / 2, C)
         if c.cape is not None and not mono and not ps:  # cổ áo choàng
             nk = np.array(q[NECK]) + u * 3 * z
@@ -1249,7 +1279,7 @@ def _stage(S, i):
     f = weather.behind(S, f, i)
     if S.props and not ring:
         things.draw(S, f, v, q)
-    vis = sorted((c for c in S.nv if last(c.vis, q)), key=lambda c: (any(t0 <= q < t1 and h != "own" for t0, t1, h, _ in c.palms) - any(t0 <= q < t1 and h == "own" for t0, t1, h, _ in c.palms), last(c.lane, q)))  # người đặt tay lên vai bạn thì vẽ sau
+    vis = sorted((c for c in S.nv if last(c.vis, q)), key=lambda c: (any(t0 <= q < t1 and h != "own" for t0, t1, h, _ in c.palms) - any(t0 <= q < t1 and h == "own" for t0, t1, h, _ in c.palms), any(t0 <= q < t1 for t0, t1 in c.fore), last(c.lane, q)))  # người đặt tay lên vai bạn thì vẽ sau
     if ring:
         vis = [c for c in vis if c in ring["who"]]
     Ps = {id(c): c.at(q) for c in vis}

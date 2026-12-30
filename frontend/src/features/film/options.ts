@@ -1,4 +1,4 @@
-import type { Ambient, Act, Air, Angle, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon, FilmPet, PetSkill, FilmOverview } from "./types";
+import type { Ambient, Act, Air, Angle, Arrival, Background, BeatType, CharacterDraft, Doing, EffectStyle, Element, Emotion, Face, Death, FightMood, FilmBeat, FilmCharacter, FilmForm, FilmScene, Genre, Item, Known, Move, Mural, MusicCue, Obstacle, SceneInto, Sign, Sound, Weapon, FilmPet, PetSkill, FilmOverview } from "./types";
 
 export const BACKGROUNDS: Record<Background, string> = {
   sunset: "Vịnh đá hoàng hôn",
@@ -201,9 +201,11 @@ export function conditionOf(c: Pick<FilmCharacter, "condition" | "status">): Kno
 /** Gợi ý vai trò; người dùng gõ vai khác cũng được. */
 export const ROLE_IDEAS = [
   "Nhân vật chính", "Đồng đội", "Phản diện", "Nhân vật phụ", "Sư phụ", "Đệ tử", "Trùm cuối", "Đối thủ", "Người yêu",
-  "Người thân", "Kẻ bí ẩn", "Kẻ phản bội", "Tay sai", "Người qua đường",
+  "Người thân", "Kẻ bí ẩn", "Kẻ phản bội", "Tay sai", "Người qua đường", "Quần chúng", "Quần chúng phe phản diện",
 ];
 const OLD_ROLES: Record<string, string> = { main: "Nhân vật chính", ally: "Đồng đội", villain: "Phản diện", side: "Nhân vật phụ" };
+/** Vai quần chúng: một hình được nhân ra thành cả toán, khớp với extras.py. */
+export const isCrowd = (role: string) => /quần chúng|quân lính|(?<!\p{L})lính(?!\p{L})|binh sĩ|quân sĩ|lâu la/iu.test(role);
 export const roleName = (role: string) => OLD_ROLES[role] ?? role;
 
 export const ELEMENTS: Record<Element, { label: string; color: string }> = {
@@ -548,6 +550,7 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   shoot: { label: "Bắn / phóng", icon: "target" },
   special: { label: "Tung chưởng", icon: "bolt" },
   finish: { label: "Đòn quyết định", icon: "local_fire_department" },
+  mob: { label: "Dẹp toán quần chúng", icon: "groups" },
   fall: { label: "Ngã xuống", icon: "arrow_downward" },
   get_up: { label: "Đứng dậy", icon: "arrow_upward" },
   hurt: { label: "Bị thương", icon: "personal_injury" },
@@ -564,7 +567,7 @@ export const BEATS: Record<BeatType, { label: string; icon: string }> = {
   pet: { label: "Thú cưng ra tay", icon: "pets" },
 };
 
-export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "finish", "give", "act", "pet"];
+export const NEEDS_TARGET: BeatType[] = ["say", "fight", "shoot", "special", "finish", "give", "act", "pet", "mob"];
 export const DOINGS: Record<Doing, { label: string; say: (a: string, v: string) => string }> = {
   look: { label: "Nhìn quanh, cảnh giác", say: (a) => `${a} nhìn quanh` },
   search: { label: "Cúi xem dấu vết", say: (a) => `${a} cúi xem dấu vết` },
@@ -638,6 +641,13 @@ export const AMBIENT: Record<Ambient, { label: string; icon: string }> = {
   spooky: { label: "Rờn rợn", icon: "skull" },
 };
 export const AMBIENT_MOST = 3;
+/** Tình thế quyết định trận đánh được diễn thế nào, khớp với situation.py. */
+export const FIGHT_MOODS: Record<FightMood | "", string> = {
+  "": "Để app tự hiểu", even: "Ngang sức", test: "Thử sức, dừng đòn kịp lúc", crush: "Áp đảo", comeback: "Lội ngược dòng", guard: "Che chở người phía sau", fury: "Căm hận, đánh dồn", mercy: "Không nỡ xuống tay",
+};
+/** Đòn chí mạng, khớp với craft.ENDINGS. */
+export const DEATHS: Record<Death | "", string> = { "": "Bị đánh gục, vẫn sống", pierce: "Chết, bị đâm xuyên", behead: "Chết, bị chém đứt đầu", slain: "Chết, ngã xuống" };
+
 export const NO_ACTOR: BeatType[] = ["narrate", "wait"];
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
@@ -701,7 +711,8 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
     case "special": if (b.shield && b.result !== "block") return `${a} tung${skill} vào ${v}, ${name(b.shield)} lao ra đỡ thay`;
       if (b.area && b.result !== "block") return `${a} tung${skill} đánh trúng ${v} và cả nhóm`;
       return b.result === "block" ? `${a} tung${skill}, ${v} đỡ được` : `${a} tung${skill} trúng ${v}`;
-    case "finish": return `${a} ra đòn quyết định hạ ${v}`;
+    case "finish": return b.death ? `${a} ra đòn chí mạng, ${v} chết` : `${a} ra đòn quyết định hạ ${v}`;
+    case "mob": return `${a} ${b.death ? "hạ" : "đánh gục"} ${b.shots} ${v}`;
     case "fall": return `${a} ngã xuống`;
     case "get_up": return `${a} đứng dậy`;
     case "hurt": return `${a} bị thương, ho ra máu`;

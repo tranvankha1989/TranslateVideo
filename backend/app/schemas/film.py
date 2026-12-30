@@ -21,7 +21,7 @@ def _weapon(value: str) -> str:
 Color = str
 Weapon = Annotated[str, AfterValidator(_weapon)]
 BeatType = Literal["say", "narrate", "enter", "leave", "fight", "shoot", "special", "finish", "fall", "get_up",
-                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train", "give", "act", "pet"]  # pet: thú cưng của who tung chiêu form, result hit = đánh target, block = đỡ chiêu của target, trống = chữa cho target
+                   "kneel", "break_weapon", "get_weapon", "awaken", "calm_down", "wait", "hurt", "heal", "train", "give", "act", "pet", "mob"]  # pet: thú cưng của who tung chiêu form, result hit = đánh target, block = đỡ chiêu của target, trống = chữa cho target
 Emotion = Literal["normal", "calm", "angry", "sad", "scared", "surprised"]
 Hour = Literal["day", "dusk", "night"]
 Background = Literal["sunset", "dawn", "night", "harbor", "bamboo", "snow", "red", "abyss", "ruins", "storm",
@@ -194,6 +194,9 @@ class FilmBeat(_Model):
     result: Optional[Literal["hit", "miss", "block"]] = None
     shots: int = Field(default=5, ge=1, le=10)
     length: Literal["short", "long"] = "short"
+    mood: Optional[Literal["even", "test", "crush", "comeback", "guard", "fury", "mercy"]] = None  # tình thế của trận "fight"; trống thì app tự hiểu theo câu chuyện
+    death: Optional[Literal["pierce", "behead", "slain"]] = None  # "mob": có ghi là hạ sát cả toán, trống là chỉ đánh gục. "finish": truyện định cho target chết ngay ở đây, và chết kiểu gì; trống là chỉ bị đánh gục
+    # "mob": who đánh dẹp shots người của vai quần chúng target
     seconds: float = Field(default=1.2, ge=.3, le=6)
     sound: Optional[Sound] = None  # tiếng động vang lên trong khoảng lặng
     how: Optional[Literal["sword", "sky", "blink", "leap"]] = None  # cách tới/đi: ngự kiếm, từ trời, dịch chuyển, khinh công; trống là đi bộ

@@ -44,7 +44,7 @@ def scene_pace(project: FilmProject, scene: FilmScene) -> Beat:
     return Beat(talk, lull, act, best)
 
 
-FIGHTS = {"fight", "special", "shoot", "finish", "awaken", "break_weapon", "pet"}
+FIGHTS = {"fight", "mob", "special", "shoot", "finish", "awaken", "break_weapon", "pet"}
 
 
 def abrupt(scene: FilmScene) -> tuple[str, str] | None:
