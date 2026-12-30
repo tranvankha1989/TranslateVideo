@@ -11,7 +11,7 @@ from .draw import U
 from .puppet import decode, paste
 
 VIEWS = ("flat", "edge", "near", "far", "sheath")
-THICK = 1.4  # dày hơn tỉ lệ thật một chút cho hợp với nét đậm của người que
+THICK = 1.4  # dày hơn tỉ lệ thật một chút cho hợp với nét đậm của phim
 KINDS = tuple(k for k in arms.SHEATH if k not in arms.LIMP)  # món có chuôi, chắn tay và vỏ; nhuyễn kiếm phải uốn được nên app tự vẽ
 WIDE = 1000  # bề ngang giữ lại của mỗi hình, đủ nét cho cận cảnh
 

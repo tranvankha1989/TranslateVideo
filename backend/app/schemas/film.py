@@ -1,7 +1,7 @@
 """
 app/schemas/film.py
 ───────────────────
-Schema cho tính năng Làm phim người que: dự án → nhân vật + các tập → phân cảnh → từng bước.
+Schema cho tính năng Làm phim anime: dự án → nhân vật + các tập → phân cảnh → từng bước.
 """
 from typing import Annotated, Literal, Optional
 from uuid import uuid4

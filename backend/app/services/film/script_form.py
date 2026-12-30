@@ -176,7 +176,7 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
     now = "\n\n".join(scene_text(project, s, i) for i, s in enumerate(episode.scenes, 1)) if revise else ""
     task = (f"Sửa kịch bản Tập {k + 1} ở dưới theo yêu cầu, rồi trả về TRỌN kịch bản đã sửa. Cảnh nào không cần sửa thì chép lại y nguyên.\nYÊU CẦU SỬA: {idea or 'viết lại lời thoại cho tự nhiên, trọn ý, đúng tình cảnh và tính cách; câu nào ngớ ngẩn hay lạc đề thì thay hẳn; giữ nguyên diễn biến'}"
             if now else f"Viết kịch bản Tập {k + 1}.\nÝ TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc ở dưới' if episode.source.strip() else 'bạn tự nghĩ: một chuyện mới, có lý, làm chuyện còn dang dở tiến thêm một bước')}")
-    return f"""Bạn là biên kịch phim hoạt hình người que Việt Nam. {task}
+    return f"""Bạn là biên kịch phim hoạt hình anime Việt Nam. {task}
 
 PHIM: {project.name}
 THỂ LOẠI: {genre.name}. {genre.guide}

@@ -1,4 +1,4 @@
-"""Bút vẽ của phim người que: nét, lửa, tia lửa, khói, chùm sáng, chữ, nền nhiều lớp."""
+"""Bút vẽ của phim: nét, lửa, tia lửa, khói, chùm sáng, chữ, nền nhiều lớp."""
 
 import os
 from functools import lru_cache

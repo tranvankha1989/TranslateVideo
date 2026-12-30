@@ -361,7 +361,7 @@ ${have.join("\n")}
 }
 
 /** Mẫu để đưa cho ChatGPT, Gemini… viết hồ sơ nhân vật mà app đọc được ngay. weapons: tên các món đang có trong kho. */
-export const characterPrompt = (film: FilmOverview, wish: string, weapons: string[]) => `Viết hồ sơ nhân vật cho phim người que của tôi.
+export const characterPrompt = (film: FilmOverview, wish: string, weapons: string[]) => `Viết hồ sơ nhân vật cho phim hoạt hình anime của tôi. Nhân vật là người, có mặt mũi, tóc, da, quần áo rõ ràng, không phải người que.
 ${castBrief(film, wish)}
 Trả lời ĐÚNG mẫu dưới đây, mỗi nhân vật một khối, các khối cách nhau một dòng trống.
 Giữ nguyên tên mục trước dấu hai chấm, mỗi mục viết trên một dòng (riêng Kỹ năng thì mỗi kỹ năng một dòng), không thêm mục khác.
@@ -398,7 +398,7 @@ Vai trò: Nhân vật chính
 Giới tính: Nam
 Vóc dáng: Người lớn
 Tính cách: Chính trực, lì lợm, thương sư phụ, trọng bạn bè.
-Ngoại hình: Thân xanh đen, băng trán trắng có hai dải bay phía sau, khăn quàng xám ngắn ở cổ.
+Ngoại hình: Tóc đen búi cao, mắt xanh lam, băng trán trắng có hai dải bay phía sau, áo võ xanh đen, khăn quàng xám ngắn ở cổ, ủng đen.
 Cách xưng hô: Gọi Kiếm Tôn Vô Danh là sư phụ, xưng con. Với Tiểu Hỏa: xưng tôi, gọi cậu.
 Tình trạng hiện tại: Khỏe mạnh, đang luyện kiếm trên đảo cùng sư phụ, chưa thức tỉnh.
 Vũ khí: Trường kiếm
@@ -513,12 +513,12 @@ export function drawingPrompt(c: FilmCharacter): string {
     forms.length > 0 && `Kỹ năng: ${forms.map((f) => formName(f) + (f.describe ? ` (${f.describe})` : "")).join("; ")}`,
   ].filter(Boolean);
   const rows = [0, 3, 6].map((i, n) => `Hàng ${n + 1}: ${FACE_ORDER.slice(i, i + 3).map((k) => FACES[k].draw).join(" | ")}.`);
-  return `Vẽ MỘT tấm hình ngang tỉ lệ 3:2 làm bộ hình cho nhân vật phim người que của tôi.
+  return `Vẽ MỘT tấm hình ngang tỉ lệ 3:2 làm bộ hình cho nhân vật phim hoạt hình anime của tôi.
 
 NHÂN VẬT
 ${about.join("\n")}
 
-PHONG CÁCH: người que hoạt hình 2D, đầu tròn to, thân và tay chân thon gọn, viền đậm sắc nét, màu phẳng, ít bóng. Cả người và khuôn mặt quay chếch sang PHẢI.
+PHONG CÁCH: anime Nhật 2D, nét mực đen dứt khoát, tô màu mảng phẳng với một lớp bóng. Nhân vật là NGƯỜI thật dáng anime: mặt có mắt, mũi, miệng, có tóc, da màu tự nhiên (trừ khi phần Ngoại hình tả khác), quần áo có nếp gấp; tay chân có cơ bắp, bàn tay đủ ngón; người cao khoảng năm lần cái đầu. TUYỆT ĐỐI không vẽ người que, không vẽ đầu tròn trơn. Cả người và khuôn mặt quay chếch sang PHẢI.
 
 BỐ CỤC
 1) Một phần ba bên TRÁI: đúng MỘT hình toàn thân từ đầu tới chân, cao gần hết tấm hình, đứng thẳng, hai tay dang chéo xuống khoảng 45 độ không chạm thân, hai chân đứng tách nhau, vẻ mặt bình thường. Tay không, không vũ khí, không áo choàng, không hiệu ứng sức mạnh.
@@ -679,13 +679,16 @@ export function newScene(after?: FilmScene): FilmScene {
   };
 }
 
+/** Hình đang dùng của nhân vật, trống là chưa có hình nào. */
+export const pictureOf = (c: FilmCharacter) => (c.look.mode === "head" ? c.look.head_image : c.look.mode === "body" ? c.look.body_image : null);
+
 /** Để trống giọng: app tự chọn giọng hợp với nhân vật lúc lưu. */
 export function newCharacter(index: number): FilmCharacter {
   const colors = ["#1c2032", "#5a1430", "#1f5a4a", "#6a4a1c", "#3a2f78", "#7a2f1c"];
   return {
     id: newId("nv"), name: "", personality: "", appearance: "", address: "", status: "", role: "", gender: "", condition: "", weapon: "none",
     look: {
-      mode: "design", size: "adult", color: colors[index % colors.length], hat: false, hair: "none", hair_color: "#dedee6",
+      mode: "body", size: "adult", color: colors[index % colors.length], hat: false, hair: "none", hair_color: "#dedee6",
       beard: false, scarf: null, head_image: null, body_image: null,
       cape: null, cape_style: null, cape_trim: null, gear: [], awake_image: null, forms: [], joints: {}, faces: {}, angles: {}, angles_of: null,
     },

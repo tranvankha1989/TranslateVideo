@@ -1,14 +1,9 @@
 import React, { useState, useEffect } from "react";
 import {
-  Brush,
-  Server,
-  CloudLightning,
   CheckCircle2,
   AlertTriangle,
   Wifi,
   ExternalLink,
-  Layers,
-  Music,
   Cloud,
   HardDrive,
   Folder,
@@ -24,33 +19,18 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { DrawHosts } from "@/features/film/components/DrawMachines";
+import { GpuPanel } from "@/features/machines/GpuPanel";
 import { cn } from "@/lib/utils";
-import { useTTSStore, type TestGpuResult } from "@/store/useTTSStore";
-import { API_BASE_URL } from "@/constants/api";
+import { useTTSStore } from "@/store/useTTSStore";
 
 export const HardwareTab: React.FC = () => {
   const {
-    hardwareConfig,
-    fetchHardwareSettings,
-    updateHardwareSettings,
-    testRemoteGpuConnection,
-    isLoadingHardware,
     syncStatus,
     checkStorageStatus,
     isSyncing,
     syncAllToCloud,
     fetchFromCloud,
   } = useTTSStore();
-
-  const [useRemoteGpu, setUseRemoteGpu] = useState(false);
-  const [isShared, setIsShared] = useState(false); // đọc giọng bằng máy của Nhạc AI
-  const [remoteUrl, setRemoteUrl] = useState("");
-  const [concurrency, setConcurrency] = useState(2);
-  const [hfToken, setHfToken] = useState("");
-  const [showHfToken, setShowHfToken] = useState(false);
-  const [isCheckingHf, setIsCheckingHf] = useState(false);
-  const [hfCheck, setHfCheck] = useState<{ ok: boolean; account?: string; is_pro?: boolean; error?: string } | null>(null);
 
   // Cloud Sync
   const [isCloudSyncEnabled, setIsCloudSyncEnabled] = useState(false);
@@ -76,8 +56,6 @@ export const HardwareTab: React.FC = () => {
   const [isBrowsingDir, setIsBrowsingDir] = useState(false);
 
   // Test and Save States
-  const [isTesting, setIsTesting] = useState(false);
-  const [testResult, setTestResult] = useState<TestGpuResult | null>(null);
   const [isTestingCloud, setIsTestingCloud] = useState(false);
   const [cloudTestResult, setCloudTestResult] = useState<{
     mongo_ok: boolean;
@@ -94,13 +72,7 @@ export const HardwareTab: React.FC = () => {
     r2AccessKeyId.trim(), r2SecretAccessKey.trim(), r2BucketName.trim(), r2PublicUrl.trim(),
   ]);
   const [savedCloudForm, setSavedCloudForm] = useState<string | null>(null);
-  const isDirty =
-    useRemoteGpu !== hardwareConfig.use_remote_gpu ||
-    isShared !== !!hardwareConfig.remote_gpu_shared ||
-    remoteUrl.trim() !== (hardwareConfig.remote_gpu_url || "") ||
-    concurrency !== (hardwareConfig.remote_concurrency || 2) ||
-    !!hfToken.trim() ||
-    (savedCloudForm !== null && cloudForm !== savedCloudForm);
+  const isDirty = savedCloudForm !== null && cloudForm !== savedCloudForm;
 
   const fetchOutputDirInfo = async () => {
     try {
@@ -144,47 +116,10 @@ export const HardwareTab: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchHardwareSettings();
     checkStorageStatus();
     fetchCloudSyncSettings();
     fetchOutputDirInfo();
-  }, [fetchHardwareSettings, checkStorageStatus]);
-
-  useEffect(() => {
-    if (hardwareConfig) {
-      setUseRemoteGpu(hardwareConfig.use_remote_gpu);
-      setIsShared(!!hardwareConfig.remote_gpu_shared);
-      setRemoteUrl(hardwareConfig.remote_gpu_url || "");
-      setConcurrency(hardwareConfig.remote_concurrency || 2);
-    }
-  }, [hardwareConfig]);
-
-  const handleRunPingTest = async () => {
-    const trimmed = isShared ? null : remoteUrl.trim();
-    if (trimmed === "") {
-      toast.error("Vui lòng nhập đường dẫn Cloud GPU URL trước khi kiểm tra!");
-      return;
-    }
-
-    setIsTesting(true);
-    setTestResult(null);
-    try {
-      const res = await testRemoteGpuConnection(trimmed);
-      setTestResult(res);
-      if (res.ok) {
-        toast.success(
-          `Kết nối thành công tới ${res.provider || "Cloud GPU"} (${res.gpu_name})!`,
-        );
-      } else {
-        toast.error(res.error || "Không thể kết nối tới Cloud GPU.");
-      }
-    } catch (err: any) {
-      setTestResult({ ok: false, error: err.message || "Lỗi kiểm tra" });
-      toast.error("Kiểm tra kết nối thất bại.");
-    } finally {
-      setIsTesting(false);
-    }
-  };
+  }, [checkStorageStatus]);
 
   const saveOutputDir = async (dirPath: string, autoSave: boolean) => {
     setIsSavingOutputDir(true);
@@ -333,50 +268,7 @@ export const HardwareTab: React.FC = () => {
     }
   };
 
-  // Hugging Face Token (ô nhập không bao giờ hiện token đã lưu; để trống khi Lưu = giữ token cũ)
-  const handleCheckHfToken = async () => {
-    setIsCheckingHf(true);
-    setHfCheck(null);
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/settings/hardware/check-hf-token`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hf_token: hfToken.trim() || null }),
-      });
-      setHfCheck(await res.json());
-    } catch (e: any) {
-      setHfCheck({ ok: false, error: `Lỗi kiểm tra token: ${e.message}` });
-    } finally {
-      setIsCheckingHf(false);
-    }
-  };
-
-  const handleClearHfToken = async () => {
-    const ok = await updateHardwareSettings({
-      use_remote_gpu: useRemoteGpu,
-      remote_gpu_url: remoteUrl.trim(),
-      remote_gpu_shared: isShared,
-      remote_concurrency: concurrency,
-      hf_token: "",
-    });
-    if (ok) {
-      setHfToken("");
-      setHfCheck(null);
-      toast.success("Đã xóa Hugging Face Token.");
-    } else {
-      toast.error("Không thể xóa Hugging Face Token.");
-    }
-  };
-
-  const handleSaveHardware = async () => {
-    if (useRemoteGpu && isShared && !hardwareConfig.music_worker_url) {
-      toast.error("Chưa có máy Nhạc AI. Vào Tạo nhạc, bấm Máy chủ để thêm máy trước!");
-      return;
-    }
-    if (useRemoteGpu && !isShared && !remoteUrl.trim()) {
-      toast.error("Vui lòng nhập đường dẫn URL của Cloud GPU Worker!");
-      return;
-    }
+  const handleSaveCloud = async () => {
     if (isCloudSyncEnabled && !mongoUri.trim()) {
       toast.error(
         "Vui lòng nhập chuỗi kết nối MongoDB URI khi bật lưu dữ liệu lên cloud!",
@@ -386,15 +278,6 @@ export const HardwareTab: React.FC = () => {
 
     setIsSaving(true);
     try {
-      const hwSuccess = await updateHardwareSettings({
-        use_remote_gpu: useRemoteGpu,
-        remote_gpu_url: remoteUrl.trim(),
-        remote_gpu_shared: isShared,
-        remote_concurrency: concurrency,
-        hf_token: hfToken.trim() ? hfToken.trim() : undefined,
-      });
-      if (hwSuccess && hfToken.trim()) setHfToken("");
-
       const syncRes = await fetch(
         "http://localhost:8000/api/settings/cloud-sync",
         {
@@ -414,7 +297,7 @@ export const HardwareTab: React.FC = () => {
       );
 
       if (syncRes.ok) setSavedCloudForm(cloudForm);
-      if (hwSuccess && syncRes.ok) {
+      if (syncRes.ok) {
         const syncData = await syncRes.json().catch(() => ({}));
         await checkStorageStatus();
         if (isCloudSyncEnabled) {
@@ -429,15 +312,13 @@ export const HardwareTab: React.FC = () => {
             );
           }
         } else {
-          toast.success("Đã lưu cấu hình GPU & Chế độ Cục bộ (Local Mode)!");
+          toast.success("Đã lưu. Dữ liệu nằm trên máy này.");
         }
-      } else if (!syncRes.ok) {
+      } else {
         const errJson = await syncRes.json().catch(() => null);
         toast.error(
           `Không thể lưu Cloud Sync: ${errJson?.detail || "Lỗi máy chủ " + syncRes.status}`,
         );
-      } else {
-        toast.error("Không thể lưu cấu hình vào file .env.");
       }
     } catch (err: any) {
       toast.error(`Lỗi: ${err.message}`);
@@ -448,395 +329,7 @@ export const HardwareTab: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* Card chọn Engine */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Option 1: GPU Cục Bộ */}
-        <div
-          onClick={() => setUseRemoteGpu(false)}
-          className={`p-5 rounded-3xl border transition-all cursor-pointer relative flex flex-col justify-between ${
-            !useRemoteGpu
-              ? "bg-primary/10 border-primary/50 shadow-xl shadow-primary/5 ring-1 ring-primary/20"
-              : "bg-surface-variant/30 hover:bg-surface-variant/50 border-white/5 opacity-75 hover:opacity-100"
-          }`}
-        >
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
-                    !useRemoteGpu
-                      ? "bg-primary text-black font-bold shadow-md shadow-primary/20"
-                      : "bg-white/10 text-on-surface"
-                  }`}
-                >
-                  <Server className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-on-surface text-base flex items-center gap-2">
-                    GPU Cục Bộ Trên Máy
-                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      Offline 100%
-                    </span>
-                  </h3>
-                </div>
-              </div>
-              {!useRemoteGpu && (
-                <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
-              )}
-            </div>
-
-            <ul className="text-xs text-on-surface-variant space-y-1.5 pt-2">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                Chạy hoàn toàn ngoại tuyến, không cần mạng Internet.
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                Không phụ thuộc vào Google Colab hay đường truyền mạng.
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                Sử dụng VGA rời NVIDIA hoặc CPU.
-              </li>
-            </ul>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] text-on-surface-variant">
-            <span>Trạng thái:</span>
-            <span className="font-mono text-emerald-400">
-              {hardwareConfig.cuda_available
-                ? `CUDA Sẵn Sàng (${hardwareConfig.cuda_vram_gb || 4} GB VRAM)`
-                : "CPU Mode"}
-            </span>
-          </div>
-        </div>
-
-        {/* Option 2: Cloud GPU */}
-        <div
-          onClick={() => setUseRemoteGpu(true)}
-          className={`p-5 rounded-3xl border transition-all cursor-pointer relative flex flex-col justify-between ${
-            useRemoteGpu
-              ? "bg-primary/10 border-primary/50 shadow-xl shadow-primary/5 ring-1 ring-primary/20"
-              : "bg-surface-variant/30 hover:bg-surface-variant/50 border-white/5 opacity-75 hover:opacity-100"
-          }`}
-        >
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
-                    useRemoteGpu
-                      ? "bg-primary text-black font-bold shadow-md shadow-primary/20"
-                      : "bg-white/10 text-on-surface"
-                  }`}
-                >
-                  <CloudLightning className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-on-surface text-base flex items-center gap-2">
-                    Cloud GPU Từ Xa
-                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-primary/20 text-primary border border-primary/30">
-                      Tesla T4 / A100
-                    </span>
-                  </h3>
-                </div>
-              </div>
-              {useRemoteGpu && (
-                <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
-              )}
-            </div>
-
-            <ul className="text-xs text-on-surface-variant space-y-1.5 pt-2">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                Dùng card đồ hoạ trên Kaggle, Modal, Google Colab hoặc Hugging Face.
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                Máy tính của bạn hoàn toàn mát mẻ, không tốn tài nguyên.
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                Tốc độ xử lý chuẩn Studio 32 steps siêu mượt mà.
-              </li>
-            </ul>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] text-on-surface-variant">
-            <span>Yêu cầu:</span>
-            <span className="font-mono text-primary">Cần mạng & bật máy từ xa</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Cấu hình chi tiết Cloud GPU */}
-      {useRemoteGpu && (
-        <div className="p-6 rounded-3xl bg-surface-variant/20 border border-white/10 space-y-5">
-          <div>
-            <h3 className="text-sm font-bold text-on-surface flex items-center gap-2">
-              <Wifi className="w-4 h-4 text-primary" />
-              Máy GPU Để Đọc Giọng
-            </h3>
-            <p className="text-xs text-on-surface-variant mt-0.5">
-              Dùng cho đọc giọng, bóc phụ đề và tách nhạc nền.
-            </p>
-          </div>
-
-          <div role="radiogroup" aria-label="Máy GPU để đọc giọng" className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {[
-              { shared: false, icon: Server, title: "GPU riêng", text: "Dùng Hugging Face hoặc Google Colab, tùy bạn chọn. Tạo nhạc và đọc giọng chạy cùng lúc được." },
-              { shared: true, icon: Music, title: "Dùng chung với Nhạc AI", text: "Đọc giọng bằng chính máy GPU đang tạo nhạc, không cần bật thêm máy." },
-            ].map(({ shared, icon: Icon, title, text }) => (
-              <button
-                key={title}
-                type="button"
-                role="radio"
-                aria-checked={isShared === shared}
-                onClick={() => {
-                  setIsShared(shared);
-                  setTestResult(null);
-                }}
-                className={cn(
-                  "p-4 rounded-2xl border text-left flex items-start gap-3 transition-colors cursor-pointer",
-                  isShared === shared
-                    ? "bg-primary/10 border-primary/50 ring-1 ring-primary/25"
-                    : "bg-surface-variant/20 hover:bg-surface-variant/40 border-white/5",
-                )}
-              >
-                <span
-                  className={cn(
-                    "w-8 h-8 rounded-xl flex items-center justify-center shrink-0",
-                    isShared === shared ? "bg-primary text-black" : "bg-white/10 text-on-surface",
-                  )}
-                >
-                  <Icon className="w-4 h-4" />
-                </span>
-                <span className="space-y-1">
-                  <span className="block font-bold text-sm text-on-surface">{title}</span>
-                  <span className="block text-xs text-on-surface-variant leading-relaxed">{text}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              value={isShared ? hardwareConfig.music_worker_url || "" : remoteUrl}
-              onChange={(e) => setRemoteUrl(e.target.value)}
-              readOnly={isShared}
-              aria-label={isShared ? "Địa chỉ máy Nhạc AI" : "Địa chỉ máy GPU riêng"}
-              placeholder={
-                isShared
-                  ? "Chưa có máy Nhạc AI: vào Tạo nhạc, bấm Máy chủ để thêm"
-                  : "Dán link Hugging Face Space, ngrok hoặc Cloudflare"
-              }
-              className="flex-1 bg-surface-container-lowest/80 border border-white/10 rounded-2xl px-4 py-3 text-xs sm:text-sm text-on-surface font-mono placeholder:text-on-surface-variant/40 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-all"
-            />
-
-            <button
-              type="button"
-              onClick={handleRunPingTest}
-              disabled={isTesting || !(isShared ? hardwareConfig.music_worker_url : remoteUrl.trim())}
-              className="px-6 py-3 rounded-2xl bg-primary/20 hover:bg-primary/30 border border-primary/40 text-primary font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shrink-0 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-md"
-            >
-              {isTesting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Đang kiểm tra...
-                </>
-              ) : (
-                <>
-                  <Wifi className="w-4 h-4" />
-                  Kiểm tra kết nối
-                </>
-              )}
-            </button>
-          </div>
-
-          {isShared && (
-            <ul className="text-xs text-on-surface-variant leading-relaxed space-y-1 list-disc pl-4">
-              <li>Địa chỉ và mật khẩu lấy từ Tạo nhạc → Máy chủ, muốn đổi thì đổi ở đó.</li>
-              <li>
-                Bài hát được ưu tiên: máy có một GPU thì phải đợi bài hát xong mới đọc giọng được. Máy có hai GPU
-                (Kaggle T4 x2) chỉ phải đợi khi cả hai cùng tạo nhạc.
-              </li>
-              <li>
-                Máy Nhạc AI tạo từ bản app cũ chưa biết đọc giọng. Với Modal, vào Máy chủ bấm Tạo GPU lại một lần; với
-                Kaggle hoặc Colab, chạy notebook bản mới; với Hugging Face, cài lại Space.
-              </li>
-              <li>Lần đọc đầu tiên phải chờ máy khởi động, có thể mất vài phút. Máy Modal tính tiền theo thời gian chạy.</li>
-            </ul>
-          )}
-
-          {!isShared && <div className="flex items-center justify-between text-xs pt-1">
-            <a
-              href="https://colab.research.google.com/github/tranvankha1989/VoxCPM-TTS/blob/main/notebooks/OmniVoice_Colab_T4.ipynb"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-primary hover:text-primary-hover underline underline-offset-4 font-medium transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Mở Google Colab Notebook (T4 16GB)
-            </a>
-
-            <span className="text-[11px] text-on-surface-variant">
-              💡 Nhớ bấm <strong>Play (Run)</strong> trên Google Colab trước khi
-              kiểm tra
-            </span>
-          </div>}
-
-          {/* Hugging Face Token của người dùng: GPU Online (ZeroGPU) tính theo hạn mức tài khoản này thay vì khách ẩn danh */}
-          {!isShared && <div className="space-y-2.5 pt-1">
-            <div>
-              <h4 className="text-xs font-bold text-on-surface flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-primary" />
-                Hugging Face Token (khuyên dùng với Hugging Face Space)
-              </h4>
-              <p className="text-[11px] text-on-surface-variant mt-0.5 leading-relaxed">
-                Có token thì GPU Online được tính theo hạn mức tài khoản Hugging Face của bạn thay vì khách ẩn danh
-                (ít phút GPU hơn). Tạo miễn phí tại huggingface.co/settings/tokens, chọn quyền Read.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="relative flex-1">
-                <input
-                  type={showHfToken ? "text" : "password"}
-                  value={hfToken}
-                  onChange={(e) => {
-                    setHfToken(e.target.value);
-                    setHfCheck(null);
-                  }}
-                  placeholder={
-                    hardwareConfig?.hf_token_set
-                      ? `Đã lưu token (${hardwareConfig.hf_token_hint}) - nhập token mới để thay`
-                      : "hf_xxxxxxxxxxxxxxxxxxxx"
-                  }
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="w-full bg-surface-container-lowest/80 border border-white/10 rounded-2xl pl-4 pr-11 py-3 text-xs sm:text-sm text-on-surface font-mono placeholder:text-on-surface-variant/50 focus:outline-none focus:border-primary transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowHfToken((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface cursor-pointer"
-                  title={showHfToken ? "Ẩn token" : "Hiện token"}
-                >
-                  {showHfToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={handleCheckHfToken}
-                disabled={isCheckingHf || (!hfToken.trim() && !hardwareConfig?.hf_token_set)}
-                className="px-5 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-on-surface font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {isCheckingHf ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                Kiểm tra token
-              </button>
-              {hardwareConfig?.hf_token_set && (
-                <button
-                  type="button"
-                  onClick={handleClearHfToken}
-                  className="px-5 py-3 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-300 font-semibold text-xs sm:text-sm transition-all cursor-pointer"
-                >
-                  Xóa token
-                </button>
-              )}
-            </div>
-            {hfCheck && (
-              <p className={cn("text-[11px] font-medium", hfCheck.ok ? "text-emerald-300" : "text-rose-300")}>
-                {hfCheck.ok
-                  ? `Token hợp lệ: tài khoản ${hfCheck.account}${hfCheck.is_pro ? " (PRO)" : " (miễn phí)"}.` +
-                    (hfToken.trim() ? " Bấm Lưu để áp dụng." : "")
-                  : hfCheck.error}
-              </p>
-            )}
-          </div>}
-
-          {/* Kết nối thành công chỉ báo bằng thông báo nhỏ ở góc (toast); khung này chỉ hiện khi lỗi */}
-          {testResult && !testResult.ok && (
-            <div
-              className={`p-4 rounded-2xl border flex items-start gap-3 text-xs sm:text-sm animate-in fade-in duration-200 ${
-                testResult.ok
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                  : "bg-rose-500/10 border-rose-500/30 text-rose-300"
-              }`}
-            >
-              {testResult.ok ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              )}
-              <div className="flex-1 space-y-1">
-                <div className="font-bold flex items-center justify-between">
-                  <span>
-                    {testResult.ok
-                      ? "🎉 Máy chủ Cloud GPU đang trực tuyến & sẵn sàng!"
-                      : "❌ Không thể kết nối tới máy chủ"}
-                  </span>
-                  {testResult.ping_ms && (
-                    <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-white/10">
-                      Ping: {testResult.ping_ms} ms
-                    </span>
-                  )}
-                </div>
-                {testResult.ok ? (
-                  <p className="text-xs opacity-90 font-mono">
-                    {testResult.provider} — Card: {testResult.gpu_name} (
-                    {testResult.vram_total_gb} GB VRAM)
-                  </p>
-                ) : (
-                  <p className="text-xs opacity-90">{testResult.error}</p>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs border-t border-white/5">
-            <div>
-              <span className="text-on-surface font-semibold flex items-center gap-2">
-                <Layers className="w-4 h-4 text-primary" />
-                Số luồng tổng hợp song song (Concurrency):
-              </span>
-              <p className="text-[11px] text-on-surface-variant mt-0.5">
-                Số đoạn câu gửi đồng thời lên GPU T4 (mặc định 2 luồng là tối ưu
-                nhất).
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {[1, 2, 3, 4].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setConcurrency(n)}
-                  className={`w-9 h-9 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
-                    concurrency === n
-                      ? "bg-primary text-black shadow-md shadow-primary/20 scale-105"
-                      : "bg-surface-container-lowest/80 text-on-surface-variant hover:text-on-surface hover:bg-white/10 border border-white/5"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="p-6 rounded-3xl bg-surface-variant/20 border border-white/10 space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-on-surface flex items-center gap-2">
-            <Brush className="w-4 h-4 text-primary" />
-            Máy GPU Để Vẽ Phim
-          </h3>
-          <p className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-            App gọi Kaggle trước, không được thì sang Modal. Cả hai không được thì app hỏi bạn có muốn vẽ trên máy này không.
-          </p>
-        </div>
-        <DrawHosts />
-      </div>
+      <GpuPanel />
 
       {/* Section 2: Đồng Bộ Đám Mây & Dữ Liệu */}
       <div className="p-6 rounded-3xl bg-surface-variant/20 border border-white/10 space-y-5">
@@ -1390,7 +883,7 @@ export const HardwareTab: React.FC = () => {
           <span className="text-sm text-on-surface">Bạn có thay đổi chưa lưu</span>
           <button
             type="button"
-            onClick={handleSaveHardware}
+            onClick={handleSaveCloud}
             disabled={isSaving}
             className="px-4 min-h-10 rounded-lg bg-primary text-black font-semibold text-sm hover:brightness-110 disabled:opacity-50 cursor-pointer"
           >
@@ -1398,34 +891,6 @@ export const HardwareTab: React.FC = () => {
           </button>
         </div>
       )}
-
-      {/* Nút Lưu & Áp Dụng */}
-      <div className="flex items-center justify-between pt-4 border-t border-white/10">
-        <span className="text-xs text-on-surface-variant font-mono">
-          {isLoadingHardware
-            ? "Đang đồng bộ..."
-            : "Tự động cập nhật file backend/.env khi lưu"}
-        </span>
-
-        <button
-          type="button"
-          onClick={handleSaveHardware}
-          disabled={isSaving}
-          className="px-8 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-black font-bold text-sm flex items-center gap-2 shadow-xl shadow-primary/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-        >
-          {isSaving ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Đang lưu cấu hình...
-            </>
-          ) : (
-            <>
-              <Save className="w-4 h-4" />
-              Lưu & Áp Dụng Thay Đổi
-            </>
-          )}
-        </button>
-      </div>
     </div>
   );
 };

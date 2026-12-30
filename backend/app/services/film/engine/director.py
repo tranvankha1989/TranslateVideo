@@ -95,7 +95,7 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
         look.update(body_image=str(files_dir / L["body_image"]), joints=L.get("joints") or {}, scarf=None, hat=False,
                     faces={k: _file(files_dir, v) for k, v in (L.get("faces") or {}).items() if _file(files_dir, v)})
     look["gear"] = [{**g, "col": bgr(*_rgb(g.get("color") or gear.GEAR[g["kind"]][1]))} for g in L.get("gear") or []
-                    if look.get("body_image") or g["kind"] not in ("hat", "scarf")]  # người que đã có nón và khăn riêng
+                    if look.get("body_image") or g["kind"] not in ("hat", "scarf")]  # nhân vật không có hình đã có nón và khăn riêng
     look["arts"] = L.get("arts") or {}
     mate = L.get("pet") or {}
     look["pet"] = {**mate, "image": _file(files_dir, mate.get("image"))} if _file(files_dir, mate.get("image")) else None

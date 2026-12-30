@@ -2,28 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { filmApi } from "../api";
-import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, isSummon, MAX_FORMS, moveOf, MOVES, newForm, petSkillName, ROLE_IDEAS, roleName, SUMMONS } from "../options";
+import { conditionOf, CONDITIONS, EFFECT_STYLES, ELEMENTS, fillCharacter, formName, isSummon, MAX_FORMS, moveOf, MOVES, newForm, petSkillName, pictureOf, ROLE_IDEAS, roleName, SUMMONS } from "../options";
 import type { CharacterDraft, EffectStyle, Element, FilmCharacter, FilmForm, FilmLook, FilmOverview, Move } from "../types";
 import { AngleSheet } from "./AngleSheet";
 import { CharacterSheet } from "./CharacterSheet";
 import { CharacterReader } from "./ImportCharacters";
 import { JointEditor } from "./JointEditor";
+import { NoPicture } from "./NoPicture";
 import { PetEditor } from "./PetEditor";
-import { Btn, Check, Field, Icon, inputClass, Modal, Select } from "./ui";
+import { Btn, Field, Icon, inputClass, Modal, Select } from "./ui";
 import { WeaponPicker } from "./WeaponPicker";
 import { GearEditor } from "./GearEditor";
 import { SummonPicture } from "./SummonPicture";
 import { VoicePicker } from "./VoicePicker";
 
-const MODES = [
-  { id: "design", label: "Thiết kế trong app", icon: "palette", hint: "Chọn màu, nón, tóc, khăn" },
-  { id: "head", label: "Gắn hình vào đầu", icon: "face", hint: "Tải khuôn mặt bạn vẽ" },
-  { id: "body", label: "Hình vẽ toàn thân", icon: "accessibility_new", hint: "App cho hình của bạn cử động" },
-] as const;
 const ELEMENT_NAMES = Object.fromEntries(Object.entries(ELEMENTS).map(([k, v]) => [k, v.label])) as Record<Element, string>;
 const STYLE_OPTIONS = (Object.keys(EFFECT_STYLES) as EffectStyle[]).map((value) => ({ value, label: EFFECT_STYLES[value] }));
 const ICON = "icon:";
-const HAIR = { none: "Không tóc", white: "Tóc xoã", spiky: "Tóc dựng", top: "Tóc búi", fire: "Tóc lửa" };
 
 interface CharacterEditorProps {
   film: FilmOverview;
@@ -37,7 +32,7 @@ interface CharacterEditorProps {
 }
 
 export function CharacterEditor({ film, projectId, character, isNew, narration, onClose, onSaved }: CharacterEditorProps) {
-  const [c, setC] = useState(character);
+  const [c, setC] = useState<FilmCharacter>(() => (character.look.mode === "design" ? { ...character, look: { ...character.look, mode: "body" } } : character));
   const [preview, setPreview] = useState("");
   const [found, setFound] = useState<CharacterDraft[]>([]); // đọc được nhiều người: chờ chọn
   const [filling, setFilling] = useState(false);
@@ -75,6 +70,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
     latest.current = { c, shown };
   });
   useEffect(() => {
+    if (!pictureOf(latest.current.c)) return;
     let stopped = false;
     const id = setTimeout(async () => {
       setDrawing(true);
@@ -96,14 +92,19 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
   const upload = async (f: File | undefined, awake?: string) => {
     if (!f) return;
     const icon = awake?.startsWith(ICON) ? awake.slice(ICON.length) : "";
-    const kind = icon ? "icon" : look.mode === "body" ? "body" : "head";
+    const kind = icon ? "icon" : look.mode === "head" && awake !== undefined ? "head" : "body";
     setBusy(awake === undefined ? "upload" : `awake${awake}`);
     try {
       const { file: name } = await filmApi.upload(projectId, kind, f);
       if (icon) setForm(icon, { icon: name });
       else if (awake) setForm(awake, { image: name });
       else if (awake === "") setLook({ awake_image: name });
-      else setLook(kind === "body" ? { body_image: name, joints: {}, faces: {} } : { head_image: name });
+      else {
+        setLook({
+          mode: "body", body_image: name, joints: {}, faces: {},
+          ...(look.mode === "head" && { awake_image: null, forms: look.forms.map((x) => ({ ...x, image: null })) }), // hình theo khuôn mặt cũ không khớp hình toàn thân
+        });
+      }
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -172,7 +173,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
     }
   };
 
-  const image = look.mode === "head" ? look.head_image : look.mode === "body" ? look.body_image : null;
+  const image = pictureOf(c);
 
   return (
     <Modal
@@ -189,8 +190,9 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="flex flex-col gap-4 lg:sticky lg:top-0 self-start w-full">
           <div className="relative aspect-[1280/600] rounded-xl overflow-hidden border border-white/10 bg-surface-dim">
-            {preview && <img src={preview} alt="Hình xem thử nhân vật: đứng, đánh, chạy" className="size-full object-cover" />}
-            {drawing && (
+            {image && preview && <img src={preview} alt="Hình xem thử nhân vật: đứng, đánh, chạy" className="size-full object-cover" />}
+            {!image && <NoPicture />}
+            {image && drawing && (
               <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-3 py-1 text-xs text-white">
                 <Icon name="progress_activity" className="animate-spin text-base" /> Đang vẽ
               </span>
@@ -242,7 +244,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
               <textarea rows={3} className={inputClass} value={c.personality} maxLength={600} placeholder="Ví dụ: nóng nảy, giữ lời" onChange={(e) => set({ personality: e.target.value })} />
             </Field>
             <Field label="Ngoại hình" hint="Dùng để viết câu lệnh vẽ. Bỏ trống thì AI tự thiết kế.">
-              <textarea rows={2} className={inputClass} value={c.appearance} maxLength={600} placeholder="Ví dụ: thân xanh đen, băng trán trắng, khăn quàng xám" onChange={(e) => set({ appearance: e.target.value })} />
+              <textarea rows={2} className={inputClass} value={c.appearance} maxLength={600} placeholder="Ví dụ: tóc đen búi cao, mắt xanh, áo võ xanh đen, khăn quàng xám" onChange={(e) => set({ appearance: e.target.value })} />
             </Field>
             <Field label="Cách xưng hô" hint="Biên kịch AI dựa vào đây để không gọi lẫn lộn giữa các tập.">
               <textarea rows={3} className={inputClass} value={c.address} maxLength={600} placeholder="Ví dụ: xưng ta, gọi sư phụ xưng con" onChange={(e) => set({ address: e.target.value })} />
@@ -263,38 +265,15 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
             <h3 className="text-sm font-semibold text-on-surface">Hình nhân vật</h3>
             <CharacterSheet projectId={projectId} character={c} onApply={setLook} />
             {look.mode === "body" && image && <AngleSheet projectId={projectId} character={c} onApply={setLook} />}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={look.mode === m.id}
-                  onClick={() => m.id !== look.mode && setLook({ mode: m.id, awake_image: null, forms: look.forms.map((f) => ({ ...f, image: null })) })}
-                  className={cn(
-                    "flex flex-col gap-1 rounded-xl border p-3 text-left cursor-pointer",
-                    look.mode === m.id ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/5 hover:bg-white/10",
-                  )}
-                >
-                  <Icon name={m.icon} className="text-primary" />
-                  <span className="text-sm font-medium text-on-surface">{m.label}</span>
-                  <span className="text-xs text-on-surface-variant">{m.hint}</span>
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
+              <Btn icon="upload" tone={image ? "soft" : "primary"} busy={busy === "upload"} onClick={() => file.current?.click()}>
+                {look.mode === "head" ? "Đổi sang hình toàn thân" : image ? "Đổi hình khác" : "Tải hình lên"}
+              </Btn>
+              <span className="text-xs text-on-surface-variant flex-1 min-w-48 leading-relaxed">
+                Hình anime toàn thân, đứng thẳng, nền trắng hoặc trong suốt. App tự bỏ nền.
+              </span>
             </div>
-
-            {look.mode !== "design" && (
-              <div className="flex flex-wrap items-center gap-3">
-                <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
-                <Btn icon="upload" tone={image ? "soft" : "primary"} busy={busy === "upload"} onClick={() => file.current?.click()}>
-                  {image ? "Đổi hình khác" : "Tải hình lên"}
-                </Btn>
-                <span className="text-xs text-on-surface-variant flex-1 min-w-48 leading-relaxed">
-                  {look.mode === "body"
-                    ? "Hình vẽ một người đứng thẳng, nền trắng hoặc trong suốt. App tự bỏ nền."
-                    : "Hình khuôn mặt nhìn sang phải, nền trắng hoặc trong suốt. App tự bỏ nền."}
-                </span>
-              </div>
-            )}
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <Field label="Vóc dáng">
@@ -303,26 +282,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
               <Field label="Vũ khí lúc đầu phim">
                 <WeaponPicker value={c.weapon} onChange={(weapon) => set({ weapon })} />
               </Field>
-              {look.mode !== "body" && (
-                <Color label="Màu người" value={look.color} onChange={(color) => setLook({ color })} />
-              )}
             </div>
-            {look.mode !== "body" && (
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                {look.mode === "design" && (
-                  <Field label="Tóc">
-                    <Select value={look.hair} options={HAIR} onChange={(hair) => setLook({ hair })} />
-                  </Field>
-                )}
-                {look.mode === "design" && look.hair !== "none" && look.hair !== "fire" && (
-                  <Color label="Màu tóc" value={look.hair_color} onChange={(hair_color) => setLook({ hair_color })} />
-                )}
-                <Check checked={look.hat} onChange={(hat) => setLook({ hat })}>Đội nón</Check>
-                {look.mode === "design" && <Check checked={look.beard} onChange={(beard) => setLook({ beard })}>Có râu</Check>}
-                <Check checked={!!look.scarf} onChange={(on) => setLook({ scarf: on ? "#c23a3a" : null })}>Khăn choàng</Check>
-                {look.scarf && <Color label="Màu khăn" value={look.scarf} onChange={(scarf) => setLook({ scarf })} />}
-              </div>
-            )}
             <GearEditor character={c} onChange={setLook} />
             <PetEditor projectId={projectId} episodes={film.episodes} pet={look.pet} playing={busy.startsWith("play") ? busy.slice(4) : ""} onPlay={(s) => void playSkill(s, petSkillName(s))} onChange={(pet) => setLook({ pet })} />
           </section>
@@ -333,7 +293,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
               Mỗi kỹ năng là một hình thái, có màu và hiệu ứng riêng. Trước khi thức tỉnh, nhân vật dùng hình thường ở trên.
               Trong truyện tranh, thêm khung "Thức tỉnh / đổi hình thái" vào lúc bạn muốn.
             </p>
-            {!!look.forms.length && look.mode !== "design" && image && (
+            {!!look.forms.length && image && (
               <div className="flex flex-wrap items-center gap-3">
                 <Btn icon="upload" busy={busy === "awake"} onClick={() => pickAwake("")}>
                   {look.awake_image ? "Đổi hình có dấu ấn" : "Tải hình có dấu ấn"}
@@ -390,7 +350,7 @@ export function CharacterEditor({ film, projectId, character, isNew, narration, 
                   <Btn icon="visibility" disabled={f.id === shown} onClick={() => setShown(f.id)}>{f.id === shown ? "Đang xem" : "Xem thử"}</Btn>
                   <Btn icon="add_reaction" busy={busy === `awake${ICON}${f.id}`} onClick={() => pickAwake(ICON + f.id)}>{f.icon ? "Đổi biểu tượng" : "Tải biểu tượng"}</Btn>
                   {f.icon && <Btn icon="close" onClick={() => setForm(f.id, { icon: null })}>Bỏ biểu tượng</Btn>}
-                  {look.mode !== "design" && image && (
+                  {image && (
                     <Btn icon="upload" busy={busy === `awake${f.id}`} onClick={() => pickAwake(f.id)}>{f.image ? "Đổi hình riêng" : "Tải hình riêng"}</Btn>
                   )}
                   {f.image && <Btn icon="close" onClick={() => setForm(f.id, { image: null })}>Bỏ hình riêng</Btn>}

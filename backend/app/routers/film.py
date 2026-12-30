@@ -1,7 +1,7 @@
 """
 app/routers/film.py
 ───────────────────
-API Làm phim người que theo dự án: nhân vật, kịch bản, truyện tranh, dựng từng cảnh, ghép tập.
+API Làm phim anime theo dự án: nhân vật, kịch bản, truyện tranh, dựng từng cảnh, ghép tập.
 """
 import asyncio
 import os
@@ -53,11 +53,7 @@ from app.services.film.engine.puppet import DEFAULT_JOINTS, save_clean_png
 from app.services.film.manager import film_manager
 from app.services.film.sample import sample_project
 from app.services.film.store import FilmError
-from app.routers.settings.env_helper import update_env_file
-from app.services.film.draw import hosts as draw_hosts
-from app.services.film.draw import local as draw_local
 from app.services.film.voices import default_voices, read_line
-from app.services.music.worker_client import normalize_worker_url
 from app.services.film.writer import Writer
 from app.services.folder_dialog import pick_folder
 
@@ -800,45 +796,6 @@ def answer(job_id: str, req: AnswerRequest):
 
 
 # ── Máy vẽ khung hình ───────────────────────────────────────────────────────
-class DrawAddress(BaseModel):
-    url: str = Field(max_length=300)
-    key: Optional[str] = Field(default=None, max_length=200)
-
-
-def _draw_hosts(check: bool) -> dict:
-    """Hỏi Kaggle thật; Modal thì chỉ hỏi khi người dùng bấm, vì hỏi là bật máy và tính tiền."""
-    out = []
-    for kind in draw_hosts.ORDER:
-        host, state, reason = draw_hosts.Remote(kind), "off", ""
-        if not host.url:
-            state = "none"
-        elif kind == "modal" and not check:
-            state = "standby"
-        else:
-            try:
-                state = "installing" if host.health()["state"] == "installing" else "ready"
-            except draw_hosts.DrawOff as exc:
-                reason = str(exc)
-        out.append({"host": kind, "label": host.label, "url": host.url, "key_set": bool(host.key), "state": state, "reason": reason})
-    return {"hosts": out, "local": draw_local.status()}
-
-
-@router.get("/draw/hosts")
-def get_draw_hosts(check: bool = False):
-    return _draw_hosts(check)
-
-
-@router.put("/draw/hosts/{kind}")
-def set_draw_host(kind: Literal["kaggle", "modal"], req: DrawAddress):
-    url = normalize_worker_url(req.url)
-    key = req.key.strip() if req.key is not None else None
-    if any(c in url + (key or "") for c in "\r\n "):
-        raise HTTPException(400, "Địa chỉ hoặc mật khẩu có khoảng trắng thừa.")
-    name = f"DRAW_{kind.upper()}"
-    update_env_file({f"{name}_URL": url} | ({f"{name}_KEY": key} if key is not None else {}))
-    return _draw_hosts(False)
-
-
 @router.post("/projects/{pid}/draw/sample/{cid}")
 async def draw_sample(pid: str, cid: str):
     with friendly():

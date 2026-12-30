@@ -234,7 +234,7 @@ class NV(Actor):
         return now
 
     def root(s, t, p, h, lift=0):
-        """Bờ vai mà cánh tay mọc ra. lift = nhấc lên một chút với người que không có hình vẽ."""
+        """Bờ vai mà cánh tay mọc ra. lift = nhấc lên một chút với nhân vật không có hình vẽ."""
         if not s.build:
             return p[NECK] + [0, lift * s.k]
         a, d = s.build[2]["b" if h == "L" else "a"]

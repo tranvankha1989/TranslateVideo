@@ -8,8 +8,9 @@ import httpx
 
 from app.services.music import worker_client as wc
 
-LABELS = {"kaggle": "Kaggle", "modal": "Modal"}
-ORDER = ("kaggle", "modal")
+LABELS = {"kaggle": "Kaggle", "modal": "Modal", "huggingface": "Hugging Face"}
+KINDS = tuple(LABELS)  # mọi máy app nhớ địa chỉ
+ORDER = ("kaggle", "modal")  # thứ tự gọi khi vẽ phim
 HEALTH_SECONDS = {"kaggle": 12.0, "modal": wc.MODAL_COLD_START_TIMEOUT}  # Modal phải bật máy khi được gọi
 INSTALL_WAIT = 12 * 60   # máy vừa bật còn đang cài phần vẽ: đợi tối đa chừng này
 PICTURE_WAIT = 20 * 60   # một hình, kể cả lúc xếp hàng sau bài hát
@@ -46,7 +47,7 @@ def remember(updates: dict[str, str]) -> dict[str, str]:
     more, old = {}, wc.MusicWorkerClient()
     new = wc.MusicWorkerClient(updates.get("MUSIC_WORKER_URL", old.base_url), updates.get("MUSIC_WORKER_KEY", old.key))
     for c in (old, new):
-        if c.configured and c.host in ORDER:
+        if c.configured and c.host in KINDS:
             more |= {f"DRAW_{c.host.upper()}_URL": c.base_url, f"DRAW_{c.host.upper()}_KEY": c.key}
     return updates | more
 

@@ -195,7 +195,8 @@ async def music_worker_health(force: bool = False):
 
 def _save_film_modal(got: dict[str, str]) -> None:
     """Cài Modal từ trang Làm phim: chỉ để dành cho phần vẽ, máy tạo nhạc đang chọn giữ nguyên (trừ khi chính nó cũng là Modal)."""
-    if not MusicWorkerClient().is_modal:
+    music = MusicWorkerClient()
+    if music.configured and not music.is_modal:
         got = {"DRAW_MODAL_URL": got["MUSIC_WORKER_URL"], "DRAW_MODAL_KEY": got["MUSIC_WORKER_KEY"]}
         update_env_file(got)
     else:

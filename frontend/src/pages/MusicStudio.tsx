@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useMusicStore } from "@/store/useMusicStore";
 import { CustomTab, IdeaTab } from "@/features/music/components/ComposeTabs";
-import { MusicWorkerSettings } from "@/features/music/components/MusicWorkerSettings";
+import { GeminiKeys } from "@/features/music/components/GeminiKeys";
+import { GpuPanel } from "@/features/machines/GpuPanel";
 import { hostLabel, openKaggle } from "@/features/music/utils";
 import { musicApi } from "@/features/music/api";
 import { TrackCard } from "@/features/music/components/TrackCard";
@@ -293,7 +294,7 @@ export default function MusicStudio() {
           aria-modal="true"
           aria-label="Cài đặt máy chủ tạo nhạc"
         >
-          <div className="w-full max-w-lg relative animate-in fade-in zoom-in-95">
+          <div className="w-full max-w-3xl relative animate-in fade-in zoom-in-95">
             <button
               type="button"
               onClick={() => setShowSettings(false)}
@@ -302,7 +303,10 @@ export default function MusicStudio() {
             >
               <span className="material-symbols-outlined text-[20px]">close</span>
             </button>
-            <MusicWorkerSettings onSaved={() => setShowSettings(false)} className="bg-surface shadow-2xl" />
+            <div className="bg-surface rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto flex flex-col gap-4">
+              <GpuPanel />
+              <GeminiKeys />
+            </div>
           </div>
         </div>
       )}

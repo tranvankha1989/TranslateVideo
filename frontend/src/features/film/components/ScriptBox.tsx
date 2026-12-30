@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useDraft } from "@/hooks/useDraft";
 import { cn } from "@/lib/utils";
-import { formatSeconds, lengthOptions } from "../options";
+import { formatSeconds, lengthOptions, pictureOf } from "../options";
 import type { EpisodeView, FilmJob, ScriptDraft } from "../types";
 import { DebutPicker } from "./DebutPicker";
 import { SceneryButton, SceneryNotice } from "./FilmScenery";
@@ -52,6 +52,8 @@ export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, on
     setMinutes(value);
     onLength(Number(value));
   };
+  const script = JSON.stringify(episode.scenes);
+  const faceless = project.characters.filter((c) => !pictureOf(c) && script.includes(c.id)).map((c) => c.name); // có trong tập mà chưa có hình
   const review = episode.review;
   const general = review?.notes.filter((n) => !n.scene_id) ?? [];
 
@@ -151,6 +153,11 @@ export function ScriptBox({ view, job, onSource, onLength, onWrite, onReview, on
               <Btn tone="ghost" icon="restart_alt" disabled={!!job} onClick={() => setRewriting(true)}>Viết lại cả tập</Btn>
             </div>
           </div>
+          {!!faceless.length && (
+            <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-relaxed text-amber-100">
+              Chưa có hình: {faceless.join(", ")}. Vào trang phim, mở từng người rồi tải hình anime lên trước khi dựng.
+            </p>
+          )}
           <SceneryNotice places={view.unpainted} projectId={project.id} aspect={project.aspect} onChanged={onScenery} />
           <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-3", short ? "border-amber-400/30 bg-amber-400/10" : "border-white/10 bg-white/5")}>
             <p className={cn("text-sm flex-1 min-w-56", short ? "text-amber-100" : "text-on-surface")}>

@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/constants/api";
 import { getGeminiKey } from "@/features/music/api";
 import { globalAudio } from "@/utils/audioCoordinator";
 import type {
-  DrawHost, DrawMachinesInfo, Related,
+  Related,
   AiAction, Arsenal, Aspect, CharacterDraft, EpisodeMemory, EpisodeView, FilmBase, FilmCard, FilmCharacter, FilmEpisode, FilmJob, FilmOverview, FilmSong, FilmVoice, FoundFilm, Genre, ImportPlan, PastEpisode, Picture, Point, SceneMusic, SceneryPlace, ScenerySlot, ScriptDraft, VoiceMode, VoiceSuggestion, Weapon, WeaponSuggestion,
 } from "./types";
 
@@ -44,7 +44,7 @@ const ep = (pid: string, eid: string) => `/projects/${pid}/episodes/${eid}`;
 
 export const filmApi = {
   list: () => request<FilmCard[]>("/projects"),
-  create: (body: { name?: string; story?: string; sample?: boolean; aspect?: Aspect; genre?: Genre; voice_mode?: VoiceMode; narrator?: FilmVoice; folder?: string }) => request<FilmOverview>("/projects", "POST", body),
+  create: (body: { name?: string; story?: string; aspect?: Aspect; genre?: Genre; voice_mode?: VoiceMode; narrator?: FilmVoice; folder?: string }) => request<FilmOverview>("/projects", "POST", body),
   get: (pid: string) => request<FilmOverview>(`/projects/${pid}`),
   update: (pid: string, body: Partial<Pick<FilmBase, "name" | "story" | "threads" | "narrator" | "voice_mode" | "aspect" | "genre" | "logo" | "outro">>) =>
     request<FilmOverview>(`/projects/${pid}`, "PUT", body),
@@ -167,8 +167,6 @@ export const filmApi = {
   jobs: () => request<FilmJob[]>("/jobs"),
   cancel: (id: string) => request<{ ok: boolean }>(`/jobs/${id}/cancel`, "POST"),
   answerJob: (id: string, answer: "local" | "retry" | "stop") => request<{ ok: boolean }>(`/jobs/${id}/answer`, "POST", { answer }),
-  drawMachines: () => request<DrawMachinesInfo>("/draw/hosts"),
-  setDrawMachine: (host: DrawHost["host"], url: string, key?: string) => request<DrawMachinesInfo>(`/draw/hosts/${host}`, "PUT", { url, key }),
   drawSample: (pid: string, cid: string) => request<FilmJob>(`/projects/${pid}/draw/sample/${cid}`, "POST"),
 
   read: (pid: string, text: string, voice: FilmVoice, emotion: string, take: number) =>

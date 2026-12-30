@@ -33,14 +33,14 @@ export default function FilmProjects() {
     });
   }, []);
 
-  const create = async (sample: boolean) => {
-    if (!sample && !name.trim()) {
+  const create = async () => {
+    if (!name.trim()) {
       toast.error("Hãy đặt tên cho phim.");
       return;
     }
-    setBusy(sample ? "sample" : "new");
+    setBusy("new");
     try {
-      const film = await filmApi.create(sample ? { sample } : { name, story, aspect, genre, voice_mode: mode, narrator, folder });
+      const film = await filmApi.create({ name, story, aspect, genre, voice_mode: mode, narrator, folder });
       navigate(`/film/${film.id}`);
     } catch (e) {
       toast.error((e as Error).message);
@@ -63,7 +63,7 @@ export default function FilmProjects() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-on-surface">Làm phim</h1>
-          <p className="text-sm text-on-surface-variant mt-1">Phim người que nhiều tập: duyệt kịch bản, xem truyện tranh, rồi mới dựng video.</p>
+          <p className="text-sm text-on-surface-variant mt-1">Phim anime nhiều tập: duyệt kịch bản, xem truyện tranh, rồi mới dựng video.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Btn icon="folder_open" onClick={() => setOpening(true)}>Mở phim từ thư mục</Btn>
@@ -76,11 +76,10 @@ export default function FilmProjects() {
         <section className="glass-card rounded-2xl border border-white/5 p-8 flex flex-col items-start gap-4">
           <h2 className="text-lg font-semibold text-on-surface">Chưa có phim nào</h2>
           <p className="text-sm text-on-surface-variant max-w-prose leading-relaxed">
-            Mở phim mẫu "Chiếc nón của sư phụ" để xem một tập hoàn chỉnh có sẵn nhân vật và kịch bản, rồi viết tiếp Tập 2.
+            Tạo phim, thêm nhân vật kèm hình anime của bạn, rồi viết kịch bản Tập 1.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Btn tone="primary" icon="movie" busy={busy === "sample"} onClick={() => create(true)}>Mở phim mẫu</Btn>
-            <Btn icon="add" onClick={() => setCreating(true)}>Làm phim của bạn</Btn>
+            <Btn tone="primary" icon="add" onClick={() => setCreating(true)}>Làm phim của bạn</Btn>
           </div>
         </section>
       )}
@@ -107,19 +106,15 @@ export default function FilmProjects() {
           </article>
         ))}
       </div>
-      {!!films?.length && (
-        <Btn tone="ghost" icon="movie" className="self-start" busy={busy === "sample"} onClick={() => create(true)}>Mở thêm phim mẫu</Btn>
-      )}
-
       {creating && (
         <Modal
           title="Phim mới"
           onClose={() => setCreating(false)}
-          footer={<Btn tone="primary" icon="arrow_forward" busy={busy === "new"} onClick={() => create(false)}>Tạo phim</Btn>}
+          footer={<Btn tone="primary" icon="arrow_forward" busy={busy === "new"} onClick={() => create()}>Tạo phim</Btn>}
         >
           <div className="flex flex-col gap-4">
             <Field label="Tên phim">
-              <input autoFocus className={inputClass} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create(false)} />
+              <input autoFocus className={inputClass} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} />
             </Field>
             <div className="flex flex-col gap-1">
               <span className="text-xs font-medium text-on-surface-variant">Khổ phim</span>

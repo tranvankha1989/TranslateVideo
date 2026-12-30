@@ -89,7 +89,7 @@ def setup(c, CLK, wind=0.0):
 
 
 def anchors(v, c, p, i, fx, head=None, radius=None, half=None):
-    """Các điểm neo trên màn hình. head, radius, half: đo từ hình vẽ của người dùng; trống là người que."""
+    """Các điểm neo trên màn hình. head, radius, half: đo từ hình vẽ của người dùng; trống là nhân vật không có hình."""
     z = v.z * c.k
     q = [np.array(v.p(*a)) for a in p]
     hu = U(q[HEAD] - q[NECK])
@@ -209,7 +209,7 @@ def flower(pen, A, g):
 
 
 def _face(A, g):
-    """Như _head nhưng gốc ở giữa hai mắt: hình vẽ nhìn gần thẳng và mắt thấp, người que nhìn nghiêng."""
+    """Như _head nhưng gốc ở giữa hai mắt: hình vẽ nhìn gần thẳng và mắt thấp, nhân vật không có hình nhìn nghiêng."""
     return _head(A, {**g, "x": g["x"] + (.12 if A.drawn else .3), "y": g["y"] - (.3 if A.drawn else -.02)})
 
 

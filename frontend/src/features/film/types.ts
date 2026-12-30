@@ -569,20 +569,6 @@ export interface DrawSample {
   seconds: number;
 }
 
-export interface DrawHost {
-  host: "kaggle" | "modal";
-  label: string;
-  url: string;
-  key_set: boolean;
-  state: "ready" | "installing" | "standby" | "off" | "none";
-  reason: string;
-}
-
-export interface DrawMachinesInfo {
-  hosts: DrawHost[];
-  local: LocalDraw;
-}
-
 /** Điều cần nhớ sau một tập để tập sau nối đúng. */
 export interface EpisodeMemory {
   characters: WrapUp["characters"];

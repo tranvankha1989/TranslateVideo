@@ -30,7 +30,7 @@ def _cut(f, a, b, w, cols, drip=0., z=1.):
 
 
 def paint(f, v, c, p, q, level, since):
-    """Vẽ lên người đang mang vết thương: ít nét mà rõ, vì người que nhỏ nên nhiều vết là thành bê bết.
+    """Vẽ lên người đang mang vết thương: ít nét mà rõ, vì nhân vật nhỏ nên nhiều vết là thành bê bết.
 
     1 = một vết xước ở tay | 2 = một vết chém ở ngực, máu rỉ khoé miệng | 3 = thêm vết ở chân, vết ngực dài hơn.
     `since` là lúc bị thương gần nhất, để máu chảy dài dần."""

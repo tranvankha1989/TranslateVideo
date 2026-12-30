@@ -10,12 +10,13 @@ import { DrawMachines } from "@/features/film/components/DrawMachines";
 import { FilmFrame } from "@/features/film/components/FilmFrame";
 import { FilmPlace } from "@/features/film/components/FilmPlace";
 import { FilmScenery } from "@/features/film/components/FilmScenery";
+import { NoPicture } from "@/features/film/components/NoPicture";
 import { ImportCharacters } from "@/features/film/components/ImportCharacters";
 import { ImportScript } from "@/features/film/components/ImportScript";
 import { ChooseWeapons } from "@/features/film/components/ChooseWeapons";
 import { Btn, Confirm, Field, Icon, inputClass } from "@/features/film/components/ui";
 import { FilmVoices } from "@/features/film/components/VoiceMode";
-import { conditionOf, CONDITIONS, newCharacter, roleName, WEAPONS } from "@/features/film/options";
+import { conditionOf, CONDITIONS, newCharacter, pictureOf, roleName, WEAPONS } from "@/features/film/options";
 import { cn } from "@/lib/utils";
 import type { EpisodeCard, FilmBase, FilmCharacter, FilmOverview, Known } from "@/features/film/types";
 
@@ -154,7 +155,8 @@ export default function FilmProject() {
             <article key={c.id} className="glass-card rounded-2xl border border-white/5 overflow-hidden flex flex-col">
               <button type="button" onClick={() => setEditing({ character: c, isNew: false })} className="text-left cursor-pointer flex-1 flex flex-col justify-start focus-visible:outline-2 focus-visible:outline-primary">
                 <div className="relative w-full aspect-[1280/600] bg-surface-dim">
-                  {faces[c.id] && <img src={faces[c.id]} alt={`Hình ${c.name}`} className={cn("size-full object-cover", conditionOf(c) === "dead" && "grayscale opacity-60")} />}
+                  {!pictureOf(c) && <NoPicture />}
+                  {pictureOf(c) && faces[c.id] && <img src={faces[c.id]} alt={`Hình ${c.name}`} className={cn("size-full object-cover", conditionOf(c) === "dead" && "grayscale opacity-60")} />}
                   <ConditionBadges character={c} unseen={!film.seen[c.id]?.length} className="absolute left-2 top-2 right-2" />
                 </div>
                 <div className="p-4 flex flex-col gap-1">

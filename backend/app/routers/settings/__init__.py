@@ -51,6 +51,7 @@ from app.routers.settings.ad_filter import (
 from app.routers.settings.feedback import (
     router as feedback_router,
 )
+from app.routers.settings.machines import router as machines_router
 from app.routers.settings.env_helper import (
     ENV_FILE,
     update_env_file,
@@ -60,6 +61,7 @@ router = APIRouter(prefix="/api/settings", tags=["Settings"])
 
 # Include all sub-routers
 router.include_router(hardware_router)
+router.include_router(machines_router)
 router.include_router(cloud_sync_router)
 router.include_router(storage_router)
 router.include_router(updater_router)

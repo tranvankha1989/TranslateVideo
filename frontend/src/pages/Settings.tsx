@@ -18,7 +18,7 @@ import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { FeedbackModal } from "@/components/FeedbackModal";
 import { GlassToggle } from "@/components/GlassToggle";
 import { TaskNotifySettings } from "@/components/TaskNotifySettings";
-import { MusicWorkerSettings } from "@/features/music/components/MusicWorkerSettings";
+import { GeminiKeys } from "@/features/music/components/GeminiKeys";
 import {
   HardwareTab,
   AdFilterTab,
@@ -227,7 +227,7 @@ export default function Settings() {
       {activeTab === "hardware" && (
         <>
           <HardwareTab />
-          <MusicWorkerSettings />
+          <GeminiKeys />
           <TaskNotifySettings />
         </>
       )}

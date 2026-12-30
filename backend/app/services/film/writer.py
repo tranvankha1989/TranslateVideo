@@ -1,4 +1,4 @@
-"""Biên kịch AI và người kiểm duyệt AI cho phim người que. Người dùng luôn là người duyệt cuối."""
+"""Biên kịch AI và người kiểm duyệt AI cho phim anime. Người dùng luôn là người duyệt cuối."""
 import json
 from difflib import SequenceMatcher
 from typing import Callable, Optional, get_args
@@ -484,7 +484,7 @@ class Writer:
         self.report("Biên kịch đang viết", .08)
         count, (low, high) = story_depth.scenes_for(minutes), story_depth.words_for(minutes)
         data = await self._ask(
-            f"Bạn là biên kịch phim hoạt hình người que Việt Nam. Viết kịch bản Tập {project.episodes.index(episode) + 1}.\n"
+            f"Bạn là biên kịch phim hoạt hình anime Việt Nam. Viết kịch bản Tập {project.episodes.index(episode) + 1}.\n"
             f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{fresh.guide(project, episode)}{retell.guide(project, episode, idea, minutes)}{_source(episode)}"
             f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ: một chuyện mới, có lý, làm chuyện còn dang dở tiến thêm một bước')}\n"
             f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp ngắn hơn. Tổng thoại và lời kể khoảng {low}–{high} tiếng. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "

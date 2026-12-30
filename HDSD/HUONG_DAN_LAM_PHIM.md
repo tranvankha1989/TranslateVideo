@@ -1,8 +1,8 @@
-# Hướng dẫn: Làm phim người que
+# Hướng dẫn: Làm phim anime
 
 Vào mục **Làm phim** ở thanh bên trái. Mỗi phim là một dự án riêng, gồm nhân vật, mạch truyện và nhiều tập.
 
-Lần đầu, bấm **Mở phim mẫu** để có sẵn phim "Chiếc nón của sư phụ" (4 nhân vật, Tập 1 đủ kịch bản), rồi viết tiếp Tập 2.
+Lần đầu, bấm **Phim mới**, thêm nhân vật kèm hình anime của bạn, rồi viết kịch bản Tập 1.
 
 **Khổ phim:** khi tạo phim chọn **Ngang 16:9** (YouTube, TV) hoặc **Dọc 9:16** (TikTok, Shorts, Reels). Đổi sau ở cuối trang phim cũng được, nhưng các cảnh đã dựng phải dựng lại.
 
@@ -28,15 +28,9 @@ Khi chép phim sang máy khác, giọng đọc tự tạo không đi theo. Câu 
 
 ## 1. Tạo nhân vật
 
-Trong trang phim, bấm **Thêm nhân vật**. Lưu xong một người thì bấm lại để thêm người tiếp theo, mỗi phim tối đa 20 người, mỗi cảnh nên có không quá 4 người. Ghi **Vai trò** (chọn gợi ý như Nhân vật chính, Sư phụ, Trùm cuối, hoặc tự gõ) để biên kịch AI viết đúng vai. Có 3 cách làm ngoại hình:
+Trong trang phim, bấm **Thêm nhân vật**. Lưu xong một người thì bấm lại để thêm người tiếp theo, mỗi phim tối đa 20 người, mỗi cảnh nên có không quá 4 người. Ghi **Vai trò** (chọn gợi ý như Nhân vật chính, Sư phụ, Trùm cuối, hoặc tự gõ) để biên kịch AI viết đúng vai. Mỗi nhân vật cần một hình anime toàn thân, chưa có hình thì thẻ nhân vật ghi "Chưa có hình".
 
-| Cách | Dùng khi |
-| :--- | :--- |
-| Thiết kế trong app | Chọn màu, nón, tóc, râu, khăn choàng, vũ khí |
-| Gắn hình vào đầu | Bạn có hình khuôn mặt tự vẽ |
-| Hình vẽ toàn thân | Bạn có hình vẽ cả người, muốn hình đó tự cử động |
-
-Với hình vẽ toàn thân: hình một người đứng thẳng, tay chân dang nhẹ, nền trắng hoặc trong suốt. App tự bỏ nền, sau đó bạn kéo các chấm xanh tới đúng khớp (vai, khuỷu, gối…). Hình xem thử bên trên đổi theo.
+Hình đó là một người đứng thẳng, tay chân dang nhẹ, nền trắng hoặc trong suốt. App tự bỏ nền, sau đó bạn kéo các chấm xanh tới đúng khớp (vai, khuỷu, gối…). Hình xem thử bên trên đổi theo.
 
 **Nhờ AI vẽ trọn bộ trong một tấm hình:** cách nhanh nhất để có nhân vật riêng, biết đổi nét mặt và mấp máy miệng khi nói.
 
