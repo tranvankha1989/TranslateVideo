@@ -160,7 +160,7 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
             out.append(f"{label(n)}: dài gần một phút rưỡi. Tách thành hai cảnh.")
     for k, problem, fix in pace.notes(project, scenes):
         out.append(f"{label(k + 1) if k >= 0 else 'Cả tập'}: {problem} {fix}")
-    if minutes and not .75 <= seconds / 60 / minutes <= 1.3:
-        out.append(f"Cả tập dài khoảng {seconds / 60:.1f} phút, trong khi cần khoảng {minutes:g} phút. ".replace(".", ",", 1)
-                   + ("Thêm tình tiết có ý nghĩa cho câu chuyện, viết đủ những cuộc nói chuyện còn cụt, đừng thêm khoảng lặng." if seconds < minutes * 60 else "Bỏ bớt cảnh hoặc câu không làm thay đổi câu chuyện."))
+    if minutes and seconds < minutes * 60 * story_depth.TOO_SHORT:  # dài hơn mong muốn thì không sao, miễn đủ ý
+        out.append(f"Cả tập mới dài khoảng {seconds / 60:.1f} phút, ngắn hơn nhiều so với mong muốn {minutes:g} phút. ".replace(".", ",", 1)
+                   + "Xem còn chỗ nào nói lướt, khó hiểu thì viết cho đủ, đừng thêm khoảng lặng. Đã đủ ý thì giữ nguyên.")
     return list(dict.fromkeys(out))[:24]

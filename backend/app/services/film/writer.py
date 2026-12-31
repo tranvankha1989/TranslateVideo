@@ -488,7 +488,7 @@ class Writer:
             f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{fresh.guide(project, episode)}{retell.guide(project, episode, idea, minutes)}{_source(episode)}"
             f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ: một chuyện mới, có lý, làm chuyện còn dang dở tiến thêm một bước')}\n"
             f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp ngắn hơn. Tổng thoại và lời kể khoảng {low}–{high} tiếng. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
-            "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. Viết ngắn hơn là phim bị thiếu giờ.\n"
+            "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. " + story_depth.WISH + "\n"
             f"{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Nghĩ xong phần "ly_le" rồi mới viết các cảnh đúng theo đó. Trả về JSON: {' + reason.PLAN + '"title": "tên tập", "summary": "tóm tắt tập 3–5 câu, ghi rõ kết cục", "scenes": [phân cảnh]}',
             .9, self._need_scenes(project))
@@ -522,7 +522,7 @@ class Writer:
         goal = minutes * 60
         for k in range(tries):
             now = episode_seconds(project, episode)
-            if now >= goal * .9:
+            if now >= goal * story_depth.TOO_SHORT:
                 return
             self.report(f"Kịch bản mới được {_clock(now)}, đang viết thêm cho đủ {_clock(goal)}", progress + .04 * k)
             free = 30 - len(episode.scenes)

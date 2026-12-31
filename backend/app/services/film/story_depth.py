@@ -3,6 +3,9 @@ SCENE_SECONDS = 30   # một cảnh trung bình dài chừng này; ngắn hơn t
 WORDS_A_SECOND = 2.3  # tổng thoại và lời kể tính trên cả độ dài phim
 LONG_LINE = 34       # câu dài hơn chừng này tiếng thì nghe hụt hơi
 SHORT_TALK = 11.0    # trung bình một câu dưới chừng này tiếng là cuộc nói chuyện bị cụt
+TOO_SHORT = .6       # số phút người dùng chọn chỉ là mong muốn; ngắn hơn chừng này phần mới coi là còn thiếu ý
+WISH = ("Số phút này chỉ là MONG MUỐN, không phải giới hạn. Đủ ý và người xem nghe một lần là hiểu mới là điều phải đạt: chuyện cần dài hơn thì cứ viết dài hơn, "
+        "không cắt lời giải thích, không rút cụt cuộc nói chuyện cho vừa giờ; chuyện đã trọn mà ngắn hơn thì dừng, không thêm câu thừa cho đủ giờ.")
 
 
 def scenes_for(minutes: float) -> int:

@@ -51,11 +51,16 @@ class Checks(unittest.TestCase):
         self.assertIn("no sky", places.drawing(inn, "any", "portrait"))
         self.assertNotIn("no sky", places.drawing(inn.model_copy(update={"inside": False}), "day", "portrait"))
 
+    def test_the_length_is_only_a_wish(self):
+        talk = [scene(1, say(1, 12), say(2, 12))]
+        said = lambda seconds: any("mong muốn" in x for x in logic.problems(film(), talk, seconds, 10))
+        self.assertEqual([said(s) for s in (200, 400, 600, 1200)], [True, False, False, False])
+
     def test_the_outside_writer_is_told(self):
         p = film()
         p.episodes.append(FilmEpisode(id="t1"))
         text = script_form.build(p, p.episodes[0], "", 10)
-        for x in ("ĐÒN QUYẾT ĐỊNH:", "DẤU HIỆU ĐI KÈM", "cửa sổ đóng kín"):
+        for x in ("ĐÒN QUYẾT ĐỊNH:", "DẤU HIỆU ĐI KÈM", "cửa sổ đóng kín", "MONG MUỐN"):
             self.assertIn(x, text)
 
 

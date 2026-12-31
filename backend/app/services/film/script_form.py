@@ -195,7 +195,7 @@ NHÂN VẬT (viết tên đúng từng chữ, không thêm nhân vật mới; ng
 CHUYỆN CÒN DANG DỞ:
 {chr(10).join(f'- {t}' for t in project.threads) or '- (chưa có)'}
 {f'{chr(10)}KỊCH BẢN GỐC, bám sát nội dung này:{chr(10)}<<<{chr(10)}{episode.source}{chr(10)}>>>{chr(10)}' if episode.source.strip() else ''}{f'{chr(10)}KỊCH BẢN HIỆN TẠI:{chr(10)}{now}{chr(10)}' if now else ''}
-ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể khoảng {spoken} tiếng; phần còn lại là hành động người xem nhìn thấy.
+ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể khoảng {spoken} tiếng; phần còn lại là hành động người xem nhìn thấy. {story_depth.WISH}
 
 {story_depth.GUIDE}
 {reason.GUIDE}
