@@ -1,5 +1,6 @@
 """Soát lỗi logic của kịch bản dán từ AI ngoài: những lỗi máy đếm được chắc chắn, viết thành lời để gửi lại cho AI đó sửa."""
 import re
+from statistics import median
 
 from app.schemas.film import FilmProject, FilmScene
 
@@ -151,7 +152,8 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
         if len(crowd) > 4:
             out.append(f"{label(n)}: có {len(crowd)} người, tối đa 4 người một cảnh.")
         talk = [words(b.text) for b in s.beats if b.type == "say" and b.text.strip()]
-        if len(talk) >= 3 and sum(talk) / len(talk) < story_depth.SHORT_TALK and not any(b.type in ATTACK for b in s.beats):
+        # xen vài câu gọi nhau cho gấp là tự nhiên, quá nửa số câu ngắn mới là cụt
+        if len(talk) >= 3 and max(sum(talk) / len(talk), median(talk)) < story_depth.SHORT_TALK and not any(b.type in ATTACK for b in s.beats):
             out.append(f"{label(n)}: cuộc nói chuyện bị cụt, trung bình {sum(talk) / len(talk):.0f} tiếng một câu, người xem lần đầu khó hiểu. "
                        "Viết cho trọn ý: hỏi rõ, đáp rõ chuyện gì xảy ra, người nghe phản ứng, rồi mới tới quyết định.")
         if scene_seconds(project, s) > 85:

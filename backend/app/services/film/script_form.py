@@ -260,7 +260,7 @@ Không gian: trong nhà
 Mặt sàn: đất
 Đồ vỡ được: bàn, vò
 Tả: Quán trọ gỗ hai tầng dưới chân đèo, đèn lồng đỏ, quầy rượu bên trái, cầu thang bên phải.
-Lệnh vẽ: inside a two-storey wooden roadside inn at the foot of a mountain pass, wide plank floor in front, wine counter with jars on the left, wooden stairs on the right, red pillars, hanging red lanterns, lattice windows at the far wall
+Lệnh vẽ: inside a two-storey wooden roadside inn at the foot of a mountain pass, wide plank floor in front, wine counter with jars on the left, wooden stairs on the right, red pillars, hanging red lanterns, closed paper lattice windows at the far wall
 NƠI 2: … (mỗi nơi mới một khối như trên; nơi đã có trong phim thì không khai lại; không có nơi mới thì bỏ cả mục BỐI CẢNH)
 
 CẢNH 1: tên cảnh
@@ -290,7 +290,7 @@ DANG DỞ:
 - chuyện chưa giải quyết sau tập này
 
 BẢNG CHỌN:
-- Mục BỐI CẢNH. Giống nơi: chọn MỘT nơi có sẵn gần giống nhất trong danh sách Nơi chốn ngay dưới (để app chọn tiếng nền, ánh sáng). Không gian: trong nhà / ngoài trời. Mặt sàn: đất / mặt nước (mặt nước chỉ khi nhân vật cao thủ đứng, đánh nhau ngay trên mặt hồ, mặt sông). Đồ vỡ được: {', '.join(film_places.THINGS.values())}, hoặc không. Lệnh vẽ: 30–60 từ TIẾNG ANH, chỉ tả cảnh vật (gần, giữa, xa; vật cao nằm hai bên, chỗ giữa phía trước để trống), không nhắc tới người, tên riêng, giờ giấc hay phong cách vẽ vì app tự thêm.
+- Mục BỐI CẢNH. Giống nơi: chọn MỘT nơi có sẵn gần giống nhất trong danh sách Nơi chốn ngay dưới (để app chọn tiếng nền, ánh sáng). Không gian: trong nhà / ngoài trời. Mặt sàn: đất / mặt nước (mặt nước chỉ khi nhân vật cao thủ đứng, đánh nhau ngay trên mặt hồ, mặt sông). Đồ vỡ được: {', '.join(film_places.THINGS.values())}, hoặc không. Lệnh vẽ: 30–60 từ TIẾNG ANH, trong nhà thì cửa sổ đóng kín vì một bức dùng cho cả ngày lẫn đêm, chỉ tả cảnh vật (gần, giữa, xa; vật cao nằm hai bên, chỗ giữa phía trước để trống), không nhắc tới người, tên riêng, giờ giấc hay phong cách vẽ vì app tự thêm.
 - Nơi chốn (tên nơi trong mục BỐI CẢNH, tên nơi đã có trong phim, hoặc nơi có sẵn): {', '.join(PLACES.values())}. ("đêm trăng", "vịnh đá hoàng hôn", "bình minh trên vịnh" đều là BỜ VỊNH, chỉ chọn khi nhân vật đang ở bờ biển.)
 - Thời gian: {', '.join(HOURS.values())}. Trời tối mà nhân vật vẫn ở chỗ cũ thì GIỮ NGUYÊN Nơi chốn, chỉ đổi Thời gian. Mọi nơi trừ bờ vịnh, bến thuyền, ma vực, trời đỏ, giông bão, đại điện, hang động đều có cả ba giờ.
 - Nơi chốn chỉ đổi khi nhân vật thật sự đi tới nơi khác; lúc đó cảnh mới phải mở bằng Chữ hiện hoặc một câu Kể nói rõ tới đâu, bao lâu sau.

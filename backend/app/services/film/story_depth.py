@@ -37,7 +37,7 @@ THƯƠNG TÍCH PHẢI CÓ ĐẦU CÓ CUỐI (người xem rất ngán khi ai cũ
 LỜI NÓI PHẢI ĐỦ CHỮ, ĐỦ Ý:
 - Câu thách thức nói cho trọn: "Muốn lấy thì bước qua xác ta trước đã!", không viết "bước qua ta trước".
 - Tránh chữ nghe nhầm nghĩa vì người xem chỉ NGHE: "mang thương" nghe như vác cây thương, viết "đang bị trọng thương".
-- CHUYỆN NẶNG THÌ KHÔNG NÓI LƯỚT: lừa dối, thú nhận, xin lỗi, tha thứ, chia tay, hy sinh, đổi phe phải có ít nhất 4 câu qua lại: có người hỏi hay trách; người kia giấu, cãi hoặc im; nói thật lòng một điều cụ thể; người nghe giằng co rồi mới quyết định. Lỗi càng nặng càng khó tha: nói rõ lỗi ấy suýt gây ra điều gì, và vì sao vẫn tha.
+- CHUYỆN NẶNG THÌ KHÔNG NÓI LƯỚT: lừa dối, thú nhận, xin lỗi, tha thứ, chia tay, hy sinh, đổi phe, từ bỏ hay phá huỷ một kỷ vật phải có ít nhất 4 câu qua lại, phần lớn trên 11 tiếng: có người hỏi hay trách; người kia giấu, cãi hoặc im; nói thật lòng một điều cụ thể; người nghe giằng co rồi mới quyết định. Lỗi càng nặng càng khó tha: nói rõ lỗi ấy suýt gây ra điều gì, và vì sao vẫn tha.
   Dở: "Tôi đã lừa huynh." / "Ngươi dám nhận lỗi, ta tha."  Được: "Đêm qua huynh hỏi, tôi đã nói dối." / "Ngươi có biết vật này rơi vào tay chúng thì ra sao không?" / "Tôi biết. Nhưng lúc ấy, tôi chỉ nghĩ tới mạng sống của em tôi." / "Nếu là ta, có lẽ ta cũng khó chọn khác. Lần này, ta vẫn tin ngươi."
 - KHÔNG AI TIN HAY CHO QUÁ DỄ: giao vật quý, nói bí mật, nghe theo người khác thì phải nghi hoặc hỏi lại ít nhất một lần, và người kia phải đáp được. Kẻ nói dối thì để lộ một chi tiết nhỏ mà người xem nhận ra.
 - ĐIỀU VỪA HIỂU RA PHẢI NÓI TRỌN: trước đây tưởng gì, thật ra là gì, vì thế bây giờ làm gì.

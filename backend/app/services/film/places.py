@@ -126,7 +126,7 @@ def drawing(place: FilmPlace, want: str, aspect: str, again: bool = False) -> st
     scene = place.prompt.strip().rstrip(".") or place.text.strip() or place.name
     scene = scene[0].upper() + scene[1:]
     ground = "The lower 40% is open calm water seen from just above, empty" if place.water else "The lower 40% is flat empty floor" if place.inside else "The lower 40% is flat empty ground"
-    room = " Straight-on view into the room with one central vanishing point, side walls, ceiling and far wall all visible." if place.inside else ""
+    room = " Straight-on view into the room with one central vanishing point, side walls, ceiling and far wall all visible. Every window and door is closed or covered with paper: no sky, no sun and no outdoors can be seen, because the same picture is used for day and night." if place.inside else ""
     return (f"Background art for an animated film, no characters. {scene}.{light}\n{STYLE}\n"
             f"Composition: {shape}, eye-level camera looking straight ahead, horizon slightly below the middle.{room} {ground}, so characters can stand and fight there later. "
             "Tall things stand only at the left and right sides, the middle stays open and shows depth: near, middle and far layers clearly separated.\n"

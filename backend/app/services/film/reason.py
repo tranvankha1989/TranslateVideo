@@ -15,6 +15,7 @@ GUIDE = """LÝ LẼ PHẢI ĐỨNG VỮNG (áp dụng cho mọi thể loại phi
 - BIẾT THÌ NÓI NGAY: ai biết tin quan trọng thì nói ở lần gặp gần nhất, hoặc có lý do giấu mà người xem thấy được. Không để tới lúc truyện cần mới "nhớ ra" là đã thấy từ trước.
 - KỲ HẠN: đã nói hạn chót (trước gà gáy, trong ba ngày, trước giờ xử án) thì các cảnh sau phải cho biết còn bao lâu. Đang gấp mà dừng lại nghỉ, nói chuyện dài, đi vòng thì phải có câu nói vì sao vẫn kịp hoặc vì sao buộc phải dừng. Việc làm song song ở hai nơi phải đủ giờ để xong.
 - LUẬT ĐÃ ĐẶT RA THÌ GIỮ: đã nói "vĩnh viễn", "không ai phá được", "hết giờ là mất" thì tới cuối phải đúng như vậy. Nhân vật thoát được thì lý do phải gài từ trước và có người nói rõ ra; không tự nhiên khỏi, tự nhiên may mắn.
+- DẤU HIỆU ĐI KÈM: truyện đã nói hễ có việc này thì có dấu hiệu kia (cầm vật ấy lên là đèn tắt, kẻ ấy tới là chó sủa) thì LẦN NÀO việc đó xảy ra trên phim cũng có dòng [Hiệu ứng] của dấu hiệu ngay sau, kể cả ở cảnh cuối. Lần nào không có thì phải có người nhận ra và nói vì sao.
 - NÓI GÌ THÌ PHẢI THẤY: nói cầm cự, chờ đợi, tìm kiếm, vất vả thì từ lúc nói tới lúc xong phải có ít nhất một, hai việc cho thấy điều đó, có lúc tưởng hỏng. Không nói xong là được ngay.
 - NGUY HIỂM CÔNG BẰNG: thứ làm hại được người khác (nước lũ, lửa, thuốc nổ, chất độc) thì cũng làm hại được người đứng ngay cạnh. Họ phải tránh trước, và có câu nói hay hành động cho thấy.
 - MẤU CHỐT PHẢI DIỄN ĐƯỢC: điều quyết định thắng thua, điều người xem nhớ nhất của tập phải là hành động, chiêu thức có trong app. App KHÔNG diễn được đổi vũ khí sang tay kia, nét mặt nhỏ, chi tiết nhỏ trên đồ vật. Muốn dùng những thứ đó thì chỉ để trong lời nói, không lấy làm mấu chốt.
@@ -30,7 +31,7 @@ LEDGER = f"""{HEAD}:
 - Ai biết gì nhờ đâu: từng tin quan trọng, ai biết đầu tiên, ở cảnh mấy, nhờ thấy hay nghe ai nói; người nào CHƯA biết
 - Chuyện cũ nhắc lại: từng chuyện, người xem đã thấy ở tập mấy; chưa thấy ở tập nào thì câu nào, cảnh mấy kể rõ chuyện gì và vì sao
 - Kỳ hạn: hạn chót là lúc nào; từng cảnh đang là lúc nào, còn bao lâu; việc cuối cùng xong trước hay sau hạn (không có hạn thì ghi "không có")
-- Luật đã đặt ra: những điều truyện nói là không thể, là vĩnh viễn; tới cuối giữ đúng ra sao, ngoại lệ gài ở cảnh mấy
+- Luật đã đặt ra: những điều truyện nói là không thể, là vĩnh viễn; tới cuối giữ đúng ra sao, ngoại lệ gài ở cảnh mấy; dấu hiệu đi kèm thì liệt kê đủ các cảnh việc đó xảy ra, cảnh nào cũng đã có dòng [Hiệu ứng]
 - Cuộc nói chuyện nặng nhất: ở cảnh mấy, ai muốn gì, ai giấu gì, câu nào nói thật, vì sao người kia đổi ý
 - Mấu chốt trên hình: điều quyết định cao trào diễn bằng dòng hành động nào trong BẢNG CHỌN
 {fresh.LEDGER}
@@ -40,7 +41,7 @@ PLAN = ('"ly_le": {"moi": "khuôn chuyện từng tập trước vài chữ; khu
         '"ky_han": "hạn chót, từng cảnh còn bao lâu, xong trước hay sau hạn", "luat": ["điều đã nói là không thể, vĩnh viễn: giữ ra sao"], '
         '"noi_nang": "cuộc nói chuyện nặng nhất: cảnh mấy, ai giấu gì, câu nào nói thật, vì sao người kia đổi ý", "mau_chot": "cao trào diễn bằng bước nào", "bat_be": ["người xem hỏi sao không…: câu nào, cảnh mấy trả lời"]}, ')
 REVIEW = ("9) LÝ LẼ giữa các cảnh, dò từng điểm sau, sai là high: từng tin, từng cái tên nhân vật nói ra thì họ biết nhờ đâu, ở cảnh nào; ai biết tin quan trọng từ trước mà giờ mới nói; "
-          "hạn chót có được giữ không, đang gấp mà nghỉ thì đã nói lý do chưa, việc làm ở nơi khác có đủ giờ không; điều đã nói là vĩnh viễn hay không thể thì cuối tập có tự nhiên đổi không; "
+          "hạn chót có được giữ không, đang gấp mà nghỉ thì đã nói lý do chưa, việc làm ở nơi khác có đủ giờ không; điều đã nói là vĩnh viễn hay không thể thì cuối tập có tự nhiên đổi không; việc đã nói là luôn kèm một dấu hiệu mà có lần xảy ra lại thiếu dấu hiệu đó; "
           "nói cầm cự, chờ đợi mà xong ngay; nguy hiểm hại người ở xa mà người đứng cạnh không sao; mấu chốt của tập chỉ có trong lời nói vì app không diễn được (đổi vũ khí sang tay kia); cách giải quyết dễ thấy mà không ai thử hay hỏi tới; bàn kế hoạch ngay trước mặt kẻ địch; đồ vật chính đổi chủ mà không có bước đưa đồ; một câu dồn nhiều tin, hai cảnh nói lại cùng một ý; nhắc một chuyện cũ như thể ai cũng biết mà không tập nào có và cũng không nói rõ vì sao.\n"
           "10) chuyện nặng mà nói lướt: lừa dối, thú nhận, xin lỗi, tha thứ, hy sinh chỉ có hai, ba câu là xong; giao vật quý hay tin người mà không nghi, không hỏi lại; điều vừa hiểu ra không nói trọn; câu quan trọng dùng \"nó\", \"chuyện đó\" không rõ là gì. Sai là high, fix viết hẳn các câu thay.\n" + fresh.REVIEW)
 CHECKED = '"do_ly_le": ["dò từng điểm ở mục 9, 10 và 11: đúng hay sai, ở cảnh nào"], '

@@ -17,7 +17,7 @@ IDEAS = "[Xem dấu vết], [Băng bó], [Đỡ dậy], [Che chắn], [Thủ th�
 
 class Beat(NamedTuple):
     talk: float   # giây chỉ đứng nói
-    lull: float   # giây im lặng
+    lull: float   # giây im lặng thật; có tiếng động hay hiệu ứng thì không phải im lặng
     act: float    # giây có việc xảy ra hoặc có hình minh hoạ
     run: float    # đoạn đứng nói liền nhau dài nhất
 
@@ -35,13 +35,26 @@ def scene_pace(project: FilmProject, scene: FilmScene) -> Beat:
         if b.type in QUIET or b.type == "narrate" and not b.pics:
             run += s
             best = max(best, run)
-            if b.type == "wait":
+            if b.type == "wait" and b.sound:  # sấm nổ, chuông kêu là chuyện xảy ra, nhưng người vẫn đang đứng yên
+                act += s
+            elif b.type == "wait":
                 lull += s
             else:
                 talk += s
         else:
             act, run = act + s, 0.
     return Beat(talk, lull, act, best)
+
+
+DUELS = ("wuxia", "action", "fairy")  # thể loại người xem chờ một đòn quyết định
+
+
+def unfinished(project: FilmProject, scenes: list[FilmScene]) -> int | None:
+    """Nửa sau có giao đấu mà không chiêu nào trúng đích: cảnh đòn quyết định sẽ không có. Trả về cảnh đánh cuối cùng."""
+    late = [(k, b) for k, s in enumerate(scenes) if k >= len(scenes) // 2 for b in s.beats]
+    if project.genre not in DUELS or any(b.type == "finish" or b.type == "special" and b.target and not b.shield and (b.result or "hit") == "hit" for _, b in late):
+        return None
+    return max((k for k, b in late if b.type in ("fight", "mob")), default=None)
 
 
 FIGHTS = {"fight", "mob", "special", "shoot", "finish", "awaken", "break_weapon", "pet"}
@@ -73,6 +86,9 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
                 break
     if (k := len(scenes) - 1) >= 0 and (end := abrupt(scenes[k])):
         out.append((k, *end))
+    if (k := unfinished(project, scenes)) is not None:
+        out.append((k, "nửa sau của tập có đánh nhau mà không chiêu nào trúng đích, nên phim không có cảnh đòn quyết định.",
+                    "Ở lúc ngã ngũ (cảnh này hoặc cảnh sau), cho người thắng nói một câu rồi [Tung chiêu] trúng đối thủ; người trúng [Đứng dậy] rồi mới nói tiếp. Chiêu phải hợp với điều truyện đã đặt ra."))
     did = [(k, b.doing) for k, s in enumerate(scenes) for b in s.beats if b.type == "act"]
     for k in dict.fromkeys(k for k, d in did if d == "touch"):
         out.append((k, "có [Vỗ vai], cử chỉ này tập nào cũng gặp, người xem đã chán.", "Bỏ đi, hoặc thay bằng việc riêng của nhân vật gắn với điều vừa nói: đưa món đồ, bước lên che chắn, quay lưng rời đi, đáp một câu thật lòng."))
@@ -97,4 +113,5 @@ GUIDE = f"""NHỊP PHIM, thời lượng lấp bằng CHUYỆN XẢY RA và nh�
 - KHÔNG dùng cử chỉ vỗ vai, đặt tay lên vai để an ủi hay để kết cảnh: tập nào cũng có nên người xem đã chán. Tình cảm thể hiện bằng việc làm và lời nói riêng của từng người: nhường món đồ mình cần, đứng ra chịu đòn thay, nhận lỗi, nói trái lòng, im lặng bỏ đi. Hai cảnh cuối và hai tập liền nhau không kết cùng một kiểu.
 - Khoảng lặng chỉ dùng khi có tiếng động báo hiệu, hoặc ngay sau tin nặng nhất: tối đa 2 lần cả tập, mỗi lần 1 giây (có tiếng động thì 2 giây).
 - Phim kiếm hiệp, hành động: cứ mỗi 2 phút có ít nhất một trận đánh hoặc một biến cố lớn.
+- ĐÒN QUYẾT ĐỊNH: nửa sau của tập có giao đấu thì lúc ngã ngũ phải có đúng một chiêu có tên TRÚNG ĐÍCH, app dựng riêng chiêu đó thành cảnh đẹp nhất tập. Trước đó một câu cho thấy vì sao lúc này mới tung được chiêu ấy; chiêu không được trái với luật truyện đã đặt ra. Kẻ địch tự bỏ đi hoặc trời sấm thay cho nhân vật thì cao trào bị hụt.
 """
