@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { playLine } from "../api";
 import { BEATS, describeBeat, formNameOf } from "../options";
-import type { FilmBase, FilmBeat, PanelImage } from "../types";
+import type { FilmBase, FilmBeat, FrameImage, PanelImage } from "../types";
 import { BeatForm } from "./BeatForm";
 import { Btn, Icon, inputClass } from "./ui";
 
@@ -11,6 +11,10 @@ interface ComicPanelProps {
   beat: FilmBeat;
   project: FilmBase;
   image?: PanelImage;
+  /** Tập vẽ bằng AI: các khung của bước này. Rỗng nghĩa là phim giữ nguyên hình trước đó. */
+  frames?: FrameImage[];
+  /** Vẽ khung này thành hình khác; đang bận vẽ thì để trống. */
+  onRedraw?: (id: string) => void;
   /** Hình đã khớp với kịch bản hiện tại chưa (chưa thì đang vẽ lại). */
   fresh: boolean;
   /** Cảnh đã vẽ được mấy phần (0..1); chưa tới lượt thì để trống. */
@@ -32,15 +36,19 @@ interface ComicPanelProps {
   onAsk: (wish: string, whole: boolean) => Promise<boolean>;
 }
 
-export function ComicPanel({ beat, project, image, fresh, drawn, locked, first, last, english, onEnglish, dragging, onDrag, onDrop, onChange, onMove, onRemove, onAsk }: ComicPanelProps) {
+export function ComicPanel({ beat, project, image: drawnImage, frames, onRedraw, fresh: allDrawn, drawn, locked, first, last, english, onEnglish, dragging, onDrag, onDrop, onChange, onMove, onRemove, onAsk }: ComicPanelProps) {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const [asking, setAsking] = useState(false);
   const [over, setOver] = useState(false);
+  const [page, setPage] = useState(0);
   const card = useRef<HTMLElement>(null);
   const target = !!dragging && dragging !== beat.id;
   const name = (id: string | null) => project.characters.find((c) => c.id === id)?.name ?? "…";
   const told = describeBeat(beat, name, formNameOf(project.characters.find((c) => c.id === beat.who), beat.form));
+  const shot = frames?.[Math.min(page, frames.length - 1)];
+  const image = frames ? (shot?.url ? { url: shot.url, heads: {} } : undefined) : drawnImage;
+  const fresh = frames ? !shot || !!shot.url : allDrawn;
   const spoken = beat.type === "say" || beat.type === "narrate";
   const voice = beat.type === "narrate" || (project.voice_mode === "narration" && beat.who) ? project.narrator : project.characters.find((c) => c.id === beat.who)?.voice;
   const head = beat.who ? image?.heads[beat.who] : undefined;
@@ -81,12 +89,25 @@ export function ComicPanel({ beat, project, image, fresh, drawn, locked, first, 
         {image ? (
           <img src={image.url} alt={told} className={cn("size-full object-cover transition-opacity", !fresh && "opacity-80")} />
         ) : (
-          <div className="size-full flex items-center justify-center"><Icon name={BEATS[beat.type].icon} className="text-5xl text-white/15" /></div>
+          <div className="size-full flex flex-col items-center justify-center gap-2">
+            <Icon name={BEATS[beat.type].icon} className="text-5xl text-white/15" />
+            {frames && !frames.length && <span className="text-xs text-white/50">Giữ hình trước</span>}
+          </div>
         )}
         {!fresh && (
           <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-3 py-1 text-xs text-white">
-            <Icon name="progress_activity" className="animate-spin text-base" /> {drawn === undefined ? "Chờ vẽ" : `Đang vẽ ${Math.round(drawn * 100)}%`}
+            {(!frames || drawn !== undefined) && <Icon name="progress_activity" className="animate-spin text-base" />} {drawn === undefined ? (frames ? "Chưa vẽ" : "Chờ vẽ") : `Đang vẽ ${Math.round(drawn * 100)}%`}
           </span>
+        )}
+        {shot?.prop && (
+          <span className="absolute inset-x-2 top-2 mx-auto w-fit rounded-full bg-black/70 px-3 py-1 text-xs text-white">Nền để diễn trận đánh, dùng lại cho các trận sau</span>
+        )}
+        {frames && frames.length > 1 && (
+          <div className="absolute inset-x-2 bottom-2 flex items-center justify-start gap-1">
+            <PageBtn icon="chevron_left" label="Khung trước" disabled={page === 0} onClick={() => setPage(page - 1)} />
+            <span className="rounded-full bg-black/70 px-3 py-1 text-xs text-white tabular-nums">{Math.min(page, frames.length - 1) + 1}/{frames.length}</span>
+            <PageBtn icon="chevron_right" label="Khung sau" disabled={page >= frames.length - 1} onClick={() => setPage(page + 1)} />
+          </div>
         )}
         {spoken && (
           <Bubble
@@ -142,6 +163,7 @@ export function ComicPanel({ beat, project, image, fresh, drawn, locked, first, 
               <Btn tone="ghost" icon="refresh" disabled={locked || reading} title="Đọc lại câu này theo cách khác" onClick={() => listen(beat.take + 1)}>Đọc lại</Btn>
             </>
           )}
+          {shot?.url && !shot.own && <Btn tone="ghost" icon="brush" disabled={locked || !onRedraw} title="Vẽ khung đang xem thành một hình khác" onClick={() => onRedraw?.(shot.id)}>Vẽ lại hình này</Btn>}
           <Btn tone="ghost" icon="tune" disabled={locked} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Xong" : "Sửa"}</Btn>
           <Btn tone="ghost" icon="auto_awesome" disabled={locked} aria-expanded={asking} title="Viết yêu cầu để AI sửa khung này hoặc cả phân cảnh" onClick={() => setAsking((v) => !v)}>AI sửa</Btn>
           {open && (
@@ -156,6 +178,14 @@ export function ComicPanel({ beat, project, image, fresh, drawn, locked, first, 
         {open && !locked && <BeatForm beat={beat} project={project} onChange={onChange} />}
       </div>
     </article>
+  );
+}
+
+function PageBtn({ icon, label, ...rest }: { icon: string; label: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} title={label} className="size-10 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-default hover:bg-black" {...rest}>
+      <Icon name={icon} />
+    </button>
   );
 }
 

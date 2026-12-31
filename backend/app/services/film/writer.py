@@ -11,7 +11,7 @@ from app.schemas.film import FilmBeat, FilmEpisode, FilmProject, FilmProof, Film
 from app.services import gemini_keys
 from app.services.music.lyrics_writer import LyricsError, _ask_gemini
 
-from . import diction, fate, flow, manners, mates, fresh, newcomers, pace, pictures, places, reason, retell, story_depth
+from . import diction, fate, flow, manners, mates, fresh, newcomers, pace, pictures, places, reason, retell, story_depth, unseen
 from .draw import shots
 from .engine import arms, barriers
 from .engine import doings, genres, noises, props, weather
@@ -215,7 +215,7 @@ def _story(project: FilmProject, episode: FilmEpisode) -> str:
                 first = next_weapons(first, s.model_dump())
     genre = genres.style(project.genre)
     return (f"PHIM: {project.name}\nTHỂ LOẠI: {genre.name}. {genre.guide}\nCỐT TRUYỆN CHUNG: {project.story or 'chưa ghi'}\nNHÂN VẬT:\n{_characters(project, first)}\n"
-            f"CÁC TẬP TRƯỚC:\n{past or '(đây là tập đầu)'}{tail}\n"
+            f"CÁC TẬP TRƯỚC:\n{past or '(đây là tập đầu)'}{tail}\n{unseen.guide(project, episode)}"
             + ("NƠI RIÊNG CỦA PHIM, cảnh nào diễn ra ở đó thì thêm \"place\": \"mã\" vào phân cảnh:\n" + "\n".join(f"- {p.id} = {p.name}. {p.text}" for p in own) + "\n" if (own := [p for p in project.places if not p.id.startswith("noi_")]) else "") +
             f"CHUYỆN CÒN DANG DỞ:\n" + ("\n".join(f"- {t}" for t in project.threads) or "- (chưa có)"))
 

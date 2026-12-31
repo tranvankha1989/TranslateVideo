@@ -32,7 +32,7 @@ export function useEpisode(projectId: string, episodeId: string) {
 
   const drawPanels = useCallback(
     async (v: EpisodeView) => {
-      if (v.states.every((s) => s.panels_ready)) return;
+      if (v.episode.painted || v.states.every((s) => s.panels_ready)) return; // tập vẽ bằng AI chỉ vẽ khi người dùng bấm
       const { job } = await filmApi.panels(projectId, episodeId);
       if (job) track(job);
     },
@@ -94,7 +94,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   );
 
   const setMeta = useCallback(
-    async (patch: Partial<Pick<FilmEpisode, "title" | "summary" | "source" | "title_card" | "soft_end" | "end_text" | "subtitles" | "sub_lang" | "sub_size" | "sub_pos" | "english" | "minutes">>) => {
+    async (patch: Partial<Pick<FilmEpisode, "title" | "summary" | "source" | "painted" | "title_card" | "soft_end" | "end_text" | "subtitles" | "sub_lang" | "sub_size" | "sub_pos" | "english" | "minutes">>) => {
       try {
         accept(await filmApi.updateEpisode(projectId, episodeId, patch));
       } catch (e) {
@@ -117,6 +117,22 @@ export function useEpisode(projectId: string, episodeId: string) {
       }
     },
     [flush, track],
+  );
+
+  /** Vẽ các khung còn thiếu của những cảnh này, hoặc vẽ lại một khung. */
+  const drawFrames = useCallback(
+    async (ids: string[], again = "") => {
+      if (!(await flush())) return;
+      try {
+        const { job } = await filmApi.frames(projectId, episodeId, ids, again);
+        if (job) track(job);
+        else toast.success("Các khung đã vẽ đủ rồi.");
+        await reload();
+      } catch (e) {
+        toast.error((e as Error).message);
+      }
+    },
+    [flush, projectId, episodeId, track, reload],
   );
 
   /** Đưa kịch bản đọc từ AI ngoài vào tập. */
@@ -179,7 +195,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   }, []);
 
   // Mỗi lần một việc nhích sang bước mới thì lấy lại trạng thái cảnh
-  const pulse = jobs.map((j) => `${j.id}${j.status}${j.kind === "panels" ? j.progress : j.scene_id}`).join("|");
+  const pulse = jobs.map((j) => `${j.id}${j.status}${j.kind === "panels" || j.kind === "frames" ? j.progress : j.scene_id}`).join("|");
   const seen = useRef("");
   useEffect(() => {
     if (seen.current === pulse) return;
@@ -195,7 +211,7 @@ export function useEpisode(projectId: string, episodeId: string) {
   }, [pulse, jobs, reload, drawPanels]);
 
   const job = (...kinds: FilmJob["kind"][]) => jobs.find((j) => kinds.includes(j.kind) && isJobActive(j)) ?? null;
-  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, applyProof, proofed: () => proofedNow.current, applyDraft, flush, reload, refresh };
+  return { view, error, saving, lastPanels, jobs, job, setScenes, setMeta, start, approve, applyProof, proofed: () => proofedNow.current, applyDraft, drawFrames, flush, reload, refresh };
 }
 
 export type EpisodeApi = ReturnType<typeof useEpisode>;

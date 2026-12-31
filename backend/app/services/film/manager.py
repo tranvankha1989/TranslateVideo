@@ -23,6 +23,7 @@ from .draw.chain import Chain
 from .draw.hosts import Stopped
 from .engine import arms, props
 from .engine.director import VIEW
+from .frames import paint, plan
 from .importer import MAX_TEXT, Importer, save_plan
 from .store import FilmError, digest, project_dir, scene_dir
 from .voices import FFMPEG, line_path, read_line
@@ -330,7 +331,7 @@ class FilmManager:
         names = {c.name: c.id for c in project.characters}
         sitting = flow.seated(scene.context, names)
         told = bool(props.EMBER.search(props.norm(" ".join([s.context + " " + " ".join(b.text for b in s.beats) for s in episode.scenes]))))
-        return {"scene": scene.model_dump() | {"seated": sitting, "held": props.held(scene.context, names), "ember": told}, "characters": [c.model_dump() for c in store.people_at(project, project.episodes.index(episode) + 1) if c.id in cast],
+        return {"scene": scene.model_dump() | {"seated": sitting, "held": props.held(scene.context, names), "ember": told, "finale": store.finale(episode)}, "characters": [c.model_dump() for c in store.people_at(project, project.episodes.index(episode) + 1) if c.id in cast],
                 "weapons": weapons, "files_dir": str(store.files_dir(project.id)), "cache_dir": str(store.CACHE_DIR),
                 "ffmpeg": FFMPEG, "subtitles": store.sub_of(episode, scene) if scene else episode.subtitles, "sub_size": episode.sub_size, "sub_pos": episode.sub_pos, "tall": project.aspect == "portrait", "genre": project.genre, **more}
 
@@ -455,7 +456,7 @@ class FilmManager:
         project = store.load(project_id)
         episode = store.episode_of(project, episode_id)
         weapons, out = store.start_weapons(project, episode_id), []
-        for s in episode.scenes:
+        for s in [] if episode.painted else episode.scenes:
             folder = store.panels_dir(project, s, weapons[s.id])
             if s.beats and not store.pictured(folder, s):
                 out.append((project, episode, s, weapons[s.id], folder))
@@ -500,6 +501,64 @@ class FilmManager:
             self._publish(tmp, folder)
         finally:
             store.wipe(tmp)
+
+    # ── Khung hình do máy vẽ AI ─────────────────────────────────────────────
+    def start_frames(self, project_id: str, episode_id: str, scene_ids: list[str], again: str = "") -> Optional[Job]:
+        """Vẽ các khung còn thiếu của những cảnh này. again: mã khung người dùng muốn vẽ lại một hình khác."""
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        if not episode.painted:
+            raise FilmError("Tập này đang dựng theo cách cũ. Hãy bật vẽ bằng AI ở đầu trang.")
+        if self.busy(episode_id, "frames"):
+            raise FilmError("Đang vẽ các khung của tập này rồi. Đợi xong hoặc bấm Dừng đã nhé.")
+        if again:
+            def put(p: FilmProject):
+                e = store.episode_of(p, episode_id)
+                e.redraw[again] = e.redraw.get(again, 0) + 1
+
+            store.change(project_id, put)
+        wanted = [s.id for s in episode.scenes if not scene_ids or s.id in scene_ids]
+        if not any(paint.missing(project_id, shots) for sid, shots in self._shots(project_id, episode_id).items() if sid in wanted):
+            return None
+
+        async def work(job: Job):
+            await self._paint(job, project_id, episode_id, wanted, lambda a: a)
+
+        return self._start(Job("frames", project_id, episode_id, wanted), "frames", work)
+
+    @staticmethod
+    def _shots(project_id: str, episode_id: str) -> dict[str, list[dict]]:
+        project = store.load(project_id)
+        episode = store.episode_of(project, episode_id)
+        weapons = store.start_weapons(project, episode_id)
+        return {s.id: plan.scene(project, episode, s, weapons[s.id]) for s in episode.scenes if s.beats}
+
+    async def _paint(self, job: Job, project_id: str, episode_id: str, scene_ids: list[str], span, name: str = "") -> None:
+        by_scene = {sid: shots for sid, shots in self._shots(project_id, episode_id).items() if sid in scene_ids}
+        for sid, shots in by_scene.items():
+            job.drawn[sid] = store.painted_part(project_id, shots)
+        begun, first = time.monotonic(), []
+
+        def count(done: int, total: int, key: str) -> None:
+            if key:
+                first.append(time.monotonic())
+            left = ""
+            if len(first) > 2:
+                minutes = (first[-1] - first[0]) / (len(first) - 1) * (total - done) / 60
+                left = f", còn khoảng {minutes:.0f} phút" if minutes >= 1.5 else ", sắp xong"
+            job.report(f"{name}Đang vẽ khung hình {min(done + 1, total)}/{total}{left}", span(done / max(1, total)))
+            for sid, shots in by_scene.items():
+                if any(s.get("key") == key for s in shots):
+                    job.drawn[sid] = store.painted_part(project_id, shots)
+
+        make = lambda: Chain(lambda label: job.report(label, job.progress), job.wait_answer, job.cancel.is_set)
+        try:
+            failed = await asyncio.to_thread(paint.draw, project_id, [s for shots in by_scene.values() for s in shots], make, count)
+        except Stopped:
+            raise Cancelled from None
+        logger.info(f"🎬 [Phim] Vẽ khung xong sau {time.monotonic() - begun:.0f} giây, {len(failed)} hình hỏng")
+        if failed:
+            raise FilmError(f"Còn {len(failed)} hình chưa vẽ được: {failed[0]}")
 
     # ── Dựng video ──────────────────────────────────────────────────────────
     def start_render(self, project_id: str, episode_id: str, scene_ids: list[str], api_key: Optional[str] = None) -> Job:
@@ -564,13 +623,19 @@ class FilmManager:
             if job.cancel.is_set():
                 raise Cancelled
         spec = self._spec(project, episode, scene, weapons, voices=voices)
+        if episode.painted:
+            await self._paint(job, project_id, episode_id, [scene_id], lambda a: span(.25 + .5 * a), f"{name}: ")
+            shots = plan.scene(project, episode, scene, weapons)
+            spec["shots"] = paint.staged(project_id, shots)
+            await self._film(job, spec, folder, name, lambda a: span(.75 + .25 * a))
+            return
         await self._film(job, spec, folder, name, lambda a: span(.25 + .75 * a))
 
     async def _film(self, job, spec, folder: Path, name: str, span):
         """Dựng một cảnh (hoặc thẻ tên tập): tiếng + các đoạn hình chạy song song rồi nối."""
         store.CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = self._fresh(folder)
-        parts = await asyncio.to_thread(load.parts)
+        parts = 1 if "shots" in spec else await asyncio.to_thread(load.parts)
         spec = {**spec, "out_dir": str(tmp), "parts": parts}
         count = {"total": 0, "done": 0}
         magic = {"total": 0, "done": 0}
@@ -591,6 +656,10 @@ class FilmManager:
 
         try:
             job.report(f"{name}: chuẩn bị bối cảnh", span(0))
+            if "shots" in spec:
+                await asyncio.to_thread(self._worker, job, {**spec, "kind": "painted"}, tmp, None, on_line)
+                await asyncio.to_thread(self._finish, tmp, folder, 1)
+                return
             # Tiếng chạy trước một mình để bối cảnh được cất vào đĩa, tránh 6 tiến trình cùng vẽ lại một nền
             await asyncio.to_thread(self._worker, job, {**spec, "kind": "audio"}, tmp, None, on_line)
             if any(b.get("type") in ("special", "train", "pet") for b in (spec.get("scene") or {}).get("beats") or []):
@@ -600,12 +669,15 @@ class FilmManager:
                     logger.warning(f"🎬 [Phim] Không vẽ được hiệu ứng 3D: {exc}")
             (tmp / "viec-part.json").write_text(json.dumps({**spec, "kind": "part"}, ensure_ascii=False), encoding="utf-8")
             await self._all(*(asyncio.to_thread(self._worker, job, {**spec, "kind": "part"}, tmp, k, on_line) for k in range(parts)))
-            await asyncio.to_thread(self._mux_scene, tmp, parts)
-            for f in [*tmp.glob("part*.mp4"), *tmp.glob("viec-*.json"), *tmp.glob("fx*"), tmp / "list.txt", tmp / "preview.wav"]:
-                f.unlink(missing_ok=True)
-            self._publish(tmp, folder)
+            await asyncio.to_thread(self._finish, tmp, folder, parts)
         finally:
             store.wipe(tmp)
+
+    def _finish(self, tmp: Path, folder: Path, parts: int) -> None:
+        self._mux_scene(tmp, parts)
+        for f in [*tmp.glob("part*.mp4"), *tmp.glob("viec-*.json"), *tmp.glob("fx*"), tmp / "list.txt", tmp / "preview.wav"]:
+            f.unlink(missing_ok=True)
+        self._publish(tmp, folder)
 
     @staticmethod
     async def _all(*tasks):
@@ -665,6 +737,8 @@ class FilmManager:
             hows = ["none"] * (len(folders) - len(scenes) + 1)  # thẻ tên tập và cảnh đầu tự sáng dần từ đen
             for k, (a, b) in enumerate(zip(episode.scenes, episode.scenes[1:])):
                 how = joins.how(a, b)
+                if episode.painted and how == "bridge":  # mỗi cảnh đã mở bằng hình toàn cảnh nơi mới, không cần đoạn trời đất chuyển dần
+                    how = "dissolve"
                 hows.append("dissolve" if how == "bridge" else how)
                 if how != "bridge":
                     continue
@@ -678,10 +752,11 @@ class FilmManager:
             if episode.soft_end:
                 end, before = episode.scenes[-1], scenes[-1][1]
                 spec = {"seconds": timing.closing_seconds(episode.end_text), "text": episode.end_text.strip()}
+                more = {"shots": [], "closing": {**spec, "after": str(before / "scene.mp4")}} if episode.painted else {"closing": spec}
                 folder = scene_dir(project_id, f"ket_{episode_id}") / f"phim-{digest(store.ENGINE_VERSION, store.CLOSING_VERSION, before.name, spec, *store.shape(project))}"
                 if not (folder / "scene.mp4").is_file():
                     voices = {key: str(await asyncio.to_thread(read_line, project_id, *rest)) for key, *rest in store.lines(project, end)}
-                    await self._film(job, self._spec(project, episode, end, weapons[end.id], voices=voices, closing=spec), folder, "Đoạn khép tập", lambda a: .5 * a)
+                    await self._film(job, self._spec(project, episode, end, weapons[end.id], voices=voices, **more), folder, "Đoạn khép tập", lambda a: .5 * a)
                 folders.append((folder, end))
                 now = store.video_hash(project, episode, end, weapons[end.id])
                 hows.append("none" if before.name == f"phim-{now}" else "dissolve")  # cảnh dựng bằng cách vẽ cũ thì hoà hình cho khỏi giật
@@ -725,7 +800,7 @@ class FilmManager:
 
     def _find_cues(self, job, project, episode, scene, weapons, folder: Path):
         """Cảnh dựng từ bản cũ chưa có mốc nhạc: tính bù. Không tính được thì nhạc chạy đều như trước."""
-        if (folder / "cues.json").is_file() or not scene.music_follow:
+        if episode.painted or (folder / "cues.json").is_file() or not scene.music_follow:
             return
         voices = {key: str(line_path(project.id, text, voice, *rest)) for key, text, voice, *rest in store.lines(project, scene) if voice}
         if folder.name != f"phim-{store.video_hash(project, episode, scene, weapons)}":  # cảnh dựng từ bản cũ chưa có câu đọc dòng chữ

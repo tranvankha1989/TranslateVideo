@@ -141,7 +141,7 @@ def _part(state: Optional[dict], old: str) -> dict:
     if name in ("failed", "disabled"):  # "off" là đã cài, đang nhường card cho việc khác
         return {"ok": False, "text": "bị lỗi" if name == "failed" else "đang tắt"}
     busy = name in ("installing", "loading")
-    return {"ok": not busy, "text": "đang cài, đợi vài phút" if busy else "dùng được"}
+    return {"ok": not busy, "text": "đang cài, đợi vài phút" if busy else "dùng được", "wait": busy}
 
 
 @router.post("/machines/{kind}/check", summary="Hỏi thử một máy GPU: đang bật không, làm được những việc gì")
@@ -161,6 +161,9 @@ async def check_machine(kind: Kind):
         return {"ok": False, "error": str(exc)}
     gpus = [g for g in data.get("gpus") or [] if isinstance(g, dict)]
     busy = any(g.get("state") == "drawing" for g in gpus)
-    music = {"ok": True, "text": "dùng được"} if int(data.get("ready_gpus") or 0) or busy else {"ok": False, "text": "đang nạp, đợi vài phút"}
+    if gpus and all(g.get("state") == "failed" for g in gpus):
+        music = {"ok": False, "text": "bị lỗi, hãy bật lại máy"}
+    else:
+        music = {"ok": True, "text": "dùng được"} if int(data.get("ready_gpus") or 0) or busy else {"ok": False, "text": "đang nạp, đợi vài phút", "wait": True}
     return {"ok": True, "gpu": next((g["name"] for g in gpus if g.get("name")), None), "count": len(gpus),
             "music": music, "voice": _part(data.get("tts"), "máy bản cũ, cần cài lại"), "draw": _part(data.get("draw"), "máy bản cũ, cần cài lại")}

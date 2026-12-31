@@ -34,6 +34,10 @@ interface SceneCardProps {
   /** Có beatId và không phải cả cảnh thì chỉ sửa khung đó. */
   onRewrite: (wish: string, beatId?: string, whole?: boolean) => Promise<boolean>;
   onRender: () => void;
+  /** Chỉ có ở tập vẽ bằng AI. */
+  onDraw: (again?: string) => void;
+  /** Đang vẽ khung cho tập này. */
+  drawing: boolean;
   onMusicAll: (music: SceneMusic) => void;
   onSongs: () => Promise<unknown>;
 }
@@ -62,6 +66,8 @@ export function SceneCard(props: SceneCardProps) {
   const approved = !!state?.approved;
   const air = airOf(scene);
   const video = state?.video_url;
+  const frames = state?.frames ?? undefined;
+  const opening = frames?.find((f) => !f.beat);
   const armed = Object.entries(state?.weapons ?? {}).filter(([, w]) => w !== "none");
   const wounded = Object.entries(state?.wounds ?? {});
   const awake = Object.entries(state?.awake ?? {});
@@ -108,14 +114,17 @@ export function SceneCard(props: SceneCardProps) {
         <div className="flex flex-wrap items-center gap-2">
           {video && (
             <Btn icon={showVideo ? "auto_stories" : "play_circle"} onClick={() => setShowVideo((v) => !v)}>
-              {showVideo ? "Xem truyện tranh" : `Xem video ${formatSeconds(state!.seconds)}`}
+              {showVideo ? (frames ? "Xem từng khung" : "Xem truyện tranh") : `Xem video ${formatSeconds(state!.seconds)}`}
             </Btn>
+          )}
+          {frames && !state!.panels_ready && !!scene.beats.length && (
+            <Btn tone="primary" icon="brush" disabled={locked || props.drawing} onClick={() => props.onDraw()}>Vẽ hình cảnh này</Btn>
           )}
           <Btn
             tone={approved ? "good" : "soft"}
             icon={approved ? "check_circle" : "radio_button_unchecked"}
-            disabled={locked}
-            title={approved ? "Bấm để bỏ duyệt" : "Đánh dấu là bạn đã xem và đồng ý với cảnh này"}
+            disabled={locked || (!approved && !!frames && !state!.panels_ready)}
+            title={approved ? "Bấm để bỏ duyệt" : frames && !state!.panels_ready ? "Vẽ đủ hình của cảnh trước đã" : "Đánh dấu là bạn đã xem và đồng ý với cảnh này"}
             onClick={() => props.onApprove(!approved)}
           >
             {approved ? "Đã duyệt" : "Duyệt cảnh"}
@@ -125,7 +134,7 @@ export function SceneCard(props: SceneCardProps) {
               {state?.has_old_video ? "Dựng lại" : "Dựng video"}
             </Btn>
           )}
-          {video && state?.old_look && (
+          {video && state?.old_look && !frames && (
             <Btn icon="auto_awesome" disabled={!approved || !!renderJob || locked} title={approved ? "Video này dựng bằng bản cũ. Dựng lại để có cách quay, cách đánh và hiệu ứng mới" : "Duyệt cảnh trước đã"} onClick={props.onRender}>
               Dựng lại bằng hình mới
             </Btn>
@@ -293,12 +302,25 @@ export function SceneCard(props: SceneCardProps) {
         <video src={video} controls className={cn("rounded-xl bg-black", project.aspect === "portrait" ? "aspect-[9/16] h-[70vh] max-w-full" : "w-full max-w-5xl aspect-video")} />
       ) : (
         <div className={cn("grid grid-cols-1 gap-4", project.aspect === "portrait" ? "sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "md:grid-cols-2 2xl:grid-cols-3", rewriting && "opacity-50")}>
+          {opening && (
+            <figure className="flex flex-col rounded-xl border-2 border-black bg-[#0b101c]">
+              <div className={cn("relative overflow-hidden rounded-t-[10px] bg-surface-dim flex items-center justify-center", project.aspect === "portrait" ? "aspect-[9/16]" : "aspect-video")}>
+                {opening.url ? <img src={opening.url} alt="Hình mở cảnh" className="size-full object-cover" /> : <Icon name="landscape" className="text-5xl text-white/15" />}
+              </div>
+              <figcaption className="flex flex-col gap-2 p-3 text-sm text-on-surface">
+                Hình mở cảnh
+                {opening.url && <Btn tone="ghost" icon="brush" className="self-start -mx-1" disabled={locked || props.drawing} onClick={() => props.onDraw(opening.id)}>Vẽ lại hình này</Btn>}
+              </figcaption>
+            </figure>
+          )}
           {scene.beats.map((b, i) => (
             <ComicPanel
               key={b.id}
               beat={b}
               project={project}
               image={state?.panels[b.id] ?? lastPanels[b.id]}
+              frames={frames?.filter((f) => f.beat === b.id)}
+              onRedraw={props.drawing ? undefined : props.onDraw}
               fresh={!!state?.panels_ready}
               drawn={props.drawn}
               locked={locked}

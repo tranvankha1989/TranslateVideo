@@ -109,8 +109,14 @@ class Machines(unittest.TestCase):
 
         with mock.patch.object(wc.MusicWorkerClient, "health", ask), mock.patch.object(wc.MusicWorkerClient, "check_auth", key):
             got = self.c.post("/machines/modal/check").json()
+            health.update(ready_gpus=0, gpus=[{"state": "loading"}], draw={"state": "installing"})
+            early = self.c.post("/machines/modal/check").json()
+            health["gpus"] = [{"state": "failed"}]
+            broken = self.c.post("/machines/modal/check").json()
         self.assertEqual([got[k]["ok"] for k in ("music", "voice", "draw")], [True, True, False])
         self.assertIn("cài lại", got["draw"]["text"])
+        self.assertEqual([early[k].get("wait") for k in ("music", "voice", "draw")], [True, False, True])
+        self.assertFalse(broken["music"]["ok"] or broken["music"].get("wait"))
 
 
 if __name__ == "__main__":

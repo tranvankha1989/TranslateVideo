@@ -19,6 +19,12 @@ WUXIA = [  # (mẫu nhận ra, nên nói thế nào)
     (r"\b(năng lượng|siêu năng lực)\b", "chân khí, nội lực, linh lực"),
     (r"\b(kỹ năng|skill)\b", "chiêu thức, tuyệt kỹ"),
     (r"\b(\d+|một|hai|ba|bốn|năm|mười|vài|mấy) (phút|giây|tiếng đồng hồ|mét|ki-?lô-?mét|cây số)\b", "một khắc, một nén nhang, một canh giờ; vài bước, vài trượng, mấy dặm"),
+    (r"\bhèn (gì|chi)\b", "thảo nào"),
+    (r"\b(tính|làm) sao (bây )?giờ\b|\b(giờ|cậu|huynh|muội|ngươi|mình|chúng ta) (định )?tính sao\b", "định liệu thế nào; nên đi nước nào"),
+    (r"\b(cậu|bạn|anh|em) (giỏi|siêu|đỉnh) (lắm|quá|thật|ghê)\b|\b(quá đỉnh|đỉnh quá|xịn)\b", "khen bằng việc người đó đã làm được (Một mình giữ được cửa ải này, ta phục cậu.)"),
+    (r"\blỗi( này)? (là )?(của|tại|do) (tôi|ta|mình|tớ)\b", "chuyện này do ta mà ra; là ta liên luỵ mọi người"),
+    (r"\b(tóm lại|nói chung|về cơ bản|cụ thể là|thật ra thì|kiểu như)\b", "nói thẳng vào việc, bỏ chữ đệm"),
+    (r"\b(căng thẳng quá|áp lực quá|bình tĩnh lại đi|không vấn đề gì)\b", "chớ rối lòng; hãy định thần; việc ấy không ngại"),
     (r"\b(ok|oke|okay|sếp|cảnh sát|stress|đồng chí|đội hình|cập nhật|thông tin liên lạc)\b", "một cách nói của người giang hồ"),
 ]
 TABLES = {"wuxia": [(re.compile(rule), better) for rule, better in WUXIA]}
@@ -27,6 +33,10 @@ STYLES = {  # văn phong bắt buộc: giọng nói của cả thế giới tron
 - Thương tích: "vết thương cũ tái phát", "kinh mạch tổn thương", "thương thế chưa lành", "nội thương". KHÔNG viết "rách tay", "gân rách", "tay hỏng".
 - Dưỡng thương: "phải tịnh dưỡng", "chưa thể vận công", "chưa thể động võ". KHÔNG đếm ngày kiểu "nghỉ tám ngày chứ không phải bốn ngày".
 - Sức mạnh: chân khí, nội lực, kiếm khí, chiêu thức. Thời gian, khoảng cách: một khắc, một nén nhang, canh ba, vài trượng, mấy dặm. Người chữa bệnh là đại phu.
+- Câu nói THƯỜNG NGÀY giữa bạn đồng hành cũng phải đúng giọng, đây là chỗ hay lạc nhất. Giữ cách xưng hô đã ghi ở từng nhân vật (kể cả "tôi, cậu") và tính hài hước của họ, chỉ đổi cách nói:
+  hiểu ra: "Thảo nào...", không "Hèn gì...". Hỏi ý: "Cậu định liệu thế nào?", không "Giờ tính sao?". Nhận lỗi: "Chuyện này do tôi mà ra.", không "Lỗi của tôi.".
+  Khen: nói việc người đó làm được, "Một mình cậu chặn được cả toán ấy, tôi phục.", không "Cậu giỏi lắm.". Trấn an: "Chớ rối lòng, còn người là còn cách.", không "Bình tĩnh đi, không sao đâu.".
+  Khinh địch: "Chút công phu ấy mà cũng dám cản đường ta?", không "Yếu quá.". Bàn việc: nói thẳng ai làm gì, bỏ chữ đệm "tóm lại", "nói chung".
 - Mỗi câu một, hai chữ như vậy là đủ; đừng chất đầy từ Hán Việt hiếm gặp.
   Dở: "Gân rách lại rồi. Lần này phải một tháng, không phải tám ngày nữa đâu."  Được: "Vết thương cũ tái phát, kinh mạch cũng bị động tới. Lần này phải tịnh dưỡng, chưa cầm kiếm được đâu.\"""",
     "action": """- Câu ngắn, dứt khoát, nói trong lúc đang làm: lệnh, cảnh báo, tính toán. Không văn hoa, không triết lý giữa lúc nguy hiểm.

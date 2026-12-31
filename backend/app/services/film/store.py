@@ -26,11 +26,12 @@ from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD,
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "20"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 20: kề kiếm thì lưỡi nằm ngoài thân, đâm xuyên để lại lỗ thủng, có rút kiếm lướt qua, đứt đôi thân, mất phân thân (deadly.py, torn.py). Bản 19: trận đánh chọn cách dàn theo tình thế của truyện (craft.py), có đòn chí mạng. Bản 18: hình minh hoạ lời kể không còn người lạ dựng sẵn. Bản 17: hai cánh tay không còn nối đuôi nhau trông như một tay dài, trong nhà và hang động không còn vệt ráp ở mép tranh. Bản 16: có đống lửa trại, ngồi ra ngồi. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
+ENGINE_VERSION = "21"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 21: trận đánh và chiêu thức diễn bằng người có khớp với hiệu ứng mới (acted.py), chiêu trúng cuối tập là đòn quyết định. Bản 20: kề kiếm thì lưỡi nằm ngoài thân, đâm xuyên để lại lỗ thủng, có rút kiếm lướt qua, đứt đôi thân, mất phân thân (deadly.py, torn.py). Bản 19: trận đánh chọn cách dàn theo tình thế của truyện (craft.py), có đòn chí mạng. Bản 18: hình minh hoạ lời kể không còn người lạ dựng sẵn. Bản 17: hai cánh tay không còn nối đuôi nhau trông như một tay dài, trong nhà và hang động không còn vệt ráp ở mép tranh. Bản 16: có đống lửa trại, ngồi ra ngồi. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
+FRAMES_VERSION = 2  # tăng khi đổi cách dựng tập vẽ bằng AI (frames/play.py)
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("20", "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
 UNHEALED = "unhealed"  # sổ như bản 13 trở về trước: được chữa thương mà vết thương vẫn còn
 MUSIC_VERSION = "nhạc 4"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
@@ -384,6 +385,25 @@ def remember(project: FilmProject, episode: FilmEpisode, memory: EpisodeMemory) 
         project.threads = [t.strip() for t in memory.threads if t.strip()]
 
 
+def forget(project: FilmProject, episode: FilmEpisode) -> None:
+    """Xoá tập cuối để viết lại thì phim quên hết chuyện của tập đó: nhân vật, chuyện dang dở trở về đúng cuối tập trước. Chỗ người dùng sửa tay sau tập thì giữ."""
+    k = project.episodes.index(episode)
+    if not episode.memory or any(e.start or e.memory for e in project.episodes[k + 1:]):
+        return
+    last = next((e for e in reversed(project.episodes[:k]) if e.memory), None)
+    first, base = episode.start or EpisodeMemory(), {}
+    for m in (last.start, last.memory) if last else (first,):  # đầu tập này có thể còn dính bản đã xoá trước đó nên lấy cuối tập trước
+        base |= {c.id: c for c in m.characters} if m else {}
+    left = {(c.id, c.status) for m in (first, episode.memory) for c in m.characters}
+    for c in project.characters:
+        if c.id in base and (c.id, c.status) in left:
+            c.status, c.condition = base[c.id].status, base[c.id].condition or c.condition
+    threads = last.memory.threads if last else first.threads
+    same = lambda rows: project.threads == [t.strip() for t in rows or [] if t.strip()]
+    if threads is not None and (same(episode.memory.threads) or same(first.threads)):
+        project.threads = list(threads)
+
+
 def is_foe(role: str) -> bool:
     """Vai trò viết tự do có phải phe phản diện không."""
     return bool(re.search(r"villain|phản diện|phản phái|trùm|kẻ (?:thù|ác|địch|xấu)|ma (?:đầu|tôn|tướng|vương)|tà phái|boss", role.lower()))
@@ -465,6 +485,8 @@ def panels_hash(project: FilmProject, scene: FilmScene, weapons: dict) -> str:
         redo.append("thế")  # tranh cũ thủ kiếm khom lưng, gối trùng
     if "_in_" in (scene.background_image or "") and any(b.type in ("fight", "special", "shoot", "finish", "train", "leave", "mob") for b in scene.beats):
         redo.append("mép")  # tranh cũ trong hang, trong nhà lùi máy quá mép tranh nên lộ vệt ráp
+    if "_in_" in (scene.background_image or ""):
+        redo.append("sàn")  # tranh cũ trong nhà có người đứng lên bệ, lên lan can
     if any(strange(b, weapons) for b in scene.beats):
         redo.append("người lạ")  # tranh cũ có nhân vật vô danh app tự chèn vào
     names = {c.name: c.id for c in project.characters}
@@ -528,11 +550,24 @@ def shape(project: FilmProject) -> list:
     return ["portrait"] * (project.aspect == "portrait") + [project.genre] * (project.genre != "wuxia")
 
 
+def finale(episode: FilmEpisode) -> str:
+    """Bước tung đòn quyết định: chiêu trúng đích cuối cùng ở nửa sau của tập, mỗi tập nhiều nhất một lần."""
+    late = [b.id for s in episode.scenes[len(episode.scenes) // 2:] for b in s.beats if b.type == "special" and b.target and not b.shield and (b.result or "hit") == "hit"]
+    return late[-1] if late else ""
+
+
 def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict, version: str = ENGINE_VERSION) -> str:
-    recent = version in (ENGINE_VERSION, "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8")
+    if episode.painted:  # dựng từ khung vẽ: chỉ phụ thuộc các khung, lời đọc và phụ đề
+        from .frames import plan as painter
+
+        shots = [{k: s[k] for k in ("id", "key", "file", "move", "seconds", "sfx", "act") if k in s} for s in painter.scene(project, episode, scene, weapons)] if scene.beats else []
+        lines_ = [[a, b, c.model_dump() if c else None, *rest] for a, b, c, *rest in lines(project, scene)]
+        look = [scene.background, scene.hour, scene.rain, scene.air, scene.ambient, scene.caption.strip()]
+        return digest("khung", FRAMES_VERSION, shots, lines_, look, sub_of(episode, scene), *shape(project), *sub_scale(episode))
+    recent = version in (ENGINE_VERSION, "20", "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8")
     if not recent:
         weapons = weapons.get(OLD, weapons)
-    elif version not in (ENGINE_VERSION, "19", "18", "17", "16", "15", "14"):
+    elif version not in (ENGINE_VERSION, "20", "19", "18", "17", "16", "15", "14"):
         weapons = weapons.get(UNHEALED, weapons)
     seated = recent or version in ("7", "6")  # từ bản 6 mới nhớ chỗ đứng
     if version == "6":  # bản 6 chưa nhớ hướng đi của cả chuyến
@@ -547,12 +582,13 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
     one = project.voice_mode == "narration"  # một giọng: đổi giọng nhân vật không ảnh hưởng gì
     told = recent and bool(scene.caption.strip())  # từ bản 8 người kể đọc cả dòng chữ hiện trên hình
     narrator = project.narrator.model_dump() if told or any(b.type == "narrate" or one and b.type == "say" for b in scene.beats) else None
-    return digest(version, data, _cast(project, ids, not one, scene), _carried(weapons, ids, (AWAKE,) if old else MARKS, seated), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
+    last = finale(episode)
+    return digest(version, data, _cast(project, ids, not one, scene), _carried(weapons, ids, (AWAKE,) if old else MARKS, seated), *([last] if version == ENGINE_VERSION and any(b.id == last for b in scene.beats) else []), narrator, sub_of(episode, scene), *shape(project), *sub_scale(episode))
 
 
 def video_dir(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> Path:
     """Thư mục video của cảnh. Chưa dựng bằng cách vẽ mới mà còn bản dựng từ cách vẽ trước thì dùng tạm bản đó."""
-    all_ = [scene_dir(project.id, scene.id) / f"phim-{video_hash(project, episode, scene, weapons, v)}" for v in (ENGINE_VERSION, *OLD_VERSIONS)]
+    all_ = [scene_dir(project.id, scene.id) / f"phim-{video_hash(project, episode, scene, weapons, v)}" for v in ((ENGINE_VERSION,) if episode.painted else (ENGINE_VERSION, *OLD_VERSIONS))]
     return next((d for d in all_ if (d / "scene.mp4").is_file()), all_[0])
 
 
@@ -577,6 +613,26 @@ def seats(scene: FilmScene, weapons: dict) -> list[str]:
     return line_up(present(beats, known, weapons, (), scene.row), beats, weapons, foes, known, scene.row)
 
 
+def painted_part(project_id: str, shots: list[dict]) -> float:
+    """Cảnh đã vẽ được mấy phần, 1 là đủ hình."""
+    from .frames import paint
+
+    keys = {s["key"] for s in shots if "key" in s}
+    return round(1 - len(paint.missing(project_id, shots)) / len(keys), 3) if keys else 1.0
+
+
+def painted_view(project: FilmProject, episode: FilmEpisode, scene: FilmScene, weapons: dict) -> list[dict]:
+    """Các khung của cảnh cho trang làm việc: thuộc bước nào, đã có hình chưa."""
+    from .frames import paint, plan as painter
+
+    out = []
+    for s in painter.scene(project, episode, scene, weapons) if scene.beats else []:
+        file = paint.picture(project.id, s)
+        if file:
+            out.append({"id": s["id"], "beat": s["beat"], "url": url(file) if file.is_file() else None, "own": "file" in s, "prop": bool(s.get("prop"))})
+    return out
+
+
 def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
     weapons, links, leaps = start_weapons(project, episode.id), flow.mend(episode.scenes), flow.jumps(episode.scenes, {p.id: p.name for p in project.places})
     out = []
@@ -586,12 +642,15 @@ def scene_states(project: FilmProject, episode: FilmEpisode) -> list[dict]:
         if (panels / "panels.json").is_file():
             heads = json.loads((panels / "panels.json").read_text(encoding="utf-8"))
             info = {b: {"url": url(panels / f"{b}.jpg"), "heads": h} for b, h in heads.items()}
+        frames = painted_view(project, episode, s, weapons[s.id]) if episode.painted else None
+        if frames is not None:
+            info = {x["beat"]: {"url": x["url"], "heads": {}} for x in sorted(reversed(frames), key=lambda x: not x["prop"]) if x["url"] and x["beat"]}
         seconds = 0.0
         if video.is_file():
             seconds = json.loads((video.parent / "info.json").read_text(encoding="utf-8"))["frames"] / 30
         out.append({
             "id": s.id, "guess": round(timing.scene_seconds(project, s), 1), "approved": bool(s.approved_hash) and s.approved_hash == approval_hash(s),
-            "panels_ready": not s.beats or pictured(panels, s), "panels": info,
+            "panels_ready": not s.beats or (all(x["url"] for x in frames) if episode.painted else pictured(panels, s)), "panels": info, "frames": frames,
             "video_url": url(video) if video.is_file() else None, "seconds": round(seconds, 1),
             "old_look": video.is_file() and folder.name != f"phim-{video_hash(project, episode, s, weapons[s.id])}",
             "has_old_video": not video.is_file() and any(base.glob("phim-*/scene.mp4")),

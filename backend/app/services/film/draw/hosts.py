@@ -128,7 +128,7 @@ class Remote:
 
     def _patient(self, *args, **kw) -> httpx.Response:
         """Mạng chập một nhịp thì thử lại, đừng vội bỏ máy."""
-        for wait in (2, 5, 0):
+        for wait in (2, 5, 15, 30, 40, 0):  # đường tới Kaggle có lúc đứt gần một phút rồi tự nối lại
             try:
                 return self._call(*args, **kw)
             except DrawOff as exc:

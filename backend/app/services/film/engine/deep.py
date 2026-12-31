@@ -12,7 +12,7 @@ import numpy as np
 
 from .draw import OX, OY, W, Ht
 
-VERSION = "sau3"  # tăng khi đổi cách dựng chiều sâu
+VERSION = "sau4"  # tăng khi đổi cách dựng chiều sâu
 ROW = 1024        # phân tích ở cỡ này
 SHARP = 3072      # hình cất lại cao chừng này để phóng gần vẫn nét
 SCALE = 1.45      # mỗi hàng điểm (ở cỡ phân tích) bằng bao nhiêu đơn vị phim
@@ -59,6 +59,28 @@ def _measure(img):
     except Exception as exc:
         print("NOTE không đo được chiều sâu, dùng mặt sàn mặc định:", str(exc)[:160], flush=True)
         return None
+
+
+def free(D, row: float) -> np.ndarray:
+    """Ở hàng này của tranh, chỗ nào là mặt sàn trống: không phải bệ, lan can, tảng đá nhô lên, cũng không phải hố cầu thang."""
+    h, w = D.shape
+    lo, hi = np.percentile(D, (2, 98))
+    band = (D[int((row - .015) * h):int((row + .015) * h)] - lo) / max(1e-6, hi - lo)
+    off = np.abs(band - np.median(band[:, int(w * .3):int(w * .7)], 1, keepdims=True))
+    return off.max(0) < .06
+
+
+def standing(D) -> float:
+    """Hàng đặt chân nhân vật: như câu lệnh vẽ dặn, còn vướng đồ vật thì bước lại gần người xem tới chỗ sàn trống đủ rộng."""
+    if D is None:
+        return STAND
+    w, best = D.shape[1], (0., -STAND)
+    for row in np.arange(STAND, .861, .01):
+        room = float(free(D, row)[int(w * .14):int(w * .86)].mean())
+        if room > .97:
+            return float(row)
+        best = max(best, (round(room, 2), -row))
+    return abs(best[1])
 
 
 def _room(D):
@@ -125,12 +147,12 @@ def _patch(img, hole, sky=0):
     return np.clip(fill * g + img * (1 - g), 0, 255).astype(np.uint8)
 
 
-def _outdoor(img, D):
+def _outdoor(img, D, foot=STAND):
     """Ngoài trời: mặt đất là mặt phẳng, vật đứng tách thành lớp. Trả về (chân trời, tầm mắt, các lớp từ xa tới gần)."""
     h, w = img.shape[:2]
     ys = np.arange(h)
     if D is None:
-        hz, eye = .52, SCALE * ROW * (STAND - .52)
+        hz, eye = .52, SCALE * ROW * (foot - .52)
         g = np.clip((ys - hz * h) * SCALE / eye, .1, 9)[:, None] * np.ones((1, w), np.float32)
         return hz, eye, [(img, None, cv2.GaussianBlur(g.astype(np.float32), (0, 0), 5))]
     base = np.percentile(D, 2)
@@ -138,7 +160,7 @@ def _outdoor(img, D):
     lo, hi = int(h * .72), int(h * .97)
     a, b = np.polyfit(ys[lo:hi], mid[lo:hi], 1)
     hz = float(np.clip(-b / a / h if a > 1e-6 else .52, .44, .58)) * h
-    eye = SCALE * (STAND * h - hz)
+    eye = SCALE * (foot * h - hz)
     slope = mid[lo:hi] @ (ys[lo:hi] - hz) / ((ys[lo:hi] - hz) ** 2).sum()
     calm = lambda p: np.where(p > 1, 1 + (p - 1) * .35, p)  # gần hơn chỗ người đứng thì dịu lại, khỏi trôi vụt
     p = calm(np.clip((D - base) / max(1e-6, slope * eye / SCALE), 0, 6))
@@ -198,16 +220,17 @@ def build(path: Path) -> dict:
     size = (round(ROW * ratio), ROW)
     img = cv2.resize(whole, size, interpolation=cv2.INTER_AREA if whole.shape[0] > ROW else cv2.INTER_CUBIC)
     D = _measure(img)
+    foot = standing(D)
     room = _room(D) if D is not None and "_in_" in path.name else None
     if room and room[1] < .045 and room[2] < .16:
         xt, hz, a, l, r, u, wall, _ = room[0]
-        eye = max(190., SCALE * ROW * (STAND - hz))
+        eye = max(190., SCALE * ROW * (foot - hz))
         y, x = np.mgrid[0:size[1], 0:size[0]].astype(np.float32) / ROW
         near = lambda v: v / a * ROW * SCALE / eye  # độ gần của sàn là (y - hz)·cỡ / tầm mắt; các mặt khác quy theo cùng thước
         q = near(np.maximum.reduce([a * (y - hz), l * (xt - x), r * (x - xt), u * (hz - y), np.full_like(x, wall)]))
         layers, kind, xt = [(img, None, np.minimum(q, 3.5).astype(np.float32))], "room", xt / ratio
     else:
-        hz, eye, layers = _outdoor(img, D)
+        hz, eye, layers = _outdoor(img, D, foot)
         kind, xt = "open", .5
     big = (round(SHARP * ratio), SHARP)
     sharp = cv2.resize(whole, big, interpolation=cv2.INTER_LANCZOS4 if whole.shape[0] < SHARP else cv2.INTER_AREA)
@@ -346,17 +369,25 @@ class Deep:
         lens = np.ones(len(z)) if s.kind == "room" else np.maximum(1., z / 2)
         m = lens / np.maximum(.04, 1 - (1 - lens / z) * q) if s.kind == "room" else np.maximum(lens * np.minimum(1 / np.maximum(.25, 1 - (1 - lens / z) * q), z / lens * 1.5), np.minimum(z, 1.))
         C[:, 1] = np.maximum(C[:, 1], np.minimum(((Ht - OY) / m - low) / q + s.eye, LIFT / np.maximum(1., z)))
+        C[:, 1] = [s.level(z, x, y) for x, y, z in C]
 
     def inside(s, z, cx, cy):
         """Trong nhà, hang động: máy lùi hay lia quá mép tranh thì phần thiếu bị soi gương, lộ vệt ráp và thấy cả nền trên trần.
         Nền giữ độ gần tối thiểu và dừng lia ở mép tranh; người vẫn theo máy quay thật."""
-        z = max(z, s.near)
+        cy, z = cy * z / max(z, s.near), max(z, s.near)  # nền phóng gần hơn người thì mặt sàn vẫn phải ngang chân người
         m = [1 / max(.04, 1 - (1 - 1 / z) * q) for q in s.rim]
         a, b, t, u = s.rim
         keep = lambda x, lo, hi: float(np.clip(x, lo, hi)) if lo <= hi else (lo + hi) / 2
         cx = keep(cx, (OX / m[0] - s.ox * s.k) / a, ((s.w - s.ox) * s.k - (W - OX) / m[1]) / b)
         low = ((Ht - OY) / m[3] - (s.h - s.hz) * s.k) / u + s.eye   # dưới mức này thì nhìn quá mép dưới
         return z, cx, max(low, min(cy, (s.hz * s.k - OY / m[2]) / t + s.eye))
+
+    def level(s, z, cx, cy):
+        """Độ cao máy để chân người đặt đúng mặt sàn trong tranh, kể cả khi nền phải dừng ở mép."""
+        if s.kind != "room":
+            return cy
+        zoom, _, y = s.inside(z, cx - s.mid, cy)
+        return y * zoom / z
 
     def draw(s, v):
         room = s.kind == "room"

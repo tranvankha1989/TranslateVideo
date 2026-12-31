@@ -52,11 +52,14 @@ MODELS = {"flux.gguf": HF + "unsloth/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-kl
           "qwen.gguf": HF + "unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q8_0.gguf",
           "vae.safetensors": HF + "black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/diffusion_pytorch_model.safetensors"}
 # Chương trình vẽ cần glibc 2.38; máy Kaggle và Modal cũ hơn nên kèm bản của Ubuntu 24.04, chỉ riêng nó dùng
-UBUNTU = "http://archive.ubuntu.com/ubuntu/pool/main/g/"
-NOBLE = [UBUNTU + "glibc/libc6_2.39-0ubuntu8_amd64.deb",
-         UBUNTU + "gcc-14/libstdc++6_14.2.0-4ubuntu2~24.04.2_amd64.deb",
-         UBUNTU + "gcc-14/libgcc-s1_14.2.0-4ubuntu2~24.04.2_amd64.deb",
-         UBUNTU + "gcc-14/libgomp1_14.2.0-4ubuntu2~24.04.2_amd64.deb"]
+# archive.ubuntu.com có lúc chặn tải (403), nên thử lần lượt nhiều nơi rồi so mã file
+MIRRORS = ("https://mirrors.edge.kernel.org/ubuntu/pool/main/g/", "http://azure.archive.ubuntu.com/ubuntu/pool/main/g/",
+           "https://mirrors.mit.edu/ubuntu/pool/main/g/", "https://launchpad.net/ubuntu/+archive/primary/+files/",
+           "http://archive.ubuntu.com/ubuntu/pool/main/g/")
+NOBLE = {"glibc/libc6_2.39-0ubuntu8_amd64.deb": "af36c7ac770770fe3d3c10e85d6bc538e76e57570ba7db7d397fb9f654783ef3",
+         "gcc-14/libstdc++6_14.2.0-4ubuntu2~24.04.2_amd64.deb": "6bbdae98df0b6ecaa52f552a6c09669f9b36421fa7f1062b364b08eef4caf82d",
+         "gcc-14/libgcc-s1_14.2.0-4ubuntu2~24.04.2_amd64.deb": "7f73898296df2842701361260233d9938c7d3b4a8bbdf358db315ad7f156f193",
+         "gcc-14/libgomp1_14.2.0-4ubuntu2~24.04.2_amd64.deb": "cfbb598141bdb90dfb7a76bd15de5c8997d555a77bee979fb3c3081d945c27d4"}
 
 logger = logging.getLogger("draw")
 
@@ -77,7 +80,9 @@ def _kit() -> Path | None:
 
 def build_kit(kit: Path) -> None:
     """Chạy ở notebook chuẩn bị (CPU): tải sẵn AI và chương trình vẽ vào một thư mục. kit.json ghi sau cùng."""
-    files = {**MODELS, "sd.zip": SD_URL, **{f"{i}.deb": url for i, url in enumerate(NOBLE)}}
+    for index, name in enumerate(NOBLE):
+        _download_deb(name, kit / f"{index}.deb")
+    files = {**MODELS, "sd.zip": SD_URL}
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda item: _download(item[1], kit / item[0]), files.items()))
     (kit / "kit.json").write_text(json.dumps({"models": MODELS, "program": SD_URL}), encoding="utf-8")
@@ -96,12 +101,12 @@ def _sh(cmd: list, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, errors="replace", **kwargs)
 
 
-def _download(url: str, dest: Path) -> None:
+def _download(url: str, dest: Path, tries: int = 4) -> None:
     if dest.is_file():
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
-    for attempt in range(4):
+    for attempt in range(tries):
         try:
             with urllib.request.urlopen(url, timeout=60) as resp, open(part, "wb") as out:
                 total, got = int(resp.headers.get("content-length") or 0), 0
@@ -113,9 +118,27 @@ def _download(url: str, dest: Path) -> None:
             part.replace(dest)
             return
         except OSError as exc:
-            if attempt == 3:
+            if attempt == tries - 1:
                 raise RuntimeError(f"Không tải được {dest.name}: {exc}") from exc
             time.sleep(5 * (attempt + 1))
+
+
+def _download_deb(name: str, dest: Path) -> None:
+    """Tải một gói Ubuntu: nơi này chặn hay đưa sai file thì sang nơi khác."""
+    def good() -> bool:
+        return dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == NOBLE[name]
+
+    said = ""
+    for mirror in MIRRORS:
+        if good():
+            return
+        dest.unlink(missing_ok=True)
+        try:
+            _download(mirror + (name.split("/")[1] if "launchpad" in mirror else name), dest, tries=2)
+        except RuntimeError as exc:
+            said = str(exc)
+    if not good():
+        raise RuntimeError(f"Không tải được gói {name.split('/')[1]} từ nơi nào. {said}")
 
 
 def download_models() -> None:
@@ -172,11 +195,15 @@ def install_program() -> None:
     bundle.unlink()
     if _sh([sys.executable, "-m", "pip", "install", "-q", "patchelf"]).returncode:
         raise RuntimeError("Không cài được patchelf.")
-    for index, url in enumerate(NOBLE):
+    kit = _kit()
+    for index, name in enumerate(NOBLE):
         deb = noble / f"{index}.deb"
-        _from_kit(url, deb, deb.name)
+        if kit and (kit / deb.name).is_file():
+            deb.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(kit / deb.name, deb)
+        _download_deb(name, deb)
         if _sh(["dpkg-deb", "-x", deb, noble / "root"]).returncode:
-            raise RuntimeError(f"Không mở được {url.rsplit('/', 1)[1]}")
+            raise RuntimeError(f"Không mở được {name.split('/')[1]}")
     loader = next(p for p in glob.glob(f"{noble}/root/**/ld-linux-x86-64.so.2", recursive=True) if os.path.isfile(p))
     program = _program()
     program.chmod(0o755)

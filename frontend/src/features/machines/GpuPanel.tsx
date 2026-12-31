@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Btn, Icon, Select } from "@/features/film/components/ui";
@@ -10,6 +10,11 @@ import { MACHINES, MOVED } from "./machines";
 
 /** Nơi duy nhất cài máy GPU cho cả app: bước 1 cài máy, bước 2 chọn việc nào dùng máy nào. */
 export function GpuPanel() {
+  const timers = useRef<Partial<Record<MachineKind, number>>>({});
+  useEffect(() => {
+    const all = timers.current;
+    return () => Object.values(all).forEach(clearTimeout); // rời trang thì thôi hỏi, để máy Modal được tắt
+  }, []);
   const hardware = useTTSStore((s) => s.hardwareConfig);
   const fetchHardware = useTTSStore((s) => s.fetchHardwareSettings);
   const updateHardware = useTTSStore((s) => s.updateHardwareSettings);
@@ -47,8 +52,9 @@ export function GpuPanel() {
       </section>
     );
 
-  const check = async (kind: MachineKind) => {
-    setChecks((c) => ({ ...c, [kind]: "busy" }));
+  const check = async (kind: MachineKind, again = 0) => {
+    clearTimeout(timers.current[kind]);
+    if (!again) setChecks((c) => ({ ...c, [kind]: "busy" }));
     let got: MachineCheck;
     try {
       got = await machinesApi.check(kind);
@@ -56,6 +62,9 @@ export function GpuPanel() {
       got = { ok: false, error: (e as Error).message };
     }
     setChecks((c) => ({ ...c, [kind]: got.moved ? undefined : got }));
+    if (got.ok && again < MOST_AGAIN && [got.music, got.voice, got.draw].some((p) => p?.wait)) {
+      timers.current[kind] = window.setTimeout(() => void check(kind, again + 1), AGAIN_MS);
+    }
     if (got.moved) {
       toast.success(MOVED);
       await load();
@@ -244,6 +253,10 @@ function State({ icon, text, tone = "text-on-surface-variant" }: { icon: string;
   );
 }
 
+/** Máy đang nạp thì tự hỏi lại, nhiều nhất chừng 10 phút. */
+const AGAIN_MS = 15_000;
+const MOST_AGAIN = 40;
+
 const PARTS = { music: "Tạo nhạc", voice: "Đọc giọng", draw: "Vẽ phim" } as const;
 
 /** Kết quả hỏi thử: máy đang bật không, từng việc làm được chưa. */
@@ -257,7 +270,7 @@ function CheckLine({ check }: { check?: MachineCheck | "busy" }) {
         const part = check[k];
         return (
           <li key={k}>
-            <State icon={part?.ok ? "check_circle" : "error"} tone={part?.ok ? "text-emerald-300" : "text-amber-300"} text={part?.ok ? PARTS[k] : `${PARTS[k]}: ${part?.text ?? "chưa rõ"}`} />
+            <State icon={part?.ok ? "check_circle" : part?.wait ? "hourglass_top" : "error"} tone={part?.ok ? "text-emerald-300" : "text-amber-300"} text={part?.ok ? PARTS[k] : `${PARTS[k]}: ${part?.text ?? "chưa rõ"}`} />
           </li>
         );
       })}

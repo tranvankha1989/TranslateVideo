@@ -150,19 +150,23 @@ class Kit(TestCase):
     """Bộ cài chuẩn bị sẵn: có thì không tải AI nữa, khác bản AI thì bỏ qua."""
 
     def test_kit_replaces_the_download(self):
+        import hashlib
         import json
         import os
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             kit, home, asked = Path(tmp, "kit"), Path(tmp, "nha"), []
 
-            def fetch(url, dest):
+            noble = {n: hashlib.sha256((dw.MIRRORS[0] + n).encode()).hexdigest() for n in dw.NOBLE}
+
+            def fetch(url, dest, tries=4):
                 if not dest.is_file():
                     asked.append(url)
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_text(url)
 
             with mock.patch.object(dw, "_download", fetch), mock.patch.object(dw, "MODEL_DIR", home), \
+                    mock.patch.object(dw, "NOBLE", noble), \
                     mock.patch.dict(os.environ, {"DRAW_KIT": str(kit)}):
                 dw.build_kit(kit)
                 self.assertEqual(len(asked), len(dw.MODELS) + 1 + len(dw.NOBLE))
@@ -175,6 +179,31 @@ class Kit(TestCase):
                 dw.MODEL_DIR = home
                 dw.download_models()
                 self.assertEqual((sorted(asked), dw.MODEL_DIR), (sorted(dw.MODELS.values()), home))
+
+
+class Packages(TestCase):
+    """Một kho Ubuntu chặn tải (403) hay đưa sai file thì lấy ở kho khác."""
+
+    def test_moves_on_to_the_next_place(self):
+        import hashlib
+        import tempfile
+        name, asked = "glibc/goi.deb", []
+
+        def fetch(url, dest, tries=4):
+            asked.append(url)
+            if "chan" in url:
+                raise RuntimeError("HTTP Error 403: Forbidden")
+            dest.write_bytes(b"sai" if "sai" in url else b"dung")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(dw, "_download", fetch), \
+                mock.patch.object(dw, "NOBLE", {name: hashlib.sha256(b"dung").hexdigest()}):
+            dest = Path(tmp, "0.deb")
+            with mock.patch.object(dw, "MIRRORS", ("chan/", "sai/", "launchpad/", "thua/")):
+                dw._download_deb(name, dest)
+            self.assertEqual((dest.read_bytes(), asked), (b"dung", ["chan/" + name, "sai/" + name, "launchpad/goi.deb"]))
+            dest.unlink()
+            with mock.patch.object(dw, "MIRRORS", ("chan/",)), self.assertRaisesRegex(RuntimeError, "403"):
+                dw._download_deb(name, dest)
 
 
 class Unpack(TestCase):

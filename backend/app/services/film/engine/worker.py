@@ -335,6 +335,13 @@ def join_audio(job):
     episode_audio(job["scenes"], Path(job["out"]))
 
 
+def painted(job):
+    """Cảnh dựng từ các khung hình máy vẽ đã vẽ sẵn."""
+    from app.services.film.frames import play
+
+    play.close(job) if job.get("closing") else play.render(job)
+
+
 def main():
     cv2.setNumThreads(2)
     for stream in (sys.stdout, sys.stderr):
@@ -344,7 +351,7 @@ def main():
     if kind == "part":
         render_part(job, int(sys.argv[2]))
     else:
-        {"stills": render_stills, "audio": render_audio, "fx": render_fx, "character": render_character, "skill": render_skill, "cues": find_cues, "place": prepare_place, "join": join_audio, "splice": splice}[kind](job)
+        {"stills": render_stills, "audio": render_audio, "fx": render_fx, "character": render_character, "skill": render_skill, "cues": find_cues, "place": prepare_place, "join": join_audio, "splice": splice, "painted": painted}[kind](job)
 
 
 if __name__ == "__main__":

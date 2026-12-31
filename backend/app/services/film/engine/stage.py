@@ -7,7 +7,7 @@ import numpy as np
 
 from .backgrounds import base as base_of
 from . import draw as D
-from . import angles, arenas, arms, closing, elements, gear, genres, hands, pets, things, torn, weapon_art, weather, wounds
+from . import acted, angles, arenas, arms, closing, elements, gear, genres, hands, pets, things, torn, weapon_art, weather, wounds
 from .draw import OX, OY, RR, TALL, U, W, Ht, bgr, circ, limb, line, poly
 from .motion import CHEST, EDGE, HEAD, HIP, IDLE, LE, LF, LH, LK, LT, NECK, RE, RF, RH, RK, RT, Actor, _reach, mix_limb, ss, swing
 from .puppet import build, draw_fist, draw_head, draw_puppet, measure
@@ -460,6 +460,7 @@ class Canh:
         s.subs = {}
         s.nv = []
         s.HIT = []
+        s.acts = []  # những đoạn diễn bằng người có khớp, xem acted.py
         s.shots = []
         s.dust = []
         s.cams = []
@@ -1313,6 +1314,11 @@ def view(S, i):
 
 
 def _world(S, i):
+    if now := acted.active(S, S.CLK[i]):
+        f = acted.picture(S, i, now)
+        if S.rain:
+            f = rain(f, i, S.rain * (.35 + .5 * weather.level(S, S.CLK[i])), -0.18 - 0.3 * S.wind)
+        return weather.draw(S, f, i, view(S, i)) if S.air else f
     cut = angles.active(S, S.CLK[i])
     if not cut:
         return _stage(S, i)

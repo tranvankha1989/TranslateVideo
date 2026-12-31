@@ -23,6 +23,8 @@ export interface MachinesInfo {
 
 export interface PartState {
   ok: boolean;
+  /** Đang nạp hoặc đang cài: hỏi lại sau sẽ xong. */
+  wait?: boolean;
   text: string;
 }
 

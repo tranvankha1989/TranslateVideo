@@ -310,6 +310,17 @@ def beam(im, fx, v, p0, p1, R, cols, s, seed):
             line(im, a, b, cols[1], 3 * v.z)
 
 
+@lru_cache(maxsize=8)
+def _letters(t, size, edge):
+    """(ruột chữ, viền chữ) của một dòng. Một câu đứng trên hình vài giây nên chỉ vẽ chữ một lần."""
+    ft, out = font(size), []
+    for wide in (0, edge):
+        m = Image.new("L", (W, 130), 0)
+        ImageDraw.Draw(m).text((W // 2, 60), t, 255, font=ft, anchor="mm", stroke_width=wide, stroke_fill=255)
+        out.append(np.array(m)[..., None] / 255.0)
+    return out
+
+
 def text(f, t, al, y=985, size=46, color=(255, 255, 255), centred=TALL):
     ft = font(size)
     if ft.getlength(t) > W - 110:  # chữ dài thì xuống dòng, cân đều các dòng
@@ -338,14 +349,10 @@ def text(f, t, al, y=985, size=46, color=(255, 255, 255), centred=TALL):
         size = int(size * (W - 110) / ft.getlength(t))
         ft = font(size)
     y = min(max(y, 60), Ht - 70)
-    I = Image.new("L", (W, 130), 0)
-    O = Image.new("L", (W, 130), 0)
-    x = W // 2
     edge = min(5, max(2, round(size / 9)))  # chữ nhỏ thì viền mảnh theo
-    ImageDraw.Draw(O).text((x, 60), t, 255, font=ft, anchor="mm", stroke_width=edge, stroke_fill=255)
-    ImageDraw.Draw(I).text((x, 60), t, 255, font=ft, anchor="mm")
-    o = np.array(O)[..., None] / 255.0 * al * 0.85
-    k = np.array(I)[..., None] / 255.0 * al
+    fill, rim = _letters(t, size, edge)
+    o = rim * al * 0.85
+    k = fill * al
     r = f[y - 60 : y + 70]
     r = r * (1 - o) + np.array([30, 16, 14]) * o
     r = r * (1 - k) + np.array(color[::-1]) * k

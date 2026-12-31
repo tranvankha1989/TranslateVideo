@@ -89,6 +89,8 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
   const rendered = states.filter((s) => s.video_url).length;
   const aiJob = api.job("ai");
   const filmJob = api.job("render", "join");
+  const drawJob = api.job("frames");
+  const undrawn = states.filter((s) => !s.panels_ready).map((s) => s.id);
   const all = scenes.length > 0 && states.length === scenes.length;
   const missing = states.filter((s) => s.approved && !s.video_url).map((s) => s.id);
   const dated = states.filter((s) => s.approved && s.old_look).map((s) => s.id);
@@ -139,7 +141,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
 
   const steps = [
     { label: "Kịch bản", note: scenes.length ? `${scenes.length} cảnh` : "chưa có", done: scenes.length > 0 },
-    { label: "Truyện tranh", note: `duyệt ${approved}/${scenes.length}`, done: all && approved === scenes.length },
+    { label: episode.painted ? "Khung hình" : "Truyện tranh", note: `duyệt ${approved}/${scenes.length}`, done: all && approved === scenes.length },
     { label: "Video", note: `dựng ${rendered}/${scenes.length}`, done: all && rendered === scenes.length },
     { label: "Phim hoàn chỉnh", note: view.output_url ? (view.output_stale ? "cần ghép lại" : "đã xong") : "chưa ghép", done: !!view.output_url && !view.output_stale },
   ];
@@ -211,6 +213,30 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
         onAddScene={() => setScenes((list) => [...list, newScene()])}
       />
 
+      {!!scenes.length && (
+        <section className="glass-card rounded-2xl border border-white/5 p-4 md:p-6 flex flex-wrap items-center gap-4">
+          <div className="flex-1 min-w-64 flex flex-col gap-1">
+            <h2 className="text-lg font-semibold text-on-surface">Cách vẽ của tập này</h2>
+            <p className="text-sm text-on-surface-variant leading-relaxed">
+              {episode.painted
+                ? "Máy vẽ AI vẽ từng khung theo kịch bản và hình mẫu của phim. Xem hình, khung nào chưa ưng thì vẽ lại, rồi duyệt và dựng video."
+                : "App tự dựng hình bằng nhân vật có khớp cử động."}
+            </p>
+          </div>
+          <Select
+            label="Cách vẽ"
+            className="w-auto"
+            disabled={!!aiJob || !!filmJob || !!drawJob}
+            value={episode.painted ? "ai" : "app"}
+            options={{ ai: "AI vẽ từng khung", app: "App dựng như trước" }}
+            onChange={(v) => void api.setMeta({ painted: v === "ai" }).then(api.refresh)}
+          />
+          {episode.painted && !!undrawn.length && !drawJob && (
+            <Btn tone="primary" icon="brush" disabled={!!aiJob} onClick={() => void api.drawFrames([])}>Vẽ hình cả tập</Btn>
+          )}
+        </section>
+      )}
+
       {scenes.map((s, i) => (
         <SceneCard
           key={s.id}
@@ -221,7 +247,9 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
           scene={s}
           state={byId[s.id]}
           lastPanels={api.lastPanels}
-          drawn={api.job("panels")?.drawn[s.id]}
+          drawn={(episode.painted ? drawJob : api.job("panels"))?.drawn[s.id]}
+          drawing={!!drawJob}
+          onDraw={(again) => void api.drawFrames([s.id], again)}
           notes={view.review_stale ? [] : (episode.review?.notes.filter((n) => n.scene_id === s.id) ?? [])}
           aiJob={aiJob}
           renderJob={filmJob}
@@ -250,6 +278,15 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
       {!!scenes.length && (
         <div style={bar} className="fixed bottom-4 z-30 rounded-2xl border border-white/10 bg-[#0d1322]/95 backdrop-blur shadow-2xl p-4 flex flex-col gap-3">
           <ToTop className="absolute right-0 bottom-full mb-3" />
+          {drawJob && (
+            <div className="flex items-center gap-4">
+              <div className="flex-1 flex flex-col gap-2 min-w-0">
+                <p className="text-sm text-on-surface truncate" role="status">{drawJob.label}</p>
+                <Progress value={drawJob.progress} />
+              </div>
+              <Btn icon="stop_circle" onClick={() => void filmApi.cancel(drawJob.id)}>Dừng</Btn>
+            </div>
+          )}
           {filmJob && (
             <div className="flex items-center gap-4">
               <div className="flex-1 flex flex-col gap-2 min-w-0">
@@ -277,7 +314,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
             />
             {subs !== "off" && <Btn icon="format_size" disabled={!!aiJob || !!filmJob} onClick={() => setSizing(true)}>Chỉnh phụ đề</Btn>}
             {approved < scenes.length && (
-              <Btn tone="good" icon="done_all" disabled={!!aiJob} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
+              <Btn tone="good" icon="done_all" disabled={!!aiJob || (episode.painted && !!undrawn.length)} title={episode.painted && undrawn.length ? "Vẽ đủ hình trước đã" : undefined} onClick={() => api.approve(scenes.map((s) => s.id), true)}>Duyệt cả tập</Btn>
             )}
             {!!dated.length && !filmJob && (
               <Btn icon="auto_awesome" disabled={!!aiJob} title="Các cảnh này dựng bằng bản app cũ. Dựng lại để có cách quay, cách đánh và hiệu ứng mới" onClick={() => void checkThenRender(dated)}>
@@ -285,7 +322,7 @@ function Workspace({ projectId, episodeId }: { projectId: string; episodeId: str
               </Btn>
             )}
             {rendered < scenes.length ? (
-              <Btn tone="primary" icon="movie" disabled={!missing.length || !!filmJob || !!aiJob} title={missing.length ? undefined : "Duyệt truyện tranh trước đã"} onClick={() => void checkThenRender(missing)}>
+              <Btn tone="primary" icon="movie" disabled={!missing.length || !!filmJob || !!aiJob} title={missing.length ? undefined : episode.painted ? "Duyệt các khung hình trước đã" : "Duyệt truyện tranh trước đã"} onClick={() => void checkThenRender(missing)}>
                 Dựng {missing.length || ""} cảnh đã duyệt
               </Btn>
             ) : (

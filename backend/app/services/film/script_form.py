@@ -5,7 +5,7 @@ from typing import Optional
 
 from app.schemas.film import FilmBeat, FilmEpisode, FilmPlace, FilmProject, FilmScene
 
-from . import diction, fate, flow, fresh, mates, newcomers, pace, pictures, places as film_places, reason, retell, story_depth
+from . import diction, fate, flow, fresh, mates, newcomers, pace, pictures, places as film_places, reason, retell, story_depth, unseen
 from .draw import shots
 from .engine import arms, craft, doings, genres, noises, props, weather
 from .engine.elements import move_of
@@ -145,6 +145,7 @@ def _people(project: FilmProject, episode: FilmEpisode) -> str:
 
 def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float, revise: bool = False) -> str:
     """Câu lệnh đầy đủ để dán vào AI bên ngoài: chuyện đã qua, nhân vật, luật viết và mẫu trả lời."""
+    missing = unseen.guide(project, episode)
     project = before(project, episode)
     k = next(i for i, e in enumerate(project.episodes) if e.id == episode.id)
     troops = fate.crowds(project)
@@ -188,7 +189,7 @@ NHÂN VẬT (viết tên đúng từng chữ, không thêm nhân vật mới; ng
 {'' if now else fresh.guide(project, episode) + retell.guide(project, episode, idea, minutes)}CHUYỆN ĐÃ XẢY RA Ở CÁC TẬP TRƯỚC:
 {past or '(đây là tập đầu)'}
 {last}
-BỐI CẢNH ĐÃ CÓ TRONG PHIM (cảnh diễn ra ở đó thì ghi lại ĐÚNG TÊN ở dòng Nơi chốn, không khai lại):
+{missing}BỐI CẢNH ĐÃ CÓ TRONG PHIM (cảnh diễn ra ở đó thì ghi lại ĐÚNG TÊN ở dòng Nơi chốn, không khai lại):
 {known or '- (chưa có)'}
 
 CHUYỆN CÒN DANG DỞ:
@@ -793,4 +794,4 @@ def read(text: str, project: FilmProject, episode: FilmEpisode, minutes: float =
     return {"title": title[:120], "summary": " ".join(summary)[:1500], "scenes": [s.model_dump() for s in ready], "memory": memory, "skipped": skipped[:60], "notes": notes[:20],
             "places": [p.model_dump() for p in project.places if p.id in {x.id for x in declared} & {s.place for s in ready}],
             "unpainted": film_places.unpainted(project, episode, ready),
-            "problems": lost + fresh.notes(project, episode, ready) + problems(project, ready, seconds, minutes), "seconds": seconds}
+            "problems": lost + unseen.notes(project, episode, ready) + fresh.notes(project, episode, ready) + problems(project, ready, seconds, minutes), "seconds": seconds}

@@ -36,6 +36,7 @@ from app.schemas.film import (
     ReadScriptRequest,
     SaveVoicesRequest,
     SaveWeaponsRequest,
+    FramesRequest,
     SceneIdsRequest,
     SceneMusic,
     ScriptFormRequest,
@@ -622,7 +623,7 @@ def drop_import(pid: str):
 # ── Tập phim ────────────────────────────────────────────────────────────────
 @router.post("/projects/{pid}/episodes")
 def create_episode(pid: str, req: CreateEpisodeRequest):
-    episode = FilmEpisode(title=req.title.strip(), idea=req.idea.strip())
+    episode = FilmEpisode(title=req.title.strip(), idea=req.idea.strip(), painted=True)  # tập mới vẽ bằng AI, đổi lại được ở trang của tập
     with friendly():
         def put(p: FilmProject):
             last = p.episodes[-1] if p.episodes else None
@@ -710,6 +711,7 @@ def delete_episode(pid: str, eid: str):
         e = store.episode_of(p, eid)
         if film_manager.busy(eid, "ai", "render", "join", "panels"):
             raise FilmError("Tập này đang có việc chạy. Hãy dừng lại trước khi xoá.")
+        store.forget(p, e)
         p.episodes.remove(e)
         if e.output:
             (store.project_dir(pid) / e.output.file).unlink(missing_ok=True)
@@ -755,6 +757,14 @@ async def run_ai(pid: str, eid: str, req: AiRequest):
 async def draw_panels(pid: str, eid: str):
     with friendly():
         job = film_manager.start_panels(pid, eid)
+        return {"job": job.view() if job else None}
+
+
+@router.post("/projects/{pid}/episodes/{eid}/frames")
+async def draw_frames(pid: str, eid: str, req: FramesRequest):
+    """Máy vẽ AI vẽ các khung còn thiếu, hoặc vẽ lại một khung."""
+    with friendly():
+        job = film_manager.start_frames(pid, eid, req.scene_ids, req.again)
         return {"job": job.view() if job else None}
 
 

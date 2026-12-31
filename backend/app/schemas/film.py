@@ -341,6 +341,8 @@ class FilmEpisode(_Model):
     sub_lang: Literal["vi", "en"] = "vi"
     sub_size: int = Field(default=100, ge=40, le=130)  # phần trăm; tập cũ giữ 100 để cảnh đã dựng vẫn dùng được
     sub_pos: int = Field(default=0, ge=0, le=100)  # chỗ đặt phụ đề, phần trăm từ mép trên tới giữa dòng chữ; 0 là chỗ mặc định
+    painted: bool = False  # máy vẽ AI vẽ từng khung hình, xem services/film/frames; tập làm từ trước vẫn dựng theo cách cũ
+    redraw: dict[Annotated[str, Field(max_length=60)], int] = Field(default_factory=dict)  # khung nào đã bấm vẽ lại mấy lần
     english: dict[str, str] = Field(default_factory=dict)  # câu tiếng Việt -> phụ đề tiếng Anh; đổi lời thì câu cũ tự hết hiệu lực
     scenes: list[FilmScene] = Field(default_factory=list, max_length=30)
     review: Optional[FilmReview] = None
@@ -431,6 +433,7 @@ class UpdateEpisodeRequest(_Model):
     idea: Optional[str] = Field(default=None, max_length=3000)
     summary: Optional[str] = Field(default=None, max_length=1500)
     source: Optional[str] = Field(default=None, max_length=MAX_SOURCE)
+    painted: Optional[bool] = None
     title_card: Optional[bool] = None
     soft_end: Optional[bool] = None
     end_text: Optional[str] = Field(default=None, max_length=40)
@@ -552,6 +555,11 @@ class ImportApplyRequest(_Model):
 class ApproveRequest(_Model):
     scene_ids: list[str]
     approved: bool = True
+
+
+class FramesRequest(_Model):
+    scene_ids: list[str] = Field(default_factory=list)  # trống là mọi cảnh
+    again: str = Field(default="", max_length=60)  # mã khung cần vẽ lại một hình khác
 
 
 class SceneIdsRequest(_Model):

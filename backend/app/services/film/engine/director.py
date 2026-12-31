@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from . import draw as D
-from . import angles, arenas, arms, camera, closing, craft, cues, deadly, duels, elements, extras, gear, genres, hands, moves, noises, props, situation, staging, stances, tactics, terrain, things, vfx, weather, wounds, pets
+from . import acted, angles, arenas, arms, camera, closing, craft, cues, deadly, duels, elements, extras, gear, genres, hands, moves, noises, props, situation, staging, stances, tactics, terrain, things, vfx, weather, wounds, pets
 from .backgrounds import INSIDE, base, is_dark, place_key
 from .barriers import Barrier
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
@@ -763,6 +763,8 @@ class Director:
             q = start + 19
         elif kind in ("awaken", "train", "pet"):
             q = self.peak
+        if self.S.acts and self.S.acts[-1]["t0"] >= start:
+            q = self.S.acts[-1]["peak"] + 1
         self.marks[b["id"]] = q
 
     def _spawn(self, who, x, face, t):
@@ -2341,6 +2343,8 @@ class Director:
         a, v = self._pair(b)  # a = người thắng hiệp này
         if a is None:
             return
+        if acted.duel_fits(self, b, a, v):
+            return acted.fight(self, b, a, v)
         t0, whole = self._past(a, v, self.t), self.limit
         self.limit = duels.fence(self, t0, a, v)
         try:
@@ -2662,6 +2666,12 @@ class Director:
         a, v = self._pair(b)
         if a is None:
             return
+        if acted.skill_fits(self, b, a, v):
+            own = a.look["forms"].get(b.get("form")) or (form_of(a.look, self.weapons[a.id + AWAKE]) if a.id + AWAKE in self.weapons else None)
+            return acted.skill(self, b, a, v, own, lambda b: self._special(b, a, v))
+        self._special(b, a, v)
+
+    def _special(self, b, a, v):
         blocked = b.get("result") == "block"
         shield = b.get("shield") if not blocked and b.get("shield") in self.cast and b.get("shield") not in (a.id, v.id) else None
         shield = self._need(shield) if shield else None

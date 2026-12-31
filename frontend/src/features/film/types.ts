@@ -321,6 +321,8 @@ export interface FilmEpisode {
   /** Nguyên văn kịch bản nhập từ file. */
   source: string;
   minutes: number;
+  /** Máy vẽ AI vẽ từng khung hình thay cho cách dựng có khớp cử động. */
+  painted: boolean;
   title_card: boolean;
   soft_end: boolean;
   /** Chữ hiện lúc khép tập, trống là không hiện. */
@@ -478,11 +480,25 @@ export interface PanelImage {
   heads: Record<string, Point>;
 }
 
+/** Một khung hình do máy vẽ AI vẽ. */
+export interface FrameImage {
+  id: string;
+  /** Thuộc bước nào; trống là hình mở cảnh. */
+  beat: string;
+  url: string | null;
+  /** Ảnh người dùng tự chọn, không vẽ lại được. */
+  own: boolean;
+  /** Dáng người trên nền trơn, chỉ để diễn trận đánh. */
+  prop: boolean;
+}
+
 export interface SceneState {
   id: string;
   approved: boolean;
   panels_ready: boolean;
   panels: Record<string, PanelImage>;
+  /** Chỉ có ở tập vẽ bằng AI: mọi khung của cảnh theo thứ tự chiếu. */
+  frames: FrameImage[] | null;
   video_url: string | null;
   seconds: number;
   /** Độ dài ước tính theo kịch bản, tính bằng giây. */
@@ -539,7 +555,7 @@ export interface ImportPlan {
 
 export interface FilmJob {
   id: string;
-  kind: "ai" | "import" | "panels" | "render" | "join" | "draw";
+  kind: "ai" | "import" | "panels" | "frames" | "render" | "join" | "draw";
   project_id: string;
   episode_id: string;
   scene_ids: string[];
