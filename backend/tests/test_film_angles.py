@@ -55,6 +55,24 @@ class Angles(unittest.TestCase):
             look.angles_of = "cu.png"
             self.assertEqual(actor_look({"look": look.model_dump()}, folder, False)["angles"], {})
 
+    def test_angles_in_other_clothes_are_left_out(self):
+        import cv2
+        import numpy as np
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            def person(name, coat):
+                im = np.zeros((300, 120, 4), np.uint8)
+                im[20:80, 40:80] = (40, 60, 220, 255)
+                im[80:200, 30:90] = (*coat, 255)
+                im[200:290, 40:80] = (30, 30, 40, 255)
+                cv2.imencode(".png", im)[1].tofile(str(Path(d) / name))
+                return str(Path(d) / name)
+            body, same, other = person("a.png", (40, 60, 200)), person("b.png", (44, 64, 206)), person("c.png", (40, 200, 230))
+            self.assertTrue(angles.same_clothes(body, (same, same)))
+            self.assertFalse(angles.same_clothes(body, (other, other)))
+            self.assertTrue(angles.same_clothes(body, ()))
+
     def test_old_characters_keep_their_pictures(self):
         """Nhân vật chưa có góc quay thì mã nhận dạng cảnh không được đổi, kẻo app vẽ lại hết."""
         c = FilmCharacter(id="a", name="An")

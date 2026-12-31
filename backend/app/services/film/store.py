@@ -26,12 +26,12 @@ from .engine.director import AWAKE, EXTRA, FOE, HEADING, HONOR, ICE, MARKS, OLD,
 FILMS_DIR = OUTPUTS_DIR / "films"
 CACHE_DIR = FILMS_DIR / "_cache"
 NEW_SUB_SIZE = 75  # cỡ phụ đề của phim mới, phần trăm
-ENGINE_VERSION = "21"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 21: trận đánh và chiêu thức diễn bằng người có khớp với hiệu ứng mới (acted.py), chiêu trúng cuối tập là đòn quyết định. Bản 20: kề kiếm thì lưỡi nằm ngoài thân, đâm xuyên để lại lỗ thủng, có rút kiếm lướt qua, đứt đôi thân, mất phân thân (deadly.py, torn.py). Bản 19: trận đánh chọn cách dàn theo tình thế của truyện (craft.py), có đòn chí mạng. Bản 18: hình minh hoạ lời kể không còn người lạ dựng sẵn. Bản 17: hai cánh tay không còn nối đuôi nhau trông như một tay dài, trong nhà và hang động không còn vệt ráp ở mép tranh. Bản 16: có đống lửa trại, ngồi ra ngồi. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
+ENGINE_VERSION = "22"  # tăng khi đổi cách dựng video: video cũ vẫn dùng được tới khi người dùng muốn dựng lại. Bản 22: phim dọc quay gần hơn, hai người đứng gần nhau, bỏ góc quay khác trang phục. Bản 21: trận đánh và chiêu thức diễn bằng người có khớp với hiệu ứng mới (acted.py), chiêu trúng cuối tập là đòn quyết định. Bản 20: kề kiếm thì lưỡi nằm ngoài thân, đâm xuyên để lại lỗ thủng, có rút kiếm lướt qua, đứt đôi thân, mất phân thân (deadly.py, torn.py). Bản 19: trận đánh chọn cách dàn theo tình thế của truyện (craft.py), có đòn chí mạng. Bản 18: hình minh hoạ lời kể không còn người lạ dựng sẵn. Bản 17: hai cánh tay không còn nối đuôi nhau trông như một tay dài, trong nhà và hang động không còn vệt ráp ở mép tranh. Bản 16: có đống lửa trại, ngồi ra ngồi. Bản 15: quỳ thú nhận thì quỳ thật, hang đóng băng không còn làm người bị đóng băng. Bản 14: trúng chiêu là toé máu ngay, dáng bị thương khác dáng quỳ, cửa nằm đúng phía
 PICTURE_VERSION = "8"  # chỉ tăng khi tranh tĩnh khác đi thấy rõ, vì tăng là mọi tranh phải vẽ lại
 OUTRO_VERSION = 1
 FRAMES_VERSION = 2  # tăng khi đổi cách dựng tập vẽ bằng AI (frames/play.py)
 CLOSING_VERSION = 1  # tăng khi đổi cách khép tập: chỉ phải ghép lại tập
-OLD_VERSIONS = ("20", "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
+OLD_VERSIONS = ("21", "20", "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1")
 UNHEALED = "unhealed"  # sổ như bản 13 trở về trước: được chữa thương mà vết thương vẫn còn
 MUSIC_VERSION = "nhạc 4"  # tăng khi đổi cách trộn nhạc: chỉ phải ghép lại tập, không dựng lại cảnh
 _lock = threading.RLock()
@@ -564,10 +564,10 @@ def video_hash(project: FilmProject, episode: FilmEpisode, scene: FilmScene, wea
         lines_ = [[a, b, c.model_dump() if c else None, *rest] for a, b, c, *rest in lines(project, scene)]
         look = [scene.background, scene.hour, scene.rain, scene.air, scene.ambient, scene.caption.strip()]
         return digest("khung", FRAMES_VERSION, shots, lines_, look, sub_of(episode, scene), *shape(project), *sub_scale(episode))
-    recent = version in (ENGINE_VERSION, "20", "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8")
+    recent = version in (ENGINE_VERSION, "21", "20", "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8")
     if not recent:
         weapons = weapons.get(OLD, weapons)
-    elif version not in (ENGINE_VERSION, "20", "19", "18", "17", "16", "15", "14"):
+    elif version not in (ENGINE_VERSION, "21", "20", "19", "18", "17", "16", "15", "14"):
         weapons = weapons.get(UNHEALED, weapons)
     seated = recent or version in ("7", "6")  # từ bản 6 mới nhớ chỗ đứng
     if version == "6":  # bản 6 chưa nhớ hướng đi của cả chuyến

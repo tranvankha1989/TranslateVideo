@@ -57,6 +57,25 @@ def cut(data: bytes) -> list[np.ndarray]:
 
 
 # ── đo hình ──
+def _palette(path: str) -> np.ndarray:
+    im = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+    if im is None or im.ndim < 3 or im.shape[2] < 4:
+        raise ValueError(path)
+    lab = cv2.cvtColor(im[..., :3], cv2.COLOR_BGR2LAB)[im[..., 3] > 128]
+    h = cv2.GaussianBlur(np.histogramdd(lab, bins=(4, 16, 16), range=((0, 256),) * 3)[0].astype(np.float32), (3, 3), 0)
+    return h / max(1., h.sum())
+
+
+@lru_cache(maxsize=64)
+def same_clothes(body: str, views: tuple) -> bool:
+    """Bốn góc quay có cùng màu áo quần với hình chính không. AI vẽ góc quay theo bộ đồ khác thì bỏ, kẻo đang nói bỗng đổi áo."""
+    try:
+        main = _palette(body)
+        return not views or float(np.mean([np.minimum(main, _palette(v)).sum() for v in views])) > .68
+    except (ValueError, OSError, cv2.error):
+        return True
+
+
 @lru_cache(maxsize=24)
 def _figure(path, stamp):
     from .sheet import guess_joints

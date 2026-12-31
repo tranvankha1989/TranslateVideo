@@ -11,8 +11,8 @@ from .motion import RH
 
 TRACES = ("HIT", "stop", "shk", "flash", "gh", "gush", "blood", "dust", "roll", "shots", "pre", "mid", "post", "spells", "dim", "bolts", "inserts", "sfx")  # những thứ đạo diễn ghi vào sân khấu cho một đoạn đánh
 LONG, SHORT = {"comeback": 9}, {"comeback": 5, "crush": 4}  # số hiệp theo tình thế, còn lại là 10 và 5
-NEAR = 400 if TALL else 520  # xong trận thì đứng cách nhau chừng này
-CAM = 1.3 if TALL else 1.15
+NEAR = 300 if TALL else 520  # xong trận thì đứng cách nhau chừng này
+CAM = 1.9 if TALL else 1.15
 
 
 def _whole(D, *people) -> bool:

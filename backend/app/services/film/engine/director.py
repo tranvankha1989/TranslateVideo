@@ -92,6 +92,8 @@ def actor_look(char: dict, files_dir: Path, dark: bool) -> dict:
     if mode == "body" and L.get("body_image") and (files_dir / L["body_image"]).is_file():
         fresh = L.get("angles_of") in (None, L["body_image"])  # hình chính đã đổi thì bốn góc cũ không còn giống nhân vật
         look["angles"] = {k: _file(files_dir, v) for k, v in (L.get("angles") or {}).items() if fresh and k in angles.KINDS and _file(files_dir, v)}
+        if not angles.same_clothes(str(files_dir / L["body_image"]), tuple(look["angles"].values())):
+            look["angles"] = {}
         look.update(body_image=str(files_dir / L["body_image"]), joints=L.get("joints") or {}, scarf=None, hat=False,
                     faces={k: _file(files_dir, v) for k, v in (L.get("faces") or {}).items() if _file(files_dir, v)})
     look["gear"] = [{**g, "col": bgr(*_rgb(g.get("color") or gear.GEAR[g["kind"]][1]))} for g in L.get("gear") or []
@@ -635,8 +637,8 @@ class Director:
             beats[k]["sore"] = True
         stay = line_up(present(beats, self.cast, self.weapons, self.scene.get("cast") or [], self.scene.get("row") or ()), beats, self.weapons, self.foes, self.cast, self.scene.get("row") or ())
         slots = {1: [-60], 2: [-260, 260], 3: [-400, 20, 400], 4: [-540, -180, 180, 540], 5: [-640, -320, 0, 320, 640]}.get(len(stay), [])
-        if TALL:  # khổ dọc hẹp: đứng gần nhau hơn
-            slots = [x * (.8 if len(stay) <= 2 else .62) for x in slots]
+        if TALL:  # khổ dọc hẹp: đứng gần nhau thì máy mới lại gần được, người khỏi bé tí giữa khung trống
+            slots = [x * (.58 if len(stay) <= 2 else .62) for x in slots]
         split = next((k for k in range(1, len(stay)) if self._rivals(stay[k - 1], stay[k])), 0)
         if split and len(stay) > 2:  # có địch: người cùng phe đứng thành cụm, chừa khoảng trống lớn ở giữa hai phe
             pitch, gap = (150, 400) if TALL else (190, 560)
@@ -1109,12 +1111,12 @@ class Director:
         def view(q, people=tuple(people), t0=t):
             xs = [p.x(q) for p in people if p.vis[-1][1] or q < p.vis[-1][0]] or [0]
             lo, hi = min(xs), max(xs)
-            return (lo + hi) / 2 - (170 if far < 1 else 0), 172, float(np.clip(960 / (hi - lo + 350), .55, 1.35) if TALL else np.clip(1500 / (hi - lo + 640), .72, 1.35)) * far + zoom + .0006 * min(q - t0, 300)
+            return (lo + hi) / 2 - (170 if far < 1 else 0), 172, float(np.clip(960 / (hi - lo + 230), .55, 2.) if TALL else np.clip(1500 / (hi - lo + 640), .72, 1.35)) * far + zoom + .0006 * min(q - t0, 300)
 
         self._cam(t, "cat" if cut else .12, view)
 
     def _cam_fight(self, t, a, b, cut=True):
-        self._cam(t, "cat" if cut else .17, lambda q: ((a.x(q) + b.x(q)) / 2, 160, np.clip(860 / (abs(a.x(q) - b.x(q)) + 340), .6, 1.6) if TALL else np.clip(1180 / (abs(a.x(q) - b.x(q)) + 430), .8, 1.6)))
+        self._cam(t, "cat" if cut else .17, lambda q: ((a.x(q) + b.x(q)) / 2, 160, np.clip(900 / (abs(a.x(q) - b.x(q)) + 190), .6, 2.) if TALL else np.clip(1180 / (abs(a.x(q) - b.x(q)) + 430), .8, 1.6)))
 
     def _cam_close(self, t, a, zoom=1.95, dy=0):
         low = self.state.get(a.id) != "stand"
@@ -1954,7 +1956,8 @@ class Director:
             return
         side = -1 if b.get("side") != "right" else 1
         xs = [a.x(self.t) for a in self.on.values()]
-        x = side * 230 if not xs else (min(xs) - 480 if side < 0 else max(xs) + 480)
+        far = 320 if TALL else 480
+        x = side * 230 if not xs else (min(xs) - far if side < 0 else max(xs) + far)
         x = max(self.limit[0], min(self.limit[1], x))
         a = self._spawn(who, x + side * (900 if self.limit[1] > 900 else 620), -side, self.t)
         self._cam_wide(self.t, True)

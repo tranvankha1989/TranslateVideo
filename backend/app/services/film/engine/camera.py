@@ -81,7 +81,7 @@ def two(a, o, t, push=0.):
 
     def view(q):
         gap = abs(a.x(q) - o.x(q))
-        z = float(np.clip(W * .86 / (gap + 230) if TALL else W * .66 / (gap + 260), .6, 2.1)) + push * min(q - t, 400)
+        z = float(np.clip(W * .86 / (gap + 150) if TALL else W * .66 / (gap + 260), .6, 2.15 if TALL else 2.1)) + push * min(q - t, 400)
         return (a.x(q) + o.x(q)) / 2, head - .11 * Ht / z, z
     return view
 
