@@ -165,7 +165,7 @@ function Review({ view, draft, onClose, onUse }: { view: EpisodeView; draft: Scr
         )}
         {!!draft.problems.length && (
           <div className="flex flex-col items-start gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
-            <p className="font-medium">App soát thấy {draft.problems.length} chỗ chưa ổn trong truyện:</p>
+            <p className="font-medium">App góp ý {draft.problems.length} chỗ, không bắt buộc sửa, bạn vẫn dùng được kịch bản này:</p>
             <ul className="flex max-h-60 w-full list-disc flex-col gap-2 overflow-y-auto pl-4 leading-relaxed">{draft.problems.map((x, i) => <li key={i}>{x}</li>)}</ul>
             <Btn icon="content_copy" onClick={() => void copyFix()}>Chép yêu cầu sửa cho AI</Btn>
             <p className="max-w-prose text-xs leading-relaxed opacity-80">Dán vào đúng cuộc trò chuyện với AI đã viết kịch bản, rồi dán câu trả lời mới vào đây. Thấy không cần sửa thì cứ dùng luôn.</p>

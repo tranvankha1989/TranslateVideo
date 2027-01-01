@@ -138,7 +138,8 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
                 out.append(f"{label(n)}: {names.get(b.who, '')} đã chết từ trước mà vẫn {'nói' if b.type == 'say' else 'có mặt và hành động'}. Bỏ đi, hoặc giải thích vì sao trở lại.")
                 dead.discard(b.who)
             if b.type == "say":
-                if words(b.text) > story_depth.LONG_LINE:
+                most = max((words(x) for x in re.split(r"[.!?…]+", b.text)), default=0)
+                if most > story_depth.LONG_LINE or words(b.text) > 2 * story_depth.LONG_LINE:
                     out.append(f"{label(n)}: câu của {who} quá dài ({words(b.text)} tiếng): «{b.text[:50]}…». Tách ra hoặc rút gọn.")
                 for word, better in diction.lapses(project.genre, b.text):
                     out.append(f"{label(n)}: chữ «{word}» của {who} lạc văn phong {genres.style(project.genre).name}. Nên nói kiểu: {better}.")
@@ -158,8 +159,11 @@ def problems(project: FilmProject, scenes: list[FilmScene], seconds: float, minu
                        "Viết cho trọn ý: hỏi rõ, đáp rõ chuyện gì xảy ra, người nghe phản ứng, rồi mới tới quyết định.")
         if scene_seconds(project, s) > 85:
             out.append(f"{label(n)}: dài gần một phút rưỡi. Tách thành hai cảnh.")
+    same: dict[str, list] = {}  # nhiều cảnh mắc cùng một chuyện thì nhắc một lần
     for k, problem, fix in pace.notes(project, scenes):
-        out.append(f"{label(k + 1) if k >= 0 else 'Cả tập'}: {problem} {fix}")
+        same.setdefault(fix, []).append((label(k + 1) if k >= 0 else "Cả tập", problem))
+    for fix, rows in same.items():
+        out.append("; ".join(f"{where}: {problem.rstrip('.')}" for where, problem in rows) + f". {fix}")
     if minutes and seconds < minutes * 60 * story_depth.TOO_SHORT:  # dài hơn mong muốn thì không sao, miễn đủ ý
         out.append(f"Cả tập mới dài khoảng {seconds / 60:.1f} phút, ngắn hơn nhiều so với mong muốn {minutes:g} phút. ".replace(".", ",", 1)
                    + "Xem còn chỗ nào nói lướt, khó hiểu thì viết cho đủ, đừng thêm khoảng lặng. Đã đủ ý thì giữ nguyên.")

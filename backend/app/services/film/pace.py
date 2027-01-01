@@ -10,7 +10,8 @@ from .timing import beat_seconds
 
 QUIET = {"say", "wait"}  # hai loại bước không ai làm gì cho người xem nhìn
 REPEAT = 3  # một việc nhỏ làm quá chừng này lần trong một tập thì người xem thấy lặp
-STILL_MAX = 26.0  # đứng nói liền quá chừng này giây thì người xem thấy phim đứng lại
+TALK_LINES = 5  # câu lệnh dặn AI: nhiều nhất chừng này câu thoại liền nhau rồi phải có người làm gì đó
+STILL_MAX = 40.0  # đứng nói liền quá chừng này giây mới nhắc: năm câu đủ ý dài tới 40 giây, dặn sao thì soát đúng vậy
 SHARE = {"wuxia": .82, "action": .70, "fairy": .86, "scifi": .84}  # phần phim được phép chỉ là đứng nói
 SHARE_OTHER = .90  # tâm lý, trinh thám, hài, kinh dị: truyện nằm trong lời nói nhiều hơn
 LULL = {"horror": .10, "drama": .07, "comedy": .06}  # phần phim được phép im lặng
@@ -79,7 +80,7 @@ def confessed(scenes: list[FilmScene]) -> list[tuple[int, str, str]]:
     for who, n in afraid.items():
         if n >= 3 and who not in shown:
             k = next(i for i, s in enumerate(scenes) if any(b.who == who and b.type == "say" and b.emotion == "scared" for b in s.beats))
-            out.append((k, f"có người sợ hãi trong {n} câu nói mà chưa lần nào thấy sợ trên hình.", "Ở lúc đáng sợ nhất, đặt [Run sợ] hoặc [Nấp sau lưng] ai ngay trước câu nói, và bớt câu than sợ."))
+            out.append((k, f"có người sợ hãi trong {n} câu nói mà chưa lần nào thấy sợ trên hình.", "Cả tập chỉ cần một lần: ở lúc đáng sợ nhất, đặt [Run sợ] hoặc [Nấp sau lưng] ai ngay trước câu nói."))
     return out
 
 
@@ -102,7 +103,7 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
     out, rows = [], [scene_pace(project, s) for s in scenes]
     for k, (s, r) in enumerate(zip(scenes, rows)):
         if r.run > STILL_MAX:
-            out.append((k, f"{r.run:.0f} giây liền chỉ đứng nói, không ai làm gì.", f"Cho nhân vật vừa nói vừa làm việc hợp với chuyện: {IDEAS}; hoặc bỏ bớt câu."))
+            out.append((k, f"{r.run:.0f} giây liền chỉ đứng nói, không ai làm gì.", f"Giữ nguyên lời, chỉ chen một dòng việc hợp với chuyện vào giữa: {IDEAS}."))
         for b, after in zip(s.beats, [*s.beats[1:], None]):
             if b.type == "wait" and b.seconds > (2.5 if b.sound else 1.5) and project.genre not in LULL:
                 out.append((k, f"khoảng lặng {b.seconds:g} giây không có gì xảy ra.", "Rút còn 1 giây, hoặc thay bằng một việc nhân vật làm."))
@@ -132,7 +133,7 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
 
 GUIDE = f"""NHỊP PHIM, thời lượng lấp bằng CHUYỆN XẢY RA và những cuộc nói chuyện làm đổi tình thế, không phải bằng đứng im hay nói cho có:
 - Trước khi viết, lập bảng thời gian (không in ra): mỗi cảnh ghi những việc người xem NHÌN thấy và số giây của từng việc, cộng lại cho đủ độ dài. Thiếu giờ thì thêm một tình tiết mới có hậu quả (bị theo dõi, lạc đường, bẫy, có người cần cứu, tìm ra dấu vết, hiệp đấu đảo chiều) hoặc viết cho đủ cuộc nói chuyện đang bị cụt, KHÔNG thêm khoảng lặng.
-- Cuộc nói chuyện dài thì cứ 3–5 câu có một người làm gì đó. Xen việc hợp với chuyện: xem dấu vết, băng bó, đỡ nhau dậy, che chắn, thủ thế, đi tiếp, nhìn quanh, đưa đồ, có người tới hoặc rời đi. Việc đó phải ăn khớp với câu nói ngay trước hoặc ngay sau.
+- Cuộc nói chuyện dài thì cứ 3–5 câu có một người làm gì đó: không bao giờ quá {TALK_LINES} dòng thoại, lời kể liền nhau mà không có một dòng [việc] ở giữa. Viết xong từng cảnh thì đếm lại. Xen việc hợp với chuyện: xem dấu vết, băng bó, đỡ nhau dậy, che chắn, thủ thế, đi tiếp, nhìn quanh, đưa đồ, có người tới hoặc rời đi. Việc đó phải ăn khớp với câu nói ngay trước hoặc ngay sau.
 - Việc nhỏ cũng phải có lý do, không lặp một kiểu ở hai cảnh liền nhau, mỗi kiểu nhiều nhất {REPEAT} lần một tập.
 - KHÔNG dùng cử chỉ vỗ vai, đặt tay lên vai để an ủi hay để kết cảnh: tập nào cũng có nên người xem đã chán. Tình cảm thể hiện bằng việc làm và lời nói riêng của từng người: nhường món đồ mình cần, đứng ra chịu đòn thay, nhận lỗi, nói trái lòng, im lặng bỏ đi. Hai cảnh cuối và hai tập liền nhau không kết cùng một kiểu.
 - Khoảng lặng chỉ dùng khi có tiếng động báo hiệu, hoặc ngay sau tin nặng nhất: tối đa 2 lần cả tập, mỗi lần 1 giây (có tiếng động thì 2 giây).

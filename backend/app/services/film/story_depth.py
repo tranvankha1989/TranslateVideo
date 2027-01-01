@@ -1,8 +1,8 @@
 """Luật để người xem hiểu và bị cuốn theo: thoại đủ ý, tin quan trọng có người đón nhận, mỗi cảnh có điều đáng xem. Dùng chung cho AI trong app và câu lệnh chép ra AI ngoài."""
 SCENE_SECONDS = 30   # một cảnh trung bình dài chừng này; ngắn hơn thì chưa kịp hiểu đã qua cảnh khác
 WORDS_A_SECOND = 2.3  # tổng thoại và lời kể tính trên cả độ dài phim
-LONG_LINE = 34       # câu dài hơn chừng này tiếng thì nghe hụt hơi
-SHORT_TALK = 11.0    # trung bình một câu dưới chừng này tiếng là cuộc nói chuyện bị cụt
+LONG_LINE = 34       # một câu (tới dấu chấm) dài hơn chừng này tiếng thì nghe hụt hơi; hai câu trọn ý trong một lượt nói thì không sao
+SHORT_TALK = 9.0    # trung bình một câu dưới chừng này tiếng là cuộc nói chuyện bị cụt
 TOO_SHORT = .6       # số phút người dùng chọn chỉ là mong muốn; ngắn hơn chừng này phần mới coi là còn thiếu ý
 WISH = ("Số phút này chỉ là MONG MUỐN, không phải giới hạn. Đủ ý và người xem nghe một lần là hiểu mới là điều phải đạt: chuyện cần dài hơn thì cứ viết dài hơn, "
         "không cắt lời giải thích, không rút cụt cuộc nói chuyện cho vừa giờ; chuyện đã trọn mà ngắn hơn thì dừng, không thêm câu thừa cho đủ giờ.")
@@ -35,6 +35,7 @@ Ví dụ sửa (chỉ để hiểu cách làm, đừng chép):
 - DÙNG TỪ: rõ nghĩa không có nghĩa là nói như chuyện đời thường. Viết xong ý thì đọc lại từng chữ: có đúng thời, đúng thể loại, đúng người nói không; chữ nào thô, lửng lơ hay thừa ("hỏng rồi", "của ai khác", "thấy gì cả") thì thay bằng chữ gọn và có khí vị, nhưng người bình thường nghe vẫn hiểu ngay. Hệ quả nói trong câu phải hợp lý với việc vừa xảy ra.
 
 TÂM TRẠNG PHẢI THẤY ĐƯỢC, KHÔNG TỰ KHAI BẰNG MIỆNG (người xem chê nhân vật cứ nói ra mình sợ, mình buồn, nghe rất sến):
+- Ai có từ ba câu nói mang cảm xúc sợ hãi thì trong tập phải có ít nhất một dòng [Run sợ] hoặc [Nấp sau lưng] của chính người đó.
 - Người đang sợ không bình luận về nỗi sợ của mình. Sợ thì khựng lại, lùi, co người mà run, nấp sau lưng bạn, làm rơi đồ, nói lắp nửa câu rồi thôi, chối, giục mọi người đi. Giận thì siết tay, im hoặc nói nhỏ đi. Buồn, hối hận thì cúi gằm, lảng mắt, làm một việc vụng về. Thương bạn thì đứng chắn, nhường đồ, giấu vết thương của mình.
 - Cách làm: hành động trước ([Run sợ], [Nấp sau lưng] A → B, [Siết chặt tay], [Cúi gằm mặt], [Đi tiếp], [Rời đi]...), sau đó nếu cần mới tới MỘT câu ngắn nói về việc trước mắt, không nói về cảm xúc.
 - Chọn cử chỉ theo nguyên nhân và theo người: gặp kẻ mạnh hơn hẳn thì chân run không bước nổi; nghe tiếng lạ thì khựng lại nhìn quanh; người hay sợ mà lần này vẫn bước lên thì run nhưng không lùi, đó là lúc đáng nhớ nhất. Người gan dạ không run vì chuyện nhỏ. Cùng một cử chỉ không dùng quá hai lần một tập.

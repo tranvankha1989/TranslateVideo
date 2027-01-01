@@ -36,6 +36,27 @@ class Checks(unittest.TestCase):
         self.assertFalse(self.short(11, 11, 9, 12, 9, 10, 11))
         self.assertTrue(self.short(7, 13, 6, 10, 9, 8))
 
+    def test_doing_what_the_prompt_says_is_never_scolded(self):
+        """Câu lệnh dặn mức nào thì phần soát nhắc đúng mức đó: viết sát mức cho phép vẫn không bị nhắc."""
+        p = film()
+        p.episodes = [FilmEpisode(id="t")]
+        full = scene(1, *(say(k, 26) for k in range(pace.TALK_LINES)), beat(7, "act", who="aa", doing="look"), *(say(k, 26) for k in range(8, 8 + pace.TALK_LINES)))
+        self.assertFalse([x for x in logic.problems(p, [full], 60, None) if "chỉ đứng nói" in x or "quá dài" in x or "bị cụt" in x])
+        self.assertLess(pace.scene_pace(p, full).run, pace.STILL_MAX)
+        self.assertIn(f"quá {pace.TALK_LINES} dòng thoại", script_form.build(p, p.episodes[0], "", 5))
+
+    def test_one_reminder_for_many_scenes(self):
+        long = [scene(n, *(say(10 * n + k, 20) for k in range(9))) for n in (1, 2, 3)]
+        found = [x for x in logic.problems(film(), long, 60, None) if "chỉ đứng nói, không ai làm gì" in x]
+        self.assertEqual(len(found), 1)
+        self.assertTrue(all(f"Cảnh {n}" in found[0] for n in (1, 2, 3)))
+
+    def test_two_whole_sentences_are_not_one_long_line(self):
+        line = lambda *n: beat(1, "say", who="aa", text=" ".join(" ".join(f"từ{i}{j}" for j in range(c)) + "." for i, c in enumerate(n)))
+        found = lambda b: any("quá dài" in x for x in logic.problems(film(), [scene(1, b)], 60, None))
+        self.assertFalse(found(line(10, 25)))
+        self.assertTrue(found(line(40)))
+
     def test_a_late_fight_needs_a_decisive_move(self):
         fight, talk = beat(1, "fight", who="aa", target="bb"), say(2, 12)
         hit, held = (beat(3, "special", who="aa", target="bb", result=r) for r in ("hit", "block"))
