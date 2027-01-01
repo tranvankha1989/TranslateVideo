@@ -9,6 +9,7 @@ from functools import lru_cache
 import numpy as np
 from scipy.signal import fftconvolve
 
+from . import thunder
 from .mixer import SR, _bp, _lp, _norm, _sound, _speed
 from .spells import _air, _fit, _hit, _tex
 
@@ -169,7 +170,7 @@ def charge(s, el):
         s.put(s.birds(A, 150) * _env(A, (0, 0), (.3, .25), (A - .48, .95), (A - .06, 1.), (A, .1)), 0, 1.05, .35)
         s.put(s.crackle(A, 120) * _env(A, (0, .15), (A - .4, .8), (A - .05, .9), (A, .1)), 0, .8, .3)
         s.put(s.current(A, 92) * _env(A, (0, 0), (A - .3, .8), (A - .05, .9), (A, .05)), 0, .5, .3)
-        s.put(_norm(_sound("thunder_01")), A - .40, .62, .2)  # sét giáng xuống mũi kiếm
+        s.put(thunder.clap(1), A - .40, .62, .2)  # sét giáng xuống mũi kiếm
         s.put(_norm(_bp(s.white(.3), 900, 12000) * _fall(.3, 26)), A - .385, .75, .15)
         s.put(s.boom(.7, 900), A - .38, .33, .2)
     elif el == "fire":
@@ -319,7 +320,7 @@ def impact(s, el, move):
     if el == "lightning":
         s.put(s.boom(), B, 1.05, -.2)
         s.put(_norm(_bp(s.white(.5), 1000, 13000) * _fall(.5, 13)), B - .01, .95, -.2)
-        s.put(_norm(_sound("thunder_00")), B + .02, .85, -.1)
+        s.put(thunder.clap(0), B + .02, .85, -.1)
         s.put(s.birds(1.6, 120) * _fall(1.6, 2.8), B + .06, .75, -.25)
         s.put(s.crackle(2.2, 130) * _fall(2.2, 1.7), B + .1, .85, -.2)
     elif el == "fire":
@@ -348,7 +349,7 @@ def impact(s, el, move):
         if move == "sky":
             s.put(_norm(_speed(_sound("sword_04"), .42)), B, .55, -.2)
         s.put(_norm(_speed(_sound("stone"), .5)), B + .02, .8)
-        s.put(_norm(_sound("thunder_00")), B + .04, .8)
+        s.put(thunder.clap(0), B + .04, .8)
         s.put(s.boom(.8, 900), B + .22, .5)
         s.put(s.choir(2.8) * _fall(2.8, 1.2), B + .1, .95)
         s.put(s.roll(2.4, 40, 170, .25) * _fall(2.4, 1.4), B + .1, 1.7)

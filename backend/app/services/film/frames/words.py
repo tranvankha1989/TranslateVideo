@@ -56,6 +56,10 @@ DOING = {
     "walk": "walking steadily along the path, one leg stepping forward, clothes swaying",
     "shield": "standing in front of the other person with both arms spread wide to protect them",
     "touch": "leaning toward the other person with concern, one hand held out",
+    "tremble": "shrinking back half a step in fear, knees bent, both hands pulled up in front of the chest, shoulders hunched, small shake lines around the body, sweat drops on the face",
+    "hide": "crouching behind a friend's back, holding on to the friend's sleeve, only half of the face peeking out, wide frightened eyes",
+    "clench": "head lowered, both fists clenched tightly at the sides, teeth gritted, holding back anger",
+    "droop": "shoulders slumped, arms hanging loose, head hanging low, eyes to the ground",
     "soak": "kneeling at the water edge, dipping one hand into the clear water, ripples spreading",
 }
 HELPED = {"tend": "sitting on the ground, holding out the wounded arm, mouth closed", "lift": "rising from the ground with effort, leaning on the other person", "shield": "standing right behind, half hidden, worried"}

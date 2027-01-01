@@ -201,7 +201,7 @@ export function conditionOf(c: Pick<FilmCharacter, "condition" | "status">): Kno
 /** Gợi ý vai trò; người dùng gõ vai khác cũng được. */
 export const ROLE_IDEAS = [
   "Nhân vật chính", "Đồng đội", "Phản diện", "Nhân vật phụ", "Sư phụ", "Đệ tử", "Trùm cuối", "Đối thủ", "Người yêu",
-  "Người thân", "Kẻ bí ẩn", "Kẻ phản bội", "Tay sai", "Người qua đường", "Quần chúng", "Quần chúng phe phản diện",
+  "Người thân", "Kẻ bí ẩn", "Kẻ phản bội", "Tay sai", "Người qua đường", "Quần chúng phe chính", "Quần chúng phe phản diện",
 ];
 const OLD_ROLES: Record<string, string> = { main: "Nhân vật chính", ally: "Đồng đội", villain: "Phản diện", side: "Nhân vật phụ" };
 /** Vai quần chúng: một hình được nhân ra thành cả toán, khớp với extras.py. */
@@ -578,6 +578,10 @@ export const DOINGS: Record<Doing, { label: string; say: (a: string, v: string) 
   walk: { label: "Cả nhóm đi tiếp", say: (a) => `${a} cùng mọi người đi tiếp` },
   shield: { label: "Đứng chắn trước người kia", say: (a, v) => `${a} đứng chắn trước ${v}` },
   touch: { label: "Đặt tay lên vai, trấn an", say: (a, v) => `${a} đặt tay lên vai ${v}` },
+  tremble: { label: "Run sợ", say: (a) => `${a} co người, run lẩy bẩy` },
+  hide: { label: "Nấp sau lưng", say: (a, v) => `${a} nấp sau lưng ${v}` },
+  clench: { label: "Siết chặt tay", say: (a) => `${a} cúi đầu, siết chặt hai tay` },
+  droop: { label: "Cúi gằm mặt", say: (a) => `${a} buông thõng tay, cúi gằm mặt` },
   soak: { label: "Nhúng tay xuống nước", say: (a) => `${a} quỳ bên mép nước, nhúng tay xuống` },
 };
 /** Bước "Luyện tập, phá vật cản": đánh vào gì, vỡ thì sao, không vỡ thì sao. */
@@ -587,7 +591,7 @@ export const OBSTACLES: Record<Obstacle, { label: string; hit: string; block: st
   trees: { label: "Cây đổ chắn đường", hit: "Cây gãy, đường thông", block: "Cây không gãy, bị dội lại" },
   fog: { label: "Màn sương trận", hit: "Màn sương tan, lối mở ra", block: "Màn sương khép lại" },
 };
-export const PAIRED: Doing[] = ["tend", "lift", "shield", "touch"];
+export const PAIRED: Doing[] = ["tend", "lift", "shield", "touch", "hide"];
 export const ITEMS: Record<Item, string> = {
   shard: "Mảnh phong ấn", letter: "Bức thư", scroll: "Cuộn giấy, bản đồ", book: "Cuốn sách", medicine: "Lọ thuốc", token: "Lệnh bài, ngọc bội", stone: "Viên ngọc", key: "Chìa khoá", food: "Bánh, lương khô", water: "Bầu nước", coin: "Túi tiền", box: "Chiếc hộp", pouch: "Túi vải",
 };
@@ -715,7 +719,7 @@ export function describeBeat(b: FilmBeat, name: (id: string | null) => string, f
       if (b.area && b.result !== "block") return `${a} tung${skill} đánh trúng ${v} và cả nhóm`;
       return b.result === "block" ? `${a} tung${skill}, ${v} đỡ được` : `${a} tung${skill} trúng ${v}`;
     case "finish": return b.death ? `${a} ra đòn chí mạng, ${v} chết` : `${a} ra đòn quyết định hạ ${v}`;
-    case "mob": return `${a} ${b.death ? "hạ" : "đánh gục"} ${b.shots} ${v}`;
+    case "mob": return `${a} ${b.death ? "hạ" : "đánh gục"} ${b.shots} ${v}${b.form ? ` bằng${skill}` : ""}`;
     case "fall": return `${a} ngã xuống`;
     case "get_up": return `${a} đứng dậy`;
     case "hurt": return `${a} bị thương, ho ra máu`;

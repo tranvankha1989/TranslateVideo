@@ -24,12 +24,23 @@ GUIDE = """NGƯỜI XEM PHẢI HIỂU NGAY LẦN NGHE ĐẦU TIÊN (luật cao n
 - TIN QUAN TRỌNG (bị thương, mất mát, bí mật, quyết định, manh mối) phải đi đủ bốn nhịp, không được nhảy: (1) hỏi hoặc phát hiện; (2) nói rõ chuyện gì đã xảy ra; (3) người nghe phản ứng: sững lại, lo, không tin, hỏi thêm; (4) điều đó làm họ quyết định hay sợ điều gì tiếp theo.
 - Đang nói dở chuyện này thì không ai được nhảy sang chuyện khác. Muốn chuyển thì phải có câu nối hoặc một biến cố cắt ngang.
 - Vết thương ảnh hưởng tới cốt truyện thì phải nói thẳng nó làm người đó mất gì, rồi mới tới khí phách.
-- Tên riêng, vật lạ, chiêu lạ nhắc lại sau một lúc thì kèm vài chữ cho nhớ ("Song Diện, kẻ giỏi thuật dịch dung").
+- Tên riêng, vật lạ, chiêu lạ nhắc lại sau một lúc thì kèm vài chữ cho nhớ ("Lão Hắc, kẻ giữ chìa khoá kho lương").
+- ĐIỀU BÍ ẨN CŨNG PHẢI HIỂU ĐƯỢC PHẦN VỎ: một cái tên bị cấm nhắc, một nghi thức, một lời nguyền, một nguồn sức mạnh thì ngay lần nhắc đầu của MỖI tập phải có một câu nói thẳng ba điều: đó là ai hay là gì; làm vậy thì chuyện gì xảy ra; phải trả giá gì. Chỉ được giấu phần VÌ SAO. Người xem không biết ba điều đó thì mỗi lần nghe lại chỉ thêm bực.
+  Dở, nhắc mãi mà không ai hiểu: "Đừng bao giờ thổi chiếc còi ấy!"  Được: "Chiếc còi ấy gọi bầy sói trên núi xuống. Chúng cứu người thổi, nhưng sáng hôm sau người đó không còn nghe thấy gì nữa."
+- Một điều bí ẩn hay một thương tích không được nhắc đi nhắc lại nguyên xi. Mỗi lần nhắc phải thêm được một điều mới; không có gì mới thì đừng nhắc. Đã nhắc qua hai tập thì tập này phải trả lời hẳn một phần.
 Ví dụ sửa (chỉ để hiểu cách làm, đừng chép):
   Dở, ba câu ba chuyện: "Cửa có khép không?" / "Như cửa nhà người khác vậy." / "Ai đã ghé qua đây?"
   Được: "Lúc đi tôi đã cài then. Sao bây giờ cửa lại mở toang?" / "Then còn nguyên, không có dấu cạy. Người này có chìa khoá." / "Chìa khoá chỉ có hai chiếc, tôi giữ một, chiếc kia là của huynh. Huynh đưa cho ai rồi?" / "Tôi đánh rơi từ hôm kia. Tôi không dám nói, vì sợ cậu giận." / "Vậy là hai ngày nay có người ra vào nhà ta mà không ai hay. Xem lại xem, trong nhà mất thứ gì."
   Ví dụ trong các luật chỉ dạy CÁCH viết. Không lấy tình huống, đồ vật, câu chữ của ví dụ đưa vào phim.
 - DÙNG TỪ: rõ nghĩa không có nghĩa là nói như chuyện đời thường. Viết xong ý thì đọc lại từng chữ: có đúng thời, đúng thể loại, đúng người nói không; chữ nào thô, lửng lơ hay thừa ("hỏng rồi", "của ai khác", "thấy gì cả") thì thay bằng chữ gọn và có khí vị, nhưng người bình thường nghe vẫn hiểu ngay. Hệ quả nói trong câu phải hợp lý với việc vừa xảy ra.
+
+TÂM TRẠNG PHẢI THẤY ĐƯỢC, KHÔNG TỰ KHAI BẰNG MIỆNG (người xem chê nhân vật cứ nói ra mình sợ, mình buồn, nghe rất sến):
+- Người đang sợ không bình luận về nỗi sợ của mình. Sợ thì khựng lại, lùi, co người mà run, nấp sau lưng bạn, làm rơi đồ, nói lắp nửa câu rồi thôi, chối, giục mọi người đi. Giận thì siết tay, im hoặc nói nhỏ đi. Buồn, hối hận thì cúi gằm, lảng mắt, làm một việc vụng về. Thương bạn thì đứng chắn, nhường đồ, giấu vết thương của mình.
+- Cách làm: hành động trước ([Run sợ], [Nấp sau lưng] A → B, [Siết chặt tay], [Cúi gằm mặt], [Đi tiếp], [Rời đi]...), sau đó nếu cần mới tới MỘT câu ngắn nói về việc trước mắt, không nói về cảm xúc.
+- Chọn cử chỉ theo nguyên nhân và theo người: gặp kẻ mạnh hơn hẳn thì chân run không bước nổi; nghe tiếng lạ thì khựng lại nhìn quanh; người hay sợ mà lần này vẫn bước lên thì run nhưng không lùi, đó là lúc đáng nhớ nhất. Người gan dạ không run vì chuyện nhỏ. Cùng một cử chỉ không dùng quá hai lần một tập.
+- Hài hước cũng bằng việc làm: miệng bảo không sợ mà đã nấp sau lưng bạn từ lúc nào.
+  Dở: "Tôi sợ quá, chân tôi run hết cả rồi, hắn đáng sợ lắm!"  Được: [Run sợ] rồi "Cửa sau... cửa sau còn mở không?"
+  Dở: "Ta giận ngươi lắm!"  Được: [Siết chặt tay] rồi "Ngươi về đi. Ta không muốn nói lúc này."
 
 THƯƠNG TÍCH PHẢI CÓ ĐẦU CÓ CUỐI (người xem rất ngán khi ai cũng mang thương tích từ đầu tới cuối phim):
 - VẾT THƯƠNG NHẸ (trúng chiêu, chảy máu, trầy xước): đánh xong thì người biết chữa thương chữa ngay tại chỗ, ai bị thương cũng được chữa, một dòng [Băng bó] và một, hai câu nói, rồi LÀNH HẲN. Từ đó không nhắc lại, không yếu đi vì nó nữa.

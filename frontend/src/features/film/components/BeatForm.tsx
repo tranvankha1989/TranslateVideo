@@ -83,6 +83,11 @@ export function BeatForm({ beat, project, onChange }: BeatFormProps) {
           <Field label="Kết cục">
             <Select value={beat.death ? "kill" : "down"} options={{ down: "Chỉ bị đánh gục", kill: "Bị hạ sát" }} onChange={(v) => onChange({ death: v === "kill" ? "pierce" : null })} />
           </Field>
+          {!!forms.length && (
+            <Field label="Đòn cuối" hint="Chọn một chiêu thì chiêu ấy quét văng cả tốp cuối cùng.">
+              <Select value={forms.find((f) => f.id === beat.form)?.id ?? ""} options={[{ value: "", label: "Một vòng kình lực" }, ...forms.map((f) => ({ value: f.id, label: formName(f) }))]} onChange={(form) => onChange({ form: form || null })} />
+            </Field>
+          )}
         </>
       )}
       {t === "finish" && (

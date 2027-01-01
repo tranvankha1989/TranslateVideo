@@ -7,6 +7,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from . import thunder
 from .mixer import SR, _bp, _lp, _norm, _sound, _speed
 
 ELEMENTS = ("lightning", "fire", "wind", "water", "earth", "ice", "poison", "light", "dark", "custom")
@@ -98,7 +99,7 @@ def _hit(el, rng):
     """Mảng nổ đặc trưng lúc chất liệu đập vào đích (chưa có tiếng nổ trầm)."""
     if el == "lightning":
         crack = _bp(rng.standard_normal(int(.35 * SR)), 1200, 12000) * np.exp(-_t(.35) * 22) * 3
-        return _mix(1.5, (_norm(_sound("thunder_01")), 0, .9), (_norm(crack), 0, 1.))
+        return _mix(1.5, (thunder.clap(1), 0, .9), (_norm(crack), 0, 1.))
     if el == "fire":
         return _mix(1.6, (_norm(_air(rng, .7, 900, 130)) * np.exp(-_t(.7) * 3), 0, 1.), (_norm(_tex("fire", 1.5, rng)) * np.exp(-_t(1.5) * 2.2), .04, .7))
     if el == "wind":

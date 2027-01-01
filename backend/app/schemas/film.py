@@ -178,7 +178,7 @@ Ambient = Literal["birds", "insects", "frogs", "stream", "falls", "sea", "leaves
 
 Item = Literal["shard", "letter", "scroll", "book", "medicine", "token", "stone", "key", "food", "water", "coin", "box", "pouch"]  # xem engine/props.py
 
-Doing = Literal["look", "search", "tend", "lift", "ready", "bow", "walk", "shield", "touch", "soak"]  # việc nhỏ không phải đánh nhau, xem engine/doings.py
+Doing = Literal["look", "search", "tend", "lift", "ready", "bow", "walk", "shield", "touch", "soak", "tremble", "hide", "clench", "droop"]  # việc nhỏ không phải đánh nhau, xem engine/doings.py
 
 
 class FilmBeat(_Model):

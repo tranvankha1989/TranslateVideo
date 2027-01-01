@@ -60,7 +60,7 @@ CÁC LOẠI BƯỚC (who, target là id nhân vật):
   địch tung chiêu vào who và con thú đỡ trọn (đừng viết thêm bước special cho đòn đó). Chiêu chữa thương: target là người được chữa, bỏ trống là chính who.
   who đang quỳ hay gục vẫn được. Chỉ dùng khi thú cưng có mã chiêu, mỗi tập 1–2 lần vào lúc ngặt nghèo, đừng để nó giải quyết hết phần của nhân vật chính
 - {"type":"finish","who","target","death":"pierce|behead|halve|flash|flash_halve|slain|clone"}  đòn quyết định, target ngã hẳn. Chỉ ghi "death" khi target CHẾT ngay ở đây (clone: chỉ mất một phân thân, rời cảnh luôn); không ghi là chỉ bị đánh gục, vẫn sống
-- {"type":"mob","who","target":"id vai quần chúng","shots":2-6,"death":"pierce"}  một mình who dẹp cả toán shots người; target phải là nhân vật có vai "quần chúng" trong danh sách. Có death là hạ sát, bỏ trống là chỉ đánh gục
+- {"type":"mob","who","target":"id vai quần chúng","shots":2-6,"death":"pierce","form"}  một mình who dẹp cả toán shots người, có form thì đòn cuối là chiêu đó quét văng cả tốp; who cũng là vai quần chúng của phe kia thì hai toán giáp lá cà, phe who thắng; target phải là nhân vật có vai "quần chúng" trong danh sách. Có death là hạ sát, bỏ trống là chỉ đánh gục
 - {"type":"hurt","who"}  ho ra máu, khuỵu một gối ôm vết thương (vết thương cũ tái phát, trúng độc, dùng sức quá độ)
 - {"type":"heal","who"}  được chữa lành, hết vết thương, đứng dậy
 - {"type":"fall","who"}  kiệt sức hoặc ngất đi, gục tại chỗ (KHÔNG dùng ngay sau khi bị special, finish đánh trúng vì lúc đó đã ngã rồi)
@@ -241,9 +241,9 @@ def _script(scenes: list[FilmScene]) -> str:
         d["air"] = weather.of(s)
         used = {"say": ("who", "target", "text", "emotion"), "narrate": ("text", "pics"), "enter": ("who", "side", "run", "how"),
                 "leave": ("who", "side", "run", "how"), "fight": ("who", "target", "length", "mood"), "shoot": ("who", "target", "shots", "result"),
-                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target", "death"), "mob": ("who", "target", "shots", "death"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing", "way"), "awaken": ("who", "form"),
+                "special": ("who", "target", "result", "form", "shield", "area"), "finish": ("who", "target", "death"), "mob": ("who", "target", "shots", "death", "form"), "give": ("who", "target", "item"), "get_weapon": ("who", "weapon"), "wait": ("seconds", "sound"), "act": ("who", "target", "doing", "way"), "awaken": ("who", "form"),
                 "train": ("who", "result", "form", "obstacle"), "pet": ("who", "target", "form")}
-        d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area", "obstacle", "mood", "death")}} for b in d["beats"]]
+        d["beats"] = [{"type": b["type"], **{k: b[k] for k in used.get(b["type"], ("who",)) if b[k] or k not in ("shield", "area", "obstacle", "mood", "death") and (k != "form" or b["type"] != "mob" or b[k])}} for b in d["beats"]]
         for b in d["beats"]:
             if "pics" in b:
                 b["pics"] = [{k: v for k, v in p.items() if v and k in ("place", "sign", "who", "target")} for p in b["pics"]]
@@ -337,7 +337,7 @@ def clean_scene(raw: dict, project: FilmProject, old: Optional[FilmScene] = None
         else:
             b.pop("weapon", None)
         form = str(b.pop("form", "") or "").lower()
-        if kind in ("awaken", "special", "train"):  # AI ghi id, tên hay hệ đều nhận
+        if kind in ("awaken", "special", "train", "mob"):  # AI ghi id, tên hay hệ đều nhận
             mine = next(c for c in project.characters if c.id == b["who"]).look.forms
             hit = next((m for m in mine if form and form in (m.id.lower(), m.name.lower(), m.element, ELEMENTS[m.element])), None)
             b["form"] = hit.id if hit else mine[0].id if mine and kind == "awaken" else None
@@ -489,7 +489,7 @@ class Writer:
             f"Ý TƯỞNG TẬP NÀY: {idea or ('theo đúng kịch bản gốc' if episode.source.strip() else 'tự nghĩ: một chuyện mới, có lý, làm chuyện còn dang dở tiến thêm một bước')}\n"
             f"ĐỘ DÀI: {minutes:g} phút, tức chừng {count} phân cảnh, cảnh nói chuyện chính 35–60 giây, cảnh chuyển tiếp ngắn hơn. Tổng thoại và lời kể khoảng {low}–{high} tiếng. Cách tính giây: thoại và lời kể 3,6 tiếng mỗi giây cộng 0,7 giây nghỉ; "
             "fight 7 giây, special 5, finish và awaken 4, train 4, enter và leave 2, các bước khác 2. " + story_depth.WISH + "\n"
-            f"{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"{FORMAT}{RULES}{fate.battle(project)}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Nghĩ xong phần "ly_le" rồi mới viết các cảnh đúng theo đó. Trả về JSON: {' + reason.PLAN + '"title": "tên tập", "summary": "tóm tắt tập 3–5 câu, ghi rõ kết cục", "scenes": [phân cảnh]}',
             .9, self._need_scenes(project))
         new = episode.model_copy(deep=True)
@@ -538,7 +538,7 @@ class Writer:
                 + (f" (tối đa {free} cảnh)" if free > 0 else "; kịch bản đã đủ 30 cảnh nên KHÔNG chèn cảnh mới")
                 + "; (2) trận đánh chia nhiều hiệp, có lúc bị dồn, có phản công; (3) cuộc nói chuyện nào còn cụt, tin quan trọng nào bị lướt qua thì viết cho đủ bốn nhịp; (4) việc nhân vật làm trong lúc nói (bước act, give, enter, leave). KHÔNG thêm bước wait"
                 + stuck + ". Không lặp ý, không thêm câu thừa cho đủ giờ.\n"
-                f"{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+                f"{FORMAT}{RULES}{fate.battle(project)}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
                 'Trả về JSON chỉ gồm cảnh được viết dày thêm và cảnh mới: {"scenes": [{"id": "id cảnh cũ được thay, bỏ trống nếu là cảnh mới", '
                 '"after": "id cảnh cũ đứng ngay trước cảnh mới", ...phân cảnh đủ toàn bộ các bước}]}', .8, self._need_scenes(project))
             try:
@@ -858,7 +858,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Sửa kịch bản theo góp ý của người kiểm duyệt. Chỉ trả về những cảnh có thay đổi, đủ toàn bộ các bước "
             "của cảnh đó; giữ nguyên phần không bị góp ý.\n"
-            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"{_story(project, episode)}\n{newcomers.guide(project, episode)}{_source(episode)}KỊCH BẢN:\n{_script(episode.scenes)}\nGÓP Ý:\n{listed}\n{FORMAT}{RULES}{fate.battle(project)}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [{"id": "id cảnh cần thay", ...phân cảnh}]}', .6, check)
         by_id = {s.id: k for k, s in enumerate(episode.scenes)}
         for raw in data["scenes"]:
@@ -893,7 +893,7 @@ class Writer:
         data = await self._ask(
             "Bạn là biên kịch. Viết lại MỘT phân cảnh theo đúng yêu cầu của người dùng, vẫn khớp với cảnh trước và cảnh sau.\n"
             f"{self._around(project, episode, scene)}CẢNH HIỆN TẠI: {_script([scene])}\n{look}"
-            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
+            f"YÊU CẦU CỦA NGƯỜI DÙNG (quan trọng nhất): {wish}\n{FORMAT}{RULES}{fate.battle(project)}{story_depth.GUIDE}{reason.GUIDE}{pace.GUIDE}{TALK}{diction.guide(project.genre)}\n"
             'Trả về JSON: {"scenes": [đúng một phân cảnh]}', .8, self._need_scenes(project))
         return clean_scene(data["scenes"][0], project, scene)
 

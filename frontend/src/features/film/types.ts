@@ -12,7 +12,7 @@ export type BeatType =
   | "fall" | "get_up" | "kneel" | "break_weapon" | "get_weapon" | "awaken" | "calm_down" | "wait"
   | "hurt" | "heal" | "train" | "give" | "act" | "pet";
 /** Việc nhỏ nhân vật làm ngoài đánh nhau. */
-export type Doing = "look" | "search" | "tend" | "lift" | "ready" | "bow" | "walk" | "shield" | "touch" | "soak";
+export type Doing = "look" | "search" | "tend" | "lift" | "ready" | "bow" | "walk" | "shield" | "touch" | "soak" | "tremble" | "hide" | "clench" | "droop";
 /** Bước "Luyện tập, phá vật cản": đánh vào vật gì. */
 export type Obstacle = "rock" | "door" | "trees" | "fog";
 /** Món đồ đưa tận tay. */

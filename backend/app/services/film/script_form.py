@@ -101,7 +101,7 @@ def _beat_line(b: FilmBeat, name, form) -> list[str]:
     elif b.type == "finish":
         more = [fate.NAMES[b.death]] * bool(b.death)
     elif b.type == "mob":
-        more = [f"{b.shots} người", "hạ sát" if b.death else "đánh gục"]
+        more = [f"{b.shots} người"] + [f"chiêu {form(b)}"] * bool(form(b)) + ["hạ sát" if b.death else "đánh gục"]
     elif b.type == "get_weapon":
         more = [arms.name(b.weapon) if arms.base(b.weapon) in arms.ARMS else "súng" if b.weapon == "guns" else "tay không"]
     elif b.type == "give":
@@ -155,7 +155,14 @@ def build(project: FilmProject, episode: FilmEpisode, idea: str, minutes: float,
     skill = next((m.name for c in project.characters if c.name == a for m in c.look.forms if m.name), "")
     genre = genres.style(project.genre)
     keeper = next((c for c in project.characters if c.look.pet and c.look.pet.skills), None)
-    mobs = f"  [Dẹp toán] {a} → {troops[0].name}, 4 người, hạ sát   (một mình đánh cả toán QUẦN CHÚNG chạy ùa vào, 2–6 người; hoặc ghi: đánh gục, nếu không giết. Chỉ dùng với: {', '.join(c.name for c in troops)})\n" if troops else ""
+    mobs = ""
+    if troops:
+        theirs = next((c.name for c in troops if is_foe(c.role)), troops[0].name)
+        ours = next((c.name for c in troops if not is_foe(c.role)), "")
+        mobs = (f"  [Dẹp toán] {a} → {theirs}, 4 người{f', chiêu {skill}' if skill else ''}, đánh gục   (một mình đánh cả toán QUẦN CHÚNG kéo tới, 2–6 người; hoặc ghi: hạ sát. Có ghi chiêu thì đòn cuối là chiêu ấy quét văng cả tốp, đẹp nhất. "
+                f"Người có tên phe địch cũng dẹp được quân phe chính. Người bị đánh chỉ có thể là: {', '.join(c.name for c in troops)})\n")
+        if ours and ours != theirs:
+            mobs += f"  [Dẹp toán] {ours} → {theirs}, 3 người, đánh gục   (hai toán lính giáp lá cà, phe đứng trước thắng)\n"
     pets = ""
     if keeper:
         s = keeper.look.pet.skills[0]
@@ -198,7 +205,7 @@ CHUYỆN CÒN DANG DỞ:
 ĐỘ DÀI: khoảng {minutes:g} phút, chừng {count} cảnh. Lời đọc 3,6 tiếng một giây, mỗi hiệp đánh 7 giây, mỗi chiêu 5 giây. Tổng lời thoại và lời kể khoảng {spoken} tiếng; phần còn lại là hành động người xem nhìn thấy. {story_depth.WISH}
 
 {story_depth.GUIDE}
-{reason.GUIDE}
+{fate.battle(project)}{reason.GUIDE}
 {pace.GUIDE}
 CỐT TRUYỆN PHẢI CÓ LOGIC. Trước khi viết, tự nghĩ dàn ý (không in ra): nhân vật chính muốn gì, ai cản, cái giá phải trả, cuối tập điều gì đã khác đầu tập.
 - Một mạch duy nhất: mỗi cảnh nối với cảnh trước bằng "vì thế" hoặc "nhưng", không phải "rồi sau đó". Bỏ một cảnh mà chuyện vẫn hiểu được thì cảnh đó thừa.
@@ -474,7 +481,7 @@ def _action(r: Reader, kind: str, label: str, rest: str) -> dict:
         b["mood"] = next((k for k, (name, _) in SITUATIONS.items() if has(_fold(name))), None)
     elif kind == "mob":
         n = re.search(r"\d+", v)
-        b |= {"shots": int(n[0]) if n else 3, "death": "pierce" if has("ha sat", "giet", "chet", "dam xuyen", "chem") else None}
+        b |= {"shots": int(n[0]) if n else 3, "form": r.form(b["who"] or "", rest), "death": "pierce" if has("ha sat", "giet", "chet", "dam xuyen", "chem") else None}
     elif kind == "finish":
         b["death"] = "clone" if has("phan than", "phan anh") else ("flash_halve" if has("dut doi", "dut than", "dut nguoi", "lam doi", "ngang nguoi") else "flash") if has("rut kiem", "rut dao", "luot qua", "bat dao") else "halve" if has("dut doi", "dut than", "dut nguoi", "lam doi", "ngang nguoi") else "behead" if has("dut dau", "chem dau", "bay dau", "lia dau") else "pierce" if has("dam xuyen", "xuyen nguoi", "xuyen tim", "xuyen nguc") else "slain" if has("bo mang", "chet", "giet chet", "mat mang") else None
     elif kind == "shoot":

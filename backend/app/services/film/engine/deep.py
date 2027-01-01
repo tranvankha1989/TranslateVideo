@@ -12,7 +12,7 @@ import numpy as np
 
 from .draw import OX, OY, W, Ht
 
-VERSION = "sau4"  # tăng khi đổi cách dựng chiều sâu
+VERSION = "sau5"  # tăng khi đổi cách dựng chiều sâu
 ROW = 1024        # phân tích ở cỡ này
 SHARP = 3072      # hình cất lại cao chừng này để phóng gần vẫn nét
 SCALE = 1.45      # mỗi hàng điểm (ở cỡ phân tích) bằng bao nhiêu đơn vị phim
@@ -81,6 +81,20 @@ def standing(D) -> float:
             return float(row)
         best = max(best, (round(room, 2), -row))
     return abs(best[1])
+
+
+def walkable(D, foot: float, w: int) -> tuple:
+    """Từ cột nào tới cột nào của tranh là sàn trống liền một dải quanh giữa phòng: người chỉ đứng và đi trong khoảng này."""
+    if D is None:
+        return w * .16, w * .84
+    ok = np.ones(w, bool)
+    for row in np.arange(foot - .01, min(.93, foot + .07), .02):
+        ok &= free(D, row)
+    ok = cv2.morphologyEx(ok.astype(np.uint8)[None], cv2.MORPH_CLOSE, np.ones((1, max(3, w // 40)), np.uint8))[0] > 0
+    edge = np.flatnonzero(np.diff(np.r_[0, ok.astype(np.int8), 0]))
+    runs = [(b - a - .4 * abs((a + b) / 2 - w / 2), a, b) for a, b in zip(edge[::2], edge[1::2])]
+    _, a, b = max(runs, default=(0, w * .16, w * .84))
+    return (float(a), float(b)) if b - a > w * .36 else (w * .2, w * .8)
 
 
 def _room(D):
@@ -236,7 +250,7 @@ def build(path: Path) -> dict:
     sharp = cv2.resize(whole, big, interpolation=cv2.INTER_LANCZOS4 if whole.shape[0] < SHARP else cv2.INTER_AREA)
     if whole.shape[0] < SHARP:
         sharp = cv2.addWeighted(sharp, 1.6, cv2.GaussianBlur(sharp, (0, 0), 1.6), -.6, 0)
-    out = {"measured": D is not None, "n": len(layers), "hz": hz, "eye": eye, "xt": xt, "kind": kind}
+    out = {"measured": D is not None, "n": len(layers), "hz": hz, "eye": eye, "xt": xt, "kind": kind, "walk": np.array(walkable(D, foot, size[0])) / size[0]}
     for n, (c, alpha, p) in enumerate(layers):
         if c is not img:  # chỉ phần vá lại mới lấy từ hình nhỏ
             new = (np.abs(c.astype(np.int16) - img).max(2) > 3).astype(np.uint8)
@@ -330,7 +344,7 @@ def load(image: Path, cache: Path, hour=None) -> dict:
     for n in range(int(z["n"])):
         c = cv2.imdecode(z[f"c{n}"], cv2.IMREAD_COLOR)
         layers.append((tone(c, *HOURS[hour]) if recolor else c, cv2.imdecode(z[f"a{n}"], cv2.IMREAD_GRAYSCALE) if f"a{n}" in z.files else None, z[f"p{n}"].astype(np.float32)))
-    return {"deep": Deep(layers, float(z["hz"]), float(z["eye"]), float(z["xt"]), str(z["kind"])), "fg": None}
+    return {"deep": Deep(layers, float(z["hz"]), float(z["eye"]), float(z["xt"]), str(z["kind"]), z["walk"]), "fg": None}
 
 
 # ── Máy quay đi trong tranh ─────────────────────────────────────────────────
@@ -339,12 +353,13 @@ _gx, _gy = np.meshgrid(np.arange(0, W + STEP, STEP, np.float32), np.arange(0, Ht
 
 
 class Deep:
-    def __init__(s, layers, hz, eye, xt, kind):
+    def __init__(s, layers, hz, eye, xt, kind, walk=(.2, .8)):
         s.layers, s.eye, s.kind = layers, eye, kind
         s.h, s.w = layers[0][0].shape[:2]
         s.small = layers[0][2].shape[0] / s.h
         s.k = SCALE * s.small  # một điểm ảnh lớn bằng bao nhiêu đơn vị phim
         s.hz, s.ox, s.mid, s.sway = hz * s.h, xt * s.w, 0., 0.
+        s.walk = [(float(x) - xt) * s.w * s.k for x in walk]  # mép trái, mép phải của sàn trống, theo đơn vị phim
         p = layers[0][2]
         s.rim = [float(np.percentile(r, 80)) for r in (p[:, :3], p[:, -3:], p[:3], p[-3:])]  # bốn mép tranh gần người xem cỡ nào
         grow = lambda z, q: max(.04, 1 - (1 - 1 / z) * q)
@@ -352,18 +367,14 @@ class Deep:
         s.near = next((z for z in np.arange(CLOSE, 1.8, .02) if fits(z)), 1.8)  # gần chừng này thì bề ngang tranh phủ kín khung hình
 
     def follow(s, S):
-        """Đặt giữa tranh vào giữa đường máy quay đi, và giữ máy đủ gần để không nhìn ra ngoài mép tranh."""
-        from .stage import last
-
-        C, close = S.CAM, CLOSE
-        s.mid = float(C[:, 0].min() + C[:, 0].max()) / 2
-        fit = np.full(len(C), close)
-        for i in range(0, len(C), 3):
-            q = S.CLK[min(i, len(S.CLK) - 1)]
-            off = [abs(c.x(q) - C[i, 0]) for c in S.nv if last(c.vis, q)]
-            fit[i:i + 3] = min(close, .43 * W / max(1., *off, 1.))
-        fit = cv2.GaussianBlur(cv2.erode(fit[:, None], np.ones((41, 1), np.uint8)), (1, 0), 10)[:, 0] if len(C) > 3 else fit
-        C[:, 2] = np.maximum(C[:, 2], fit)
+        """Đặt giữa tranh vào giữa đường máy quay đi, và giữ máy đủ gần để không nhìn ra ngoài mép tranh.
+        Trong nhà thì người và tranh chung một không gian: tranh đứng yên một chỗ, máy dừng ở mép tranh thì người cũng dừng theo, không trượt trên sàn."""
+        C = S.CAM
+        if s.kind == "room":
+            C[:, 2] = np.maximum(C[:, 2], s.near)
+            C[:, 0] = [s.inside(z, x, y)[1] for x, y, z in C]
+        else:
+            s.mid = float(C[:, 0].min() + C[:, 0].max()) / 2
         # máy hạ thấp thì chân khung hình nhìn quá mép dưới của tranh: nâng máy lên vừa đủ
         z, q, low = C[:, 2], max(.5, float(np.median(s.layers[0][2][-3:]))), (s.h - s.hz) * s.k
         lens = np.ones(len(z)) if s.kind == "room" else np.maximum(1., z / 2)

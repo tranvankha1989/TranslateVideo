@@ -70,8 +70,7 @@ def face(a, t, size, push=0., rise=0., shaky=0.):
 
     def view(q):
         z = size + push * min(q - t, 400)
-        wave = shaky * np.array([2.6 * np.sin(q * .23) + 1.5 * np.sin(q * .61), 2.1 * np.sin(q * .31 + 1) + 1.2 * np.sin(q * .53)])
-        return a.x(q) + a.f(q) * W * (.075 if TALL else .06) / z + wave[0], head - (.13 if TALL else .125) * Ht / z - rise * 46 + wave[1], z
+        return a.x(q) + a.f(q) * W * (.075 if TALL else .06) / z, head - (.13 if TALL else .125) * Ht / z - rise * 46, z
     return view
 
 

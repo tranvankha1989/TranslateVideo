@@ -93,8 +93,8 @@ def _kick(D, t, a, v):
     return tc + 12
 
 
-def fight(D, a, who, count, kill):
-    """a dẹp cả toán. Người lao tới lần lượt, có người chém trước bị đỡ rồi mới hạ; người cuối cùng nhận đòn dứt điểm. Trả về lúc xong."""
+def fight(D, a, who, count, kill, style=None):
+    """a dẹp cả toán. Người lao tới lần lượt, có người chém trước bị đỡ rồi mới hạ; người cuối cùng nhận đòn dứt điểm, kiểu nào theo style. Trả về lúc xong."""
     S, t0 = D.S, D.t
     armed = D.weapons.get(a.id) in BLADES
     kill = bool(kill) and armed and D.genre.blood
@@ -105,7 +105,7 @@ def fight(D, a, who, count, kill):
     alone = all(c is a for c in D.on.values())  # sau lưng không có đồng đội thì mới bị đánh từ hai phía
     a.eye.append((t0, "angry"))
     D._ready(a, t0, t0 + 60 * count + 90)
-    D._cam(t0, "cat", lambda q: (a.x(q) + a.f(q) * 110, 165, 1.05 if TALL else 1.15))
+    D._cam(t0, "cat", lambda q: (a.x(q) + a.f(q) * 110, 165, (1.5 if style else 1.05) if TALL else 1.15))
     crew, t = [], t0 + 2
     for n in range(count):
         last = n == count - 1
@@ -118,13 +118,14 @@ def fight(D, a, who, count, kill):
             D.weapons[v.id], D.on[v.id], D.state[v.id] = D.weapons.get(who), v, D.state.pop(who, "stand")
             D.foes |= {v.id} if who in D.foes else set()
         else:
-            v = _enlist(D, who, n, way, t - 6, a.x(t) + way * 860)
+            v = _enlist(D, who, n, way, t - 6, a.x(t) + way * (480 if style and TALL else 860))
         crew.append(v)
         D._ready(v, t - 6, t + 90)
         gap = float(np.clip(a.x(t) + way * 290 * a.k, *D.limit))
         run = max(8., abs(v.x(t - 6) - gap) / 27)
         v.play(t - 6, *RUN_CYCLE, 1.4, "loop", 4)
         v.move(t - 6, t - 6 + run, gap, "g")
+        v.passing.append((t - 7, t - 6 + run))
         D._steps(t - 6, t - 6 + run, 7)
         if abs(gap - a.x(t)) < 250 * a.k:  # sát mép sân: nhích vào trong cho đủ chỗ ra đòn
             a.move(t, t - 6 + run, gap - way * 290 * a.k, "s")
@@ -137,7 +138,7 @@ def fight(D, a, who, count, kill):
         else:
             v.act(t, ("coil", 6), bl=3)
         if last and kill:
-            end = deadly.PLAY[LAST[count % len(LAST)]](D, t, a, v)  # người cuối cùng: mỗi toán một kiểu hạ, theo số người
+            end = deadly.PLAY[LAST[(style or count) % len(LAST)]](D, t, a, v)  # người cuối cùng: mỗi toán một kiểu hạ, theo số người
             D.state[v.id] = "down"
             t = end
         elif not kill:

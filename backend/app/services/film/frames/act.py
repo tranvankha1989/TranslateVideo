@@ -2,6 +2,7 @@
 
 Trong file này người ra đòn luôn đứng bên trái; nếu trong phim người đó đứng bên phải thì cả hình được lật lại ở bước cuối.
 """
+import copy
 import math
 import random
 from concurrent.futures import ThreadPoolExecutor
@@ -32,7 +33,10 @@ class Stage:
         self.act = act
         self.W, self.H = (1280, 720) if wide else (720, 1280)
         W, H = self.W, self.H
-        self.tall = H * (.62 if wide else .39)       # chiều cao người
+        many = act["kind"] in ("mob", "clash")
+        self.tall = H * ((.5 if wide else .325) if many else .62 if wide else .39)       # chiều cao người; đông người thì lùi máy ra
+        self.edge = .18, .82                         # không ai lùi quá mép này
+        self.size = 1.                               # hàng phía sau nhỏ hơn, xem row()
         self.k = self.tall / 540
         self.G = H * (min(foot, .95) if foot else .93 if wide else .86)  # mặt đất
         self.L, self.R = (W * .30, W * .70) if wide else (W * .20, W * .79) if act["kind"] == "special" and not act["final"] else (W * .25, W * .72)  # tung chiêu từ xa thì mũi vũ khí không được chạm vào người
@@ -57,6 +61,13 @@ class Stage:
         self.cloud = cv2.resize(cloud, (W * 2, H), interpolation=cv2.INTER_CUBIC)
         self.down = np.linspace(0, 1, H)[:, None].astype(np.float32)
 
+    def row(self, up: float, size: float):
+        """Cùng sân khấu nhưng ở hàng phía sau: chân đứng cao hơn trên tranh, người nhỏ lại."""
+        st = copy.copy(self)
+        st.G, st.size, st.k, st.tall = self.G - up * (.35 if self.W > self.H else 1), size, self.k * size, self.tall * size
+        st.near = [x * size for x in self.near]
+        return st
+
     def pen(self) -> Brush:
         return Brush(self.W, self.H)
 
@@ -73,7 +84,7 @@ class Stage:
     def person(self, o, who, pose, x: float, S: Brush | None = None, *, left=True, lift=0., tilt=0., alpha=1., glow=0., col=None, ghost=0., blur=0., shadow=True, clock=None):
         """Đặt một người. pose: tên dáng, hoặc dáng của mấy nhịp vừa qua để chuyển cho mượt. left: đứng bên trái, mặt quay sang phải. lift: nhấc khỏi đất."""
         sprite = who.figure((pose,) if isinstance(pose, str) else pose, *_alive(clock))
-        z, side = who.scale, 1 if left else -1
+        z, side = who.scale * self.size, 1 if left else -1
         c, s = math.cos(tilt) * z, math.sin(tilt) * z
         y = self.G - lift
         M = np.float32([[c * side, -s * side, x - side * (c * who.mid - s * who.feet)], [s, c, y - s * who.mid - c * who.feet]])
@@ -424,14 +435,14 @@ def skill(st: Stage, t: float):
     hit, rel, end, result, last = m["hit"], m["release"], m["end"], act["result"], max(m["hits"][-1], m["hit"] + moves.LASTS.get(act["move"], 4) - 4)
     back, S, o = st.pen(), st.pen(), None
     lasts = last - hit
-    dark = .42 * ease(t / 14) * (1 - ease((t - hit - lasts - 6) / 14))
+    dark = .62 * ease(t / 14) * (1 - ease((t - hit - lasts - 6) / 14))
     o = st.ground(t, dark)
     x0, pose, tilt, blur, xf, foe, lift, lean, power = _skill_state(st, t, m, last)
     back_in_time = [_skill_state(st, max(0, t - n), m, last) for n in range(1, 5)]
     poses, foes = (pose, *(x[1] for x in back_in_time)), (foe, *(x[5] for x in back_in_time))
     u = t - hit
     aim = st.R
-    st.aura(back, S, x0, t, power * (1 if t < rel + 4 else .45), col)
+    st.aura(back, S, x0, t, power * (1 if t < rel + 4 else .45), col, 1.15)
     if act["element"] in ("lightning", "light") and power > .3:
         r = random.Random(int(t) // 2)
         for q in range(3):
@@ -461,13 +472,19 @@ def skill(st: Stage, t: float):
             _guard(st, S, xf, y, t - at, st.foe_col)
     if result != "miss" or act["move"] in ("ball", "sky", "drop", "summon", "wave"):
         yy = y if result != "miss" else G - 20 * k
-        big = {"ball": 185, "sky": 170, "drop": 180, "summon": 190, "wave": 165, "clone": 60}.get(act["move"], 125) * k * (.7 if result == "block" else 1)
-        S.burst(aim - 20 * k, yy, u, 14, col, big, 9, core=mix(col, WHITE, .45))
+        big = {"ball": 185, "sky": 170, "drop": 180, "summon": 190, "wave": 165, "clone": 60}.get(act["move"], 125) * k * (.7 if result == "block" else 1.3)
+        S.burst(aim - 20 * k, yy, u, 16, col, big, 9, core=mix(col, WHITE, .45))
         for j, at in enumerate(m["hits"]):
             st.spray(S, aim - 10 * k, yy, t - at, 7 + j, col, big * 1.2)
         for j, at in enumerate(m["hits"][1:]):
             if act["move"] != "clone":
                 S.burst(aim - 15 * k, yy, t - at, 9, col, 80 * k, 20 + j, ring=False)
+        if result == "hit":
+            o = _shock(st, S, o, aim, u, col, 1.05)
+            for q in range(5):  # tia kình lực toả ra quanh người trúng chiêu
+                if 0 <= u < 12:
+                    a = q * 1.2566 + .5
+                    S.ray(aim - 20 * k + math.cos(a) * 70 * k, yy + math.sin(a) * 70 * k, a, 0, (120 + 260 * out(u / 8)) * k * (1 - u / 12), 8, col, 1 - u / 12)
         o = dust(o, aim + 20 * k, G + 4, u, 11, 1, 16, 1.3 * k)
         o = dust(o, aim - 30 * k, G + 4, u - 1, 12, -1, 9, k)
         o = debris(o, aim, G - 60 * k, u, 3, 12 if act["element"] != "earth" else 30, big=k)
@@ -546,6 +563,16 @@ def final(st: Stage, t: float):
 
 
 # ── Giao đấu ────────────────────────────────────────────────────────────────
+def _swing(st, S, x, go, v, way, col, near, seed):
+    """Vệt vũ khí của một nhát, v là mấy nhịp từ lúc bắt đầu vung."""
+    if 0 <= v < 9:
+        k, wide = st.k, near / 218 / st.k
+        f, p = 1 - max(0, v - 4) / 5, min(1, (v + 1) / 3.2)
+        a0, a1 = {"down": (-2.2, .75), "leap": (-2.3, .9), "cross": (-.55, .55), "rise": (1.25, -1.35)}[way]
+        pts = arc(0, 0, 205 * k * wide, 225 * k * wide ** .4, a0 + (a1 - a0) * max(0, p - .85), a0 + (a1 - a0) * p) if way != "cross" else arc(0, 0, 215 * k * wide, 80 * k, 2.6 - 3.1 * p, 2.6)[::-1]
+        S.slash(pts * [go, 1] + [x + go * 24 * k, st.G - 280 * k], 38 * k, col, f, seed, 7)
+
+
 def _fight_state(st: Stage, plan: dict, t: float):
     """(hai người: dáng, độ cao, độ nghiêng; chỗ đứng; các đòn đã ra) ở nhịp t."""
     k = st.k
@@ -559,7 +586,7 @@ def _fight_state(st: Stage, plan: dict, t: float):
             break
         go, u, way, near = side[a], s - moves.CONTACT, r["way"], st.near[a]
         push = {"block": 46, "hit": 100, "dodge": 84}[r["end"]] * k
-        wall = lambda v: min(max(v, st.W * .18), st.W * .82)
+        wall = lambda v: min(max(v, st.W * st.edge[0]), st.W * st.edge[1])
         move = out((s - 5) / 5)
         start, goal = x[a], wall(x[d] - go * near)  # gần mép khung quá thì người đỡ lùi thêm, không ai ra khỏi hình
         x[d] += (wall(goal + go * near) - x[d]) * ease((s - 2) / 7)
@@ -576,7 +603,7 @@ def _fight_state(st: Stage, plan: dict, t: float):
                     he["lift"], he["tilt"] = 40 * k * math.sin(math.pi * min(1, u / 7)), -.16 * math.sin(math.pi * min(1, u / 8))
             if r["end"] == "hit" and u >= 0:
                 he["pose"], _, he["lift"], he["tilt"] = _thrown(st, u, 0, 100)
-                he["pose"] = he["pose"] if u < 26 else "kneel" if u < (40 if r["long"] == moves.ROUND else 32) or st.act.get("kneels") and n == len(plan["rounds"]) - 1 else "guard"
+                he["pose"] = he["pose"] if u < 26 else "down" if plan.get("stay") and n == len(plan["rounds"]) - 1 else "kneel" if u < (40 if r["long"] == moves.ROUND else 32) or st.act.get("kneels") and n == len(plan["rounds"]) - 1 else "guard"
             effects.append((r, s, u, a, goal, x[d]))
         back = r["back"] * k * ease((u - 4) / 5) if n < len(plan["rounds"]) - 1 else 30 * k * ease((u - 4) / 5)
         x[a] = wall(now - go * back)
@@ -586,10 +613,21 @@ def _fight_state(st: Stage, plan: dict, t: float):
 
 
 def fight(st: Stage, t: float):
+    S = st.pen()
+    o, hurt = _exchange(st, S, st.ground(t, 0.), moves.rounds_of(st.act), t)
+    o = S.over(o)
+    white = {0: .4, 1: .18}.get(int(hurt), 0) if hurt is not None and hurt < 2 else 0
+    return o * (1 - white) + 255 * white
+
+
+def _exchange(st: Stage, S: Brush, o, plan: dict, t: float, enter=0.):
+    """Một cặp giao đấu ở nhịp t của kế hoạch này. enter: còn cách chỗ đứng chừng nào khi đang lao vào trận. Trả về hình và mấy nhịp từ lúc có người trúng đòn."""
     k, G, side, cols = st.k, st.G, (1, -1), (st.col, st.foe_col)
-    plan = moves.rounds_of(st.act)
-    S, o = st.pen(), st.ground(t, 0.)
     who, x, effects = _fight_state(st, plan, t)
+    if enter:
+        x = [x[0] - enter, x[1] + enter]
+        for w in who:
+            w["pose"], w["tilt"], w["blur"] = "windup", .1, 6
     recent = [who, *(_fight_state(st, plan, max(0, t - n))[0] for n in range(1, 5))]
     hurt = None
     r, *_, a, _, _ = effects[-1] if effects else ({"end": ""}, 0, 0, 1, 0, 0)
@@ -599,18 +637,12 @@ def fight(st: Stage, t: float):
         o = st.person(o, (st.me, st.foe)[i], [r[i]["pose"] for r in recent], x[i], S, left=i == 0, lift=w["lift"], tilt=w["tilt"], blur=w["blur"], clock=t + 7 * (2 * i))
     for r, s, u, a, goal, xd in effects:
         go, col, way, near = side[a], cols[a], r["way"], st.near[a]
-        cx, cy, wide = goal + go * (near - 85 * k), G - 285 * k, near / 218 / k
+        cx, cy = goal + go * (near - 85 * k), G - 285 * k
         if 6 <= s < 10 and way != "leap":
             for q in range(7):
                 y, x1 = G - (60 + 55 * q) * k, goal - go * (70 + 30 * random.Random(q + int(s)).random()) * k
                 S.line([(x1, y), (x1 - go * 170 * k, y)], col, 2.2, .55)
-        v = s - 8
-        if 0 <= v < 9:
-            f, p = 1 - max(0, v - 4) / 5, min(1, (v + 1) / 3.2)
-            a0, a1 = {"down": (-2.2, .75), "leap": (-2.3, .9), "cross": (-.55, .55), "rise": (1.25, -1.35)}[way]
-            ry, tilt = (70, -.12) if way == "cross" else (225, 0)
-            pts = arc(0, 0, 205 * k * wide, ry * k * wide ** .4, a0 + (a1 - a0) * max(0, p - .85), a0 + (a1 - a0) * p, tilt) if way != "cross" else arc(0, 0, 215 * k * wide, 80 * k, 2.6 - 3.1 * p, 2.6)[::-1]
-            S.slash(pts * [go, 1] + [goal + go * 24 * k, G - 280 * k], 38 * k, col, f, 3 + int(r["at"]), 7)
+        _swing(st, S, goal, go, s - 8, way, col, near, 3 + int(r["at"]))
         if u >= 0 and r["end"] != "dodge":
             if r["end"] == "block" and not st.act["armed"][1 - a]:  # tay không thì vận khí che trước người
                 _guard(st, S, xd, G - 260 * k, u, cols[1 - a], go)
@@ -623,15 +655,217 @@ def fight(st: Stage, t: float):
                 hurt = u
             o = dust(o, xd + go * 20 * k, G + 4, u, int(r["at"]), go, 11, k)
         o = dust(o, goal - go * 60 * k, G + 4, s - 7, 40 + int(r["at"]), -go, 8, .9 * k)
+    return o, hurt
+
+
+# ── Đánh cả toán ────────────────────────────────────────────────────────────
+def clash(st: Stage, t: float):
+    """Hai toán lính lao vào nhau, mỗi cặp một hàng; hàng xa vẽ trước."""
+    S, o = st.pen(), st.ground(t, .12)
+    pairs = moves.crowd_of(st.act)["pairs"]
+    for n in range(len(pairs) - 1, -1, -1):
+        back = st.row(n * 74 * st.k, 1 - .1 * n)
+        off = (0, .13, .04)[n]
+        back.L, back.R, back.edge = st.L + off * st.W, st.R + off * st.W, (.18 + off, .82 + off * .6)
+        s = t - pairs[n]["from"]
+        far = st.W * .75 * (1 - out((s + moves.MOB_IN) / moves.MOB_IN)) if s < 0 else 0.
+        o, _ = _exchange(back, S, o, pairs[n], max(0., s), far)
+        if s < 4:
+            for go in (-1, 1):
+                o = dust(o, st.W / 2 + go * (60 * st.k + far), back.G + 4, (t + 3 * n) % 9, n + int(t) // 9, go, 7, st.k)
+    return S.over(o)
+
+
+def _slot(st: Stage, n: int, act: dict, m: dict):
+    """Người thứ n của toán đứng chờ ở đâu: (x, hàng phía sau cao bao nhiêu, cỡ người, bên nào)."""
+    first = len(m["solos"])
+    if n >= first and act["move"]:  # tốp cuối dồn về một phía để ăn trọn chiêu
+        return ((.70, 0, 1.), (.84, 62, .92), (.6, 104, .86), (.9, 118, .84), (.76, 138, .8), (.66, 156, .77))[n - first] + (1,)
+    way = 1 if n % 2 == 0 else -1
+    x, up, size = ((.40, 0, 1.), (.30, 70, .91), (.43, 112, .84))[(n if n < first else n - first + (first % 2)) // 2 % 3]
+    return .5 + way * x, up, size, way
+
+
+def _toss(u: float, x: float, way: int, st: Stage, push: float):
+    """Văng ra phía way: (dáng, chỗ, độ cao)."""
+    pose, _, lift, _ = _thrown(st, u, 0)
+    return pose, min(max(x + way * push * st.k * out(u / 12), st.W * .1), st.W * .9), lift
+
+
+def _mob_man(st: Stage, n: int, t: float, m: dict, hero: float):
+    """Người thứ n của toán ở nhịp t: (dáng, x, độ cao, bên nào, mấy nhịp từ lúc trúng đòn)."""
+    act, W = st.act, st.W
+    x0, up, size, way = _slot(st, n, act, m)
+    x0, first, k = x0 * W, len(m["solos"]), st.k
+    come = out((t - 2 * (n % 3)) / 18)
+    x, pose, lift = x0 + way * W * .7 * (1 - come), "windup" if come < .9 else "guard", 26 * k * abs(math.sin(come * 7)) * (come < .95)
+    near = st.near[1]
+    if n < first:
+        s = t - m["solos"][n]
+        if s <= 0:
+            return pose, x, lift, way, -1.
+        hit = moves.SOLO[1] if n % 3 != 2 else moves.SOLO[0]
+        goal = hero + way * near
+        p = ease((s - 1) / 7)
+        x, lift = x0 + (goal - x0) * p, (90 if n % 2 else 26) * k * math.sin(math.pi * p)
+        pose = "windup" if s < 7 else "strike" if s < 13 else "shock"
+        if s >= hit:
+            pose, x, lift = _toss(s - hit, goal, way, st, 150 if way > 0 else 160)
+        return pose, x, lift, way, s - hit
+    s, u = t - m["cast"], t - m["blow"]
+    if s <= 0:
+        return pose, x, lift, way, -1.
+    if act["move"]:
+        last = t - max(m["hits"])
+        pose = "guard" if s < 14 else "shock"
+        if u >= 0:
+            pose, x, lift = _toss(max(0, last), x0, 1, st, 120) if last >= 0 else ("hurt", x0 + 8 * k * math.sin(t * 1.9 + n), 14 * k)
+        return pose, x, lift, way, u
+    late = n - first
+    goal = hero + way * (near + 26 * late * k)
+    p = ease((s - 5 - late) / 13)
+    x, lift, pose = x0 + (goal - x0) * p, 120 * k * math.sin(math.pi * min(1, p * .82)), "windup"
+    if u >= 0:
+        pose, x, lift0 = _toss(u, goal, way, st, 190 - 40 * late)
+        lift = max(lift0, lift * (1 - u / 7))
+    return pose, x, lift, way, u
+
+
+def _hero(st: Stage, t: float, m: dict):
+    """Người đánh cả toán: (dáng, x, quay sang phải không, độ cao, mờ vì lao nhanh)."""
+    act, W, k = st.act, st.W, st.k
+    x, pose, right, lift, blur = W * .5, "guard", True, 0., 1
+    for n, at in enumerate(m["solos"]):
+        s, way = t - at, 1 if n % 2 == 0 else -1
+        if s < -5:
+            break
+        right, hit = way > 0, moves.SOLO[1] if n % 3 != 2 else moves.SOLO[0]
+        if s >= hit + 8:
+            pose = "guard"
+        elif n % 3 == 0:   # đỡ rồi trả đòn
+            pose = "guard" if s < 6 else "block" if s < 11 else "windup" if s < hit - 3 else "strike"
+        elif n % 3 == 1:   # nhún người tránh, vòng lại chém
+            pose, lift = "guard" if s < 11 else "windup" if s < hit - 3 else "strike", 60 * k * math.sin(math.pi * min(1, max(0, s - 6) / 7))
+        else:              # ra tay trước
+            pose = "windup" if s < hit - 3 else "strike"
+        x = W * .5 + (24 * k * way * ease((s - hit + 4) / 4) * (1 - ease((s - hit - 5) / 6)) if s > 0 else 0)
+    s, u = t - m["cast"], t - m["blow"]
+    if s > 0 and act["move"]:
+        k2 = moves.skill(act["move"])
+        x = W * (.5 - .29 * ease(s / 12))
+        right, pose, blur = True, "guard" if s < 5 else "windup" if s < k2["release"] - 3 else "strike" if t < max(m["hits"]) + 14 else "guard", 8 if 1 < s < 9 else 1
+        x += 30 * k * out((s - k2["release"] + 3) / 4) * (1 - ease((t - max(m["hits"]) - 12) / 8))
+    elif s > 0:
+        pose = "guard" if s < 3 else "windup" if u < -4 else "strike" if u < 18 else "guard"
+        lift, right = 105 * k * math.sin(math.pi * min(1, max(0, s - 8) / (moves.SWEEP - 6))), True
+    return pose, x, right, lift, blur
+
+
+def mob(st: Stage, t: float):
+    """Một người đánh cả toán: hạ từng người xông lên, rồi quét văng tốp cuối bằng một vòng kình lực hoặc bằng chiêu có tên."""
+    act, k, col, G, W = st.act, st.k, st.col, st.G, st.W
+    m, count = moves.crowd_of(act), act["rounds"]
+    first, s, u, last = len(m["solos"]), t - m["cast"], t - m["blow"], max(m["hits"])
+    power = ease(s / 12) * (1 - ease((t - last - 6) / 14))
+    S, back, o = st.pen(), st.pen(), st.ground(t, .1 + .4 * power)
+    pose, x, right, lift, blur = _hero(st, t, m)
+    st.aura(back, S, x, t, power, col, 1.05)
+    if act["move"]:
+        if s > 0 and act["move"] != "clone":  # phân ảnh thì vẽ sau, đè lên tốp địch
+            o = _path(st, S, back, s, moves.skill(act["move"]), x, W * .72, o)
+    o = back.over(o, .3)
+    men = []
+    for n in range(count):
+        _, up, size, _ = _slot(st, n, act, m)
+        men.append((up, n, st.row(up * k, size)))
+    waiting = lambda n: t < (m["solos"][n] if n < first else m["cast"])
+    for up, n, st_n in sorted(men, key=lambda x: (-x[0], x[1])):
+        now = _mob_man(st_n, n, t, m, x)
+        if now[4] < 0 and not waiting(n) and up:  # đang xông lên thì bước ra hàng trước
+            p = ease((t - (m["solos"][n] if n < first else m["cast"])) / 8) if n < first or not act["move"] else 0
+            st_n = st.row(up * k * (1 - p), st_n.size + (1 - st_n.size) * p)
+        elif now[4] >= 0 and up and (n < first or not act["move"]):  # ngã xuống ở hàng của mình để xác không chồng lên nhau
+            p = 1 - out(now[4] / 14)
+            st_n = st.row(up * k * (1 - p), st_n.size + (1 - st_n.size) * p)
+        poses = [now[0], *(_mob_man(st_n, n, max(0, t - q), m, x)[0] for q in range(1, 5))]
+        o = st_n.person(o, st.foe, poses, now[1], S, left=now[3] < 0, lift=now[2], alpha=1., clock=t + 9 * (n % 2) if now[4] < 0 else None)
+        men[[x[1] for x in men].index(n)] = (up, n, st_n, now)
+    if act["move"] == "clone" and s > 0:
+        o = _clones(st, S, o, s, moves.skill("clone"), x, W * .74)
+    poses = [pose, *(_hero(st, max(0, t - q), m)[0] for q in range(1, 5))]
+    o = st.person(o, st.me, poses, x, S, left=right, lift=lift, blur=blur, glow=power and .25 + .75 * power, clock=t)
+    if power > .1 and t < m["blow"] - 3:  # gom lực về đầu vũ khí
+        dx, dy = st.me.tip("windup")
+        px, py = x + dx * (1 if right else -1), G + dy - lift
+        for q in range(12):
+            a = q * .5236 + .2
+            l = ((1 - (s / 9 + q * .13) % 1) * 170 + 24) * k
+            S.ray(px + math.cos(a) * l, py + math.sin(a) * l, a, 0, 46 * k, 4, col, .7 * power)
+    white = 0.
+    for up, n, st_n, now in men:
+        if n >= first:
+            continue
+        v, way = t - m["solos"][n], now[3]
+        hit, goal = moves.SOLO[1] if n % 3 != 2 else moves.SOLO[0], x + way * st.near[1]
+        if v < 0:
+            continue
+        if n % 3 != 2:
+            _swing(st, S, goal, -way, v - 6, "leap" if n % 2 else "down", st.foe_col, st.near[1], 40 + n)
+        if n % 3 == 0:
+            S.burst(x + way * 82 * k, G - 290 * k, v - moves.SOLO[0], 10, ORANGE, 86 * k, n, core=(150, 225, 255))
+        _swing(st, S, x, way, v - hit + 3, ("cross", "rise", "down")[n % 3], col, st.near[0], 70 + n)
+        w, cx, cy = v - hit, goal - way * 20 * k, G - 270 * k
+        if 0 <= w < 14:
+            _cross(st, S, cx, cy, w, (-.7, .6, -.2)[n % 3] * way, n, col, 200)
+            S.burst(cx, cy, w, 12, col, 105 * k, n, core=mix(ORANGE, WHITE, .6))
+            o = debris(o, cx, G - 80 * k, w, n, 10, big=k)
+            white = max(white, {0: .22}.get(int(w), 0))
+        o = dust(o, now[1], st_n.G + 4, w - 11, 60 + n, way, 12, k)
+        o = dust(o, x + way * 60 * k, G + 4, v - 6, 80 + n, way, 7, .9 * k)
+    if act["move"] and u >= -1:
+        cx, cy = W * .72, G - 200 * k
+        for j, at in enumerate(m["hits"]):
+            S.burst(cx + (0, -70, 80, 30, -30)[j % 5] * k, cy, t - at, 14, col, 190 * k, 9 + j, ring=not j, core=mix(col, WHITE, .45))
+            st.spray(S, cx, cy, t - at, 7 + j, col, 230 * k)
+        o = _shock(st, S, o, cx, u, col, 1.)
+        white = max(white, {0: .5, 1: .22}.get(int(u), 0) if u >= 0 else 0)
+    elif not act["move"] and u > -5:
+        v = u + 4  # vòng kình lực quét quanh người
+        if v < 13:
+            f, R = 1 - max(0, v - 5) / 8, (150 + 210 * out(v / 8)) * k
+            z = -2.6 + 6.6 * min(1, v / 6)
+            y = G - 170 * k
+            S.slash(arc(x, y, R, R * .3, max(-2.6, z - 4.2), z, -.05, n=90), 62 * k, col, f, 3, 12, .9)
+            S.slash(arc(x, y - 34 * k, R * .8, R * .24, max(-2.6, z - 3.4), z - .2, -.05, n=80), 26 * k, col, .85 * f, 5, 6)
+        if u >= 0:
+            for up, n, st_n, now in men:
+                if n >= first:
+                    S.burst(x + now[3] * st.near[1] * .8, G - 230 * k, u, 12, col, 110 * k, n, ring=False, core=mix(ORANGE, WHITE, .6))
+            o = _shock(st, S, o, x, u, col, 1.)
+            white = max(white, {0: .42, 1: .18}.get(int(u), 0))
     o = S.over(o)
-    white = {0: .4, 1: .18}.get(int(hurt), 0) if hurt is not None and hurt < 2 else 0
     return o * (1 - white) + 255 * white
+
+
+def _shock(st, S, o, x, u, col, big):
+    """Sóng xung kích lan trên mặt đất và bụi cuộn hai bên."""
+    k, G = st.k * big, st.G
+    for late, R in ((0, 430), (3, 340)):
+        if 0 <= u - late < 16:
+            g, r = 1 - (u - late) / 16, R * k * out((u - late + 1) / 12)
+            S.ring(x, G + 4, r, r * .17, col, 7 * g + 1, g)
+    for way in (-1, 1):
+        o = dust(o, x + way * 40 * k, G + 4, u, 31 + way, way, 18, 1.6 * k)
+    return debris(o, x, G - 60 * k, u, 8, 26, big=k)
+
+
+PLAY = {"fight": fight, "mob": mob, "clash": clash}
 
 
 def frame(st: Stage, t: float, w: int, h: int):
     act = st.act
     end = seconds(act) * moves.BEAT
-    o = np.clip((fight if act["kind"] == "fight" else final if act["final"] else skill)(st, t), 0, 255)
+    o = np.clip((PLAY[act["kind"]] if act["kind"] in PLAY else final if act["final"] else skill)(st, t), 0, 255)
     o = np.clip(o + (o - cv2.GaussianBlur(o, (0, 0), 1.3)) * .15, 0, 255).astype(np.uint8)
     z = 1.03 + .04 * ease(t / end * 1.2)  # máy quay chỉ tiến lại thật chậm
     if st.flip:
@@ -641,7 +875,7 @@ def frame(st: Stage, t: float, w: int, h: int):
 
 
 def seconds(act: dict) -> float:
-    return (moves.rounds_of(act) if act["kind"] == "fight" else moves.skill(act["move"], act["final"], act["result"]))["end"] / moves.BEAT
+    return moves.length(act) / moves.BEAT
 
 
 def frames(act: dict, n: int, w: int, h: int, fps: int = 30, threads: int = 3):

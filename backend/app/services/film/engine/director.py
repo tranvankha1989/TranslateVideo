@@ -3,6 +3,7 @@
 Thời gian tính theo khung truyện (30 khung/giây). Mỗi bước nhận mốc `self.t` và đẩy nó tới lúc bước kết thúc.
 """
 import colorsys
+import math
 import random
 import re
 from pathlib import Path
@@ -16,6 +17,7 @@ from . import draw as D
 from . import acted, angles, arenas, arms, camera, closing, craft, cues, deadly, duels, elements, extras, gear, genres, hands, moves, noises, props, situation, staging, stances, tactics, terrain, things, vfx, weather, wounds, pets
 from .backgrounds import INSIDE, base, is_dark, place_key
 from .barriers import Barrier
+from .doings import PAIRED
 from .draw import RR, TALL, Ht, W, bgr, circ, line, poly
 from .motion import CHEST, HEAD, HIP, LH, NECK, RE, RF, RH, RUN_CYCLE, WALK_CYCLE, fit, pose, ss
 from .stage import BLADES, NV, Canh, cape, scarf
@@ -601,6 +603,7 @@ class Director:
         self.late: dict[str, float] = {}  # ai vừa ngã vì trúng đòn, từ lúc nào có thể gượng dậy
         self.rng = random.Random(scene.get("id", "") + str(len(scene.get("beats") or [])))
         dark = is_dark(key) or key == "image" and scene.get("hour") == "night" or bool(scene.get("rain"))
+        self.shaken = set()  # ai vừa run sợ
         self.cast = {c["id"]: c for c in characters}
         self.looks = {c["id"]: actor_look(c, files_dir, dark) for c in characters}
         self.on: dict[str, NV] = {}
@@ -627,6 +630,12 @@ class Director:
         self.dips: dict[str, list] = {}  # ai đang ngâm tay xuống nước
         self.marks: dict[str, float] = {}  # bước -> mốc đẹp nhất để làm khung truyện tranh
         self.limit = (-560, 690) if key == "harbor" else (-2000, 2000)
+        self.home, self.room = 0., None  # chính giữa chỗ đứng; tranh trong nhà đã dựng thành không gian thì có thêm căn phòng
+        if getattr(art.get("deep"), "kind", "") == "room":
+            self.room = art["deep"]
+            lo, hi = self.room.walk
+            pad = min(95, (hi - lo) * .12)
+            self.limit, self.home = (lo + pad, hi - pad), (lo + hi) / 2
 
     # ── Tiện ích ────────────────────────────────────────────────────────────
     def build(self) -> Canh:
@@ -645,6 +654,10 @@ class Director:
             slots = [k * pitch + (gap - pitch if k >= split else 0) for k in range(len(stay))]
             slots = [x - slots[-1] / 2 for x in slots]
         shift = 120 if self.limit[0] == -560 and len(stay) <= 2 else 0
+        if self.room and slots:  # cả hàng nằm gọn trên sàn trống và lọt một khung hình, chật thì đứng sát lại chứ không đứng lên bàn ghế
+            wide = min(self.limit[1] - self.limit[0], W / self.room.near - 150)
+            pack = min(1., wide / max(1, slots[-1] - slots[0]))
+            slots, shift = [x * pack for x in slots], self.home
         for who, x in zip(stay, slots):
             foe = [X for w, X in zip(stay, slots) if self._rivals(w, who)]  # quay mặt về phía đối phương
             face = (1 if sum(foe) / len(foe) > x else -1) if foe else 1 if x < 0 else -1
@@ -1109,11 +1122,12 @@ class Director:
         far = .8 if self.scene.get("prop") == "burning_temple" else 1  # lùi ra cho thấy ngôi chùa
 
         def view(q, people=tuple(people), t0=t):
-            xs = [p.x(q) for p in people if p.vis[-1][1] or q < p.vis[-1][0]] or [0]
+            seen = [p for p in people if p.vis[-1][1] or q < p.vis[-1][0]]
+            xs = [p.x(q) for p in [p for p in seen if not p.passes(q)] or seen] or [self.home]
             lo, hi = min(xs), max(xs)
             return (lo + hi) / 2 - (170 if far < 1 else 0), 172, float(np.clip(960 / (hi - lo + 230), .55, 2.) if TALL else np.clip(1500 / (hi - lo + 640), .72, 1.35)) * far + zoom + .0006 * min(q - t0, 300)
 
-        self._cam(t, "cat" if cut else .12, view)
+        self._cam(t, "cat" if cut else .05, view)
 
     def _cam_fight(self, t, a, b, cut=True):
         self._cam(t, "cat" if cut else .17, lambda q: ((a.x(q) + b.x(q)) / 2, 160, np.clip(900 / (abs(a.x(q) - b.x(q)) + 190), .6, 2.) if TALL else np.clip(1180 / (abs(a.x(q) - b.x(q)) + 430), .8, 1.6)))
@@ -1166,10 +1180,38 @@ class Director:
         S.dust += [(t, c.x(t), 8, 90, 26, 0)]
         S.sfx += [(t, "swoosh", .9, 0), (t + 1, "cloth", .6, 0)]
 
+    def _aside(self, side, cx):
+        """Trong nhà: giữa khung hình ở đâu thì người đi về phía side bước được ra khỏi khung trước khi chạm vách."""
+        edge = self.limit[side > 0]
+        return edge - side * max(300, side * (edge - cx)) if self.room else cx
+
+    def _cross(self, a, t, side, x=None, run=False):
+        """Trong nhà không ai đi xuyên vách: đi chéo về phía người xem rồi khuất ở mép khung (x trống), hay từ đó đi vào tới x."""
+        i = max(k for k, c in enumerate(self.S.cams) if c[0] <= t + .1)
+        cx, cy, z = self.S.cams[i][2](t)
+        z, edge = max(z, self.room.near) - .02, self.limit[side > 0]
+        cx = self.room.inside(z, cx, cy)[1]  # máy dừng ở mép tranh thì khung hình thật nằm ở đây
+        big = float(np.clip(W / 2 / max(60, side * (edge - cx) - 95 * a.k), z, 5.))  # to chừng này thì cả người đã ra khỏi mép khung
+        g = big * z / (z + big * (z - 1))
+        x0, x1 = (a.x(t), edge) if x is None else (edge, x)
+        n = max(24, (abs(x1 - x0) + 800 * (g - 1)) / ((RUN if run else WALK) * a.k ** .5))
+        a.near.append((t, t + n, 1., g) if x is None else (t, t + n, g, 1.))
+        a.passing.append((t - 1, t + n))
+        a.face.append((t, side if x is None else -side))
+        a.play(t, *((*RUN_CYCLE, 1.35, "loop", 6) if run else (*WALK_CYCLE, 1.3, "loop", 6)))
+        if x is not None:
+            a.xk = [(0, edge)]
+        a.move(t, t + n, x1, "w")
+        self._steps(t, t + n, 110 * a.k ** .5 / (RUN if run else WALK), side * .3)
+        return t + n
+
     # Các cách xuất hiện và rời đi của truyện kiếm hiệp, tiên hiệp
     def _arrive(self, a, x, side, b):
         S, t, how = self.S, self.t, b.get("how")
         pan = float(np.clip(x / 1500, -.4, .4))
+        if self.room and how != "blink":
+            return self._cross(a, t, side, x, bool(how or b.get("run")))
+        a.passing.append((t - 1, t + 30))
         if how == "sword":  # ngự kiếm lướt xuống rồi nhảy khỏi kiếm
             end = t + 46
             a.act(t, ("ride", 0), ("ride_low", end - t - 6), bl=1)
@@ -1218,6 +1260,10 @@ class Director:
     def _depart(self, a, side, b):
         S, t, how, x = self.S, self.t, b.get("how"), a.x(self.t)
         pan = float(np.clip(x / 1500, -.4, .4))
+        if self.room and how != "blink":
+            return self._cross(a, t, side, None, bool(how or b.get("run")))
+        if how != "blink":
+            a.passing.append((t + 6, 1e9))
         if how == "sword":
             a.face.append((t, side))
             a.act(t, ("stand", 0), ("sag", 5), ("ride", 7), ("ride_low", 40), bl=6)
@@ -1294,6 +1340,11 @@ class Director:
             self._attend(a, o, t)
         self._idle(who, t, 10)
         emo = b.get("emotion") or "normal"
+        if who in self.shaken:  # vừa run sợ xong thì câu này còn run
+            if emo in ("scared", "sad", "surprised", "normal") and self.state[who] == "stand":
+                a.act(t, ("cower", 6), ("cower", 900), bl=6)
+                self._shiver(a, t, t + 150, 1.8)
+            self.shaken.discard(who)
         shock = emo in ("scared", "surprised") and startled(text)
         a.eye.append((t, EYES.get(emo, "normal") if shock or emo not in ("scared", "surprised") else "normal"))
         a.mood.append((t, emo if shock else MILD.get(emo, emo)))
@@ -1357,7 +1408,7 @@ class Director:
         else:
             jolt = self.beats[self.now].get("emotion") in ("angry", "surprised") if self.now < len(self.beats) else False
             inside = bool(self.S.cams) and self.S.cams[-1] is self.held[0] and a.id in self.held[1]
-            self._cam(t, .07 if inside and not jolt else "cat", near)  # đang thấy người ấy rồi thì tiến lại gần chứ không cắt; giận dữ, bất ngờ mới cắt phắt
+            self._cam(t, .06 if inside and not jolt else "cat", near)  # đang thấy người ấy rồi thì tiến lại gần chứ không cắt; giận dữ, bất ngờ mới cắt phắt
         both = shot.kind == "establish" and pair
         self.held = (self.S.cams[-1], frozenset((a.id, o.id) if both else (a.id,)), t, False)
         if shot.tilt:
@@ -1377,7 +1428,7 @@ class Director:
             self._cam(t, .05, pair if out else camera.loose(pair))
             self.held = (S.cams[-1], ids, t, not out)
             return
-        how = .08 if here else "cat"  # đang quay chính họ thì lia sang, lùi ra chứ không cắt
+        how = .05 if here else "cat"  # đang quay chính họ thì lia sang, lùi ra chứ không cắt
         if o and not pair:  # đứng xa nhau: lấy cả cảnh thay vì cắt qua cắt lại
             self._cam_wide(t, how == "cat")
             need = set(self.on)
@@ -1510,7 +1561,7 @@ class Director:
         doing = b.get("doing") or "look"
         if b.get("told") and doing == "bow" and self.genre_id in COURTLY:  # cúi chào ngay trong câu nói bên cạnh
             return
-        if a is None or self.state[a.id] == "ice" or v is None and doing in ("tend", "lift", "shield", "touch"):
+        if a is None or self.state[a.id] == "ice" or v is None and doing in PAIRED:
             return
         if self.state[a.id] != "stand" and not (doing == "tend" and self.state[a.id] == "kneel" and abs(v.x(self.t) - a.x(self.t)) < 260):
             self.do_get_up({"who": a.id})  # đang nằm hay quỳ thì đứng dậy đã rồi mới làm
@@ -1561,6 +1612,62 @@ class Director:
             self._face(o, a, t + 8 + 5 * k)
             if turn:
                 o.looks.append((t + 10 + 5 * k, end, turn))
+
+    def _shiver(self, a, t, end, much=2.4):
+        """Người run lên từng chập từ t tới end."""
+        a.hits += [(q, much * (-1) ** k * (.7 + .3 * math.sin(k * 1.7)), 5) for k, q in enumerate(np.arange(t, end, 2.5))]
+
+    def _act_tremble(self, a, v, t):
+        """Sợ: khựng lại, lùi nửa bước, co người mà run."""
+        foe = v or min((o for o in self.on.values() if self._rivals(o.id, a.id)), key=lambda o: abs(o.x(t) - a.x(t)), default=None)
+        if foe:
+            self._face(a, foe, t)
+        way = a.f(t + 1)
+        a.eye.append((t, "wide"))
+        a.mood.append((t, "scared"))
+        a.move(t + 4, t + 18, float(np.clip(a.x(t) - way * 46 * a.k, *self.limit)), "out")
+        a.act(t + 2, ("hit", 4), ("cower", 10), ("cower", 56), bl=6)
+        self._shiver(a, t + 14, t + 74)
+        self._cam(t, "cat", camera.face(a, t, camera.MEDIUM, .0016))
+        self.S.sfx += [(t + 5, "step", .5, 0), *((t + 16 + 9 * k, "cloth", .3, 0) for k in range(6))]
+        self.shaken.add(a.id)
+        self.t = t + 72
+
+    def _act_hide(self, a, v, t):
+        """Rụt ra nấp sau lưng v rồi ló đầu nhìn."""
+        t = self._beside(a, v, t, 58 * v.k)
+        a.lane.append((t, 0))
+        v.lane.append((t, 1))  # bạn đứng hàng trước che cho
+        a.eye.append((t, "wide"))
+        a.mood.append((t, "scared"))
+        a.act(t, ("cower", 10), ("cower", 62), bl=6)
+        self._shiver(a, t + 6, t + 70)
+        a.looks += [(t + 18, t + 34, .12), (t + 46, t + 58, .10)]
+        self._cam(t, "cat", lambda q: ((a.x(q) + v.x(q)) / 2, 172, 1.9 if TALL else 1.5))
+        self.S.sfx += [(t + 2 + 10 * k, "cloth", .3, 0) for k in range(6)]
+        self.shaken.add(a.id)
+        self.t = t + 68
+
+    def _act_clench(self, a, v, t):
+        a.eye.append((t, "angry"))
+        a.mood.append((t, "angry"))
+        a.act(t, ("fists", 12), ("fists", 46), bl=8)
+        self._shiver(a, t + 14, t + 52, 1.1)
+        self._cam(t, "cat", camera.face(a, t, camera.MEDIUM, .0018))
+        self.S.sfx.append((t + 8, "cloth", .5, 0))
+        a.eye.append((t + 64, "normal"))
+        a.mood.append((t + 64, "normal"))
+        self._idle(a.id, t + 60, 12)
+        self.t = t + 58
+
+    def _act_droop(self, a, v, t):
+        a.mood.append((t, "sad"))
+        a.act(t, ("droop", 18), ("droop", 48), bl=10)
+        self._cam(t, "cat", camera.face(a, t, camera.MEDIUM, .0014))
+        self.S.sfx.append((t + 6, "cloth", .4, 0))
+        a.mood.append((t + 74, "normal"))
+        self._idle(a.id, t + 68, 14)
+        self.t = t + 66
 
     def _act_look(self, a, v, t):
         f = a.f(t)
@@ -1750,7 +1857,7 @@ class Director:
         told = {"left": -1, "right": 1}.get(self.beats[self.now].get("way"))
         way = told or self.gate or self.weapons.get(HEADING, 1) if told or self.gate or not others else (1 if sum(others) / len(others) < mid else -1)
         room = min((self.limit[1] - o.x(t)) if way > 0 else (o.x(t) - self.limit[0]) for o in group)
-        if self.beats[self.now].get("lost"):
+        if self.beats[self.now].get("lost") and not self.room:
             return self._wander(group, mid, way, t)
         go = min(430, max(0, room - 20))
         if go < 60:
@@ -1957,12 +2064,13 @@ class Director:
         side = -1 if b.get("side") != "right" else 1
         xs = [a.x(self.t) for a in self.on.values()]
         far = 320 if TALL else 480
-        x = side * 230 if not xs else (min(xs) - far if side < 0 else max(xs) + far)
+        x = self.home + side * 230 if not xs else (min(xs) - far if side < 0 else max(xs) + far)
         x = max(self.limit[0], min(self.limit[1], x))
         a = self._spawn(who, x + side * (900 if self.limit[1] > 900 else 620), -side, self.t)
         self._cam_wide(self.t, True)
-        cam_x = (min(xs + [x]) + max(xs + [x])) / 2
-        self.S.cams[-1] = (self.S.cams[-1][0], "cat", lambda q, c=cam_x, t0=self.t: (c, 172, .86 + .0006 * (q - t0)))
+        lo, hi = min(xs + [x]), max(xs + [x])
+        size = float(np.clip(W * .86 / (hi - lo + 230), 1.25, 1.8) if TALL else np.clip(1500 / (hi - lo + 640), .9, 1.3))  # vừa đủ thấy mọi người lúc đã đứng yên chỗ
+        self.S.cams[-1] = (self.S.cams[-1][0], "cat", lambda q, c=self._aside(side, (lo + hi) / 2), t0=self.t: (c, 172, size + .0006 * (q - t0)))
         end = self._arrive(a, x, side, b)
         if self.state[who] == "stand":
             self._idle(who, end, 8)
@@ -1992,6 +2100,7 @@ class Director:
                 side = -side
         self._cam_wide(self.t, True)
         c = self.S.cams[-1][2](self.t)
+        c = (self._aside(side, c[0]), *c[1:])
         self.S.cams[-1] = (self.S.cams[-1][0], "cat", lambda q, c=c: c)
         for c in crew:
             c.vis.append((1e9, 0))
@@ -2017,6 +2126,8 @@ class Director:
     def _walk_off(self, crew, side, t):
         """Cùng cất bước, cùng nhịp, giữ khoảng cách; có người bị thương thì người đi sau vịn vai người đi trước."""
         crew = sorted(crew, key=lambda c: -c.x(t) * side)
+        if self.room:  # người sau bước theo người trước, cùng ra phía mép khung
+            return max(self._cross(c, t + 14 * k, side) for k, c in enumerate(crew))
         n = 1500 / (WALK * min(c.k for c in crew) ** .5)
         far = crew[0].x(t) + side * 1500
         for k, c in enumerate(crew):
@@ -2914,8 +3025,10 @@ class Director:
         a, crew = self._need(b.get("who")), b.get("crew")
         if a is None or crew not in self.cast or crew == a.id:
             return
-        self._bars(0)
-        self.t = extras.fight(self, a, crew, int(np.clip(b.get("shots") or 3, 1, extras.MOST)), b.get("death"))
+        count = int(np.clip(b.get("shots") or 3, 1, extras.MOST))
+        if not acted.mob(self, b, a, crew, count):
+            self._bars(0)
+            self.t = extras.fight(self, a, crew, count, b.get("death"))
         self.last_speaker = None
 
     def do_finish(self, b):

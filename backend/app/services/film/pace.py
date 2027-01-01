@@ -1,4 +1,6 @@
 """Nhịp phim: đo xem thời lượng được lấp bằng chuyện xảy ra hay chỉ bằng đứng nói và đứng im."""
+import re
+from collections import Counter
 from typing import NamedTuple
 
 from app.schemas.film import FilmProject, FilmScene
@@ -12,7 +14,7 @@ STILL_MAX = 26.0  # đứng nói liền quá chừng này giây thì người xe
 SHARE = {"wuxia": .82, "action": .70, "fairy": .86, "scifi": .84}  # phần phim được phép chỉ là đứng nói
 SHARE_OTHER = .90  # tâm lý, trinh thám, hài, kinh dị: truyện nằm trong lời nói nhiều hơn
 LULL = {"horror": .10, "drama": .07, "comedy": .06}  # phần phim được phép im lặng
-IDEAS = "[Xem dấu vết], [Băng bó], [Đỡ dậy], [Che chắn], [Thủ thế], [Đi tiếp], [Nhìn quanh], [Đưa đồ], [Vào], [Rời đi]"
+IDEAS = "[Xem dấu vết], [Băng bó], [Đỡ dậy], [Che chắn], [Thủ thế], [Đi tiếp], [Nhìn quanh], [Đưa đồ], [Run sợ], [Nấp sau lưng], [Siết chặt tay], [Cúi gằm mặt], [Vào], [Rời đi]"
 
 
 class Beat(NamedTuple):
@@ -60,6 +62,27 @@ def unfinished(project: FilmProject, scenes: list[FilmScene]) -> int | None:
 FIGHTS = {"fight", "mob", "special", "shoot", "finish", "awaken", "break_weapon", "pet"}
 
 
+CONFESSED = re.compile(r"(?<!\w)(?:(?:tôi|ta|đệ|con|muội|tớ|mình|cháu)(?: \w+){0,3} (?:sợ (?:quá|lắm|chết|muốn)|run (?:quá|lắm|lên|cả|cầm)|giận lắm|buồn lắm|đau lòng lắm)"
+                       r"|(?:chân|tay|đầu gối|răng|tim)(?: tay)? (?:tôi|ta|đệ|con|muội|tớ|mình|cháu)(?: \w+){0,3} (?:run|đập|nhũn|va vào)|nổi (?:hết )?(?:da gà|gai ốc)|sợ (?:chết khiếp|phát khiếp|vỡ mật))(?!\w)", re.I)
+
+
+def confessed(scenes: list[FilmScene]) -> list[tuple[int, str, str]]:
+    """Nhân vật tự khai tâm trạng bằng miệng, hoặc sợ mãi mà trên hình không thấy sợ."""
+    out = []
+    for k, s in enumerate(scenes):
+        for b in s.beats:
+            if b.type == "say" and (m := CONFESSED.search(b.text)):
+                out.append((k, f"nhân vật tự khai tâm trạng: «{m[0]}», nghe sến mà trên hình không thấy gì.",
+                            "Bỏ câu đó, cho người xem thấy: [Run sợ], [Nấp sau lưng] ai, [Siết chặt tay], [Cúi gằm mặt]; rồi nếu cần thì một câu nói về việc phải làm."))
+    afraid = Counter(b.who for s in scenes for b in s.beats if b.type == "say" and b.emotion == "scared")
+    shown = {b.who for s in scenes for b in s.beats if b.type == "act" and b.doing in ("tremble", "hide")}
+    for who, n in afraid.items():
+        if n >= 3 and who not in shown:
+            k = next(i for i, s in enumerate(scenes) if any(b.who == who and b.type == "say" and b.emotion == "scared" for b in s.beats))
+            out.append((k, f"có người sợ hãi trong {n} câu nói mà chưa lần nào thấy sợ trên hình.", "Ở lúc đáng sợ nhất, đặt [Run sợ] hoặc [Nấp sau lưng] ai ngay trước câu nói, và bớt câu than sợ."))
+    return out
+
+
 def abrupt(scene: FilmScene) -> tuple[str, str] | None:
     """Cảnh cuối có hết ngang lúc gay cấn không: (vấn đề, cách sửa)."""
     beats = [b for b in scene.beats if b.type != "wait"]
@@ -89,6 +112,7 @@ def notes(project: FilmProject, scenes: list[FilmScene]) -> list[tuple[int, str,
     if (k := unfinished(project, scenes)) is not None:
         out.append((k, "nửa sau của tập có đánh nhau mà không chiêu nào trúng đích, nên phim không có cảnh đòn quyết định.",
                     "Ở lúc ngã ngũ (cảnh này hoặc cảnh sau), cho người thắng nói một câu rồi [Tung chiêu] trúng đối thủ; người trúng [Đứng dậy] rồi mới nói tiếp. Chiêu phải hợp với điều truyện đã đặt ra."))
+    out += confessed(scenes)
     did = [(k, b.doing) for k, s in enumerate(scenes) for b in s.beats if b.type == "act"]
     for k in dict.fromkeys(k for k, d in did if d == "touch"):
         out.append((k, "có [Vỗ vai], cử chỉ này tập nào cũng gặp, người xem đã chán.", "Bỏ đi, hoặc thay bằng việc riêng của nhân vật gắn với điều vừa nói: đưa món đồ, bước lên che chắn, quay lưng rời đi, đáp một câu thật lòng."))

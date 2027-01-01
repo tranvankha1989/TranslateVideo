@@ -72,6 +72,8 @@ class NV(Actor):
         s.paths = []  # (từ, tới, tay nào, quay về phía nào, các mốc, có cầm hai tay không): đường đi của binh khí theo từng món, xem wield.py
         s.bloom = []  # (từ, tới): ô đang bung ra trong lúc đánh
         s.rides = []  # (từ, tới): đang đứng trên phi kiếm
+        s.passing = []  # (từ, tới): đang bước vào hay bước ra khỏi cảnh, máy quay không phải lùi ra để thấy
+        s.near = []  # (từ, tới, độ gần đầu, độ gần cuối): đi về phía người xem hay từ phía người xem đi vào, xem beside()
         s.hot = []
         s.limp = []  # lúc đang bị đánh bật: vũ khí văng theo tay, không phải đang chém
         s.hold = [(0, "guard")]
@@ -94,6 +96,17 @@ class NV(Actor):
         s.cape = None
         s.ribbons = {}  # dải bay của phụ kiện
         s.windy = False
+
+    def passes(s, t):
+        return any(a <= t < b for a, b in s.passing)
+
+    def nearness(s, t):
+        """1 là ngang chỗ mọi người đứng, lớn hơn 1 là gần người xem hơn."""
+        q = 1.
+        for t0, t1, q0, q1 in s.near:
+            if t >= t0:
+                q = q0 + (q1 - q0) * float(np.clip((t - t0) / max(1, t1 - t0), 0, 1))
+        return q
 
     def aim(s, t0, t1, h, tgt):
         s.aims.append([t0, t1, h, tgt, []])
@@ -563,6 +576,7 @@ class Canh:
         o, goc, way = [], [], 0
         c = None
         L = None
+        go = np.zeros(3)  # đà của máy: lia sang hay lùi ra thì nhích dần rồi mới nhanh, không giật ngay từ khung đầu
         for q in s.CLK:
             i = max(k for k, g in enumerate(s.cams) if g[0] <= q)
             g = s.cams[i]
@@ -570,14 +584,32 @@ class Canh:
                 g[2](q) if callable(g[2]) else [g[2][0], g[2][1], g[2][2] * (1 + (g[2][3] if len(g[2]) > 3 else 0) * (q - g[0]))], float
             )
             if c is None or (i != L and g[1] == "cat"):
-                c = v.copy()
+                c, go = v.copy(), np.zeros(3)
                 way = s.facing(q, c)
             else:
-                c = c + (v - c) * (g[1] if g[1] != "cat" else 0.17)
+                k = g[1] if g[1] != "cat" else 0.17
+                go = go + ((v - c) * k - go) * max(.25, 4 * k)
+                c = c + go
             L = i
             o.append(c.copy())
             goc.append(way)
         s.CAM, s.GOC = np.array(o), goc
+        s._sizes()
+
+    def _sizes(s):
+        """Cỡ người giữ trong một khoảng vừa mắt: cảnh rộng không để người bé tí, cảnh gần không dí sát mặt.
+        Chỉ lùi xa hơn mức đó khi có người đang đứng trong cảnh mà không lọt khung; người còn đang bước vào hay bước ra thì không tính."""
+        C, wide = s.CAM, (1.4 if TALL else 1.) if "deep" in (s.art or {}) else 1.25 if TALL else .9
+        top = 2.6 if TALL else 2.8
+        C[:, 2] = np.where(C[:, 2] > top, top + (C[:, 2] - top) * .4, C[:, 2])
+        fit = np.full(len(C), wide)
+        for i in range(0, len(C), 3):
+            q = s.CLK[min(i, len(s.CLK) - 1)]
+            off = [abs(c.x(q) - C[i, 0]) for c in s.nv if last(c.vis, q) and not c.passes(q)]
+            fit[i:i + 3] = np.clip(.44 * W / max(1., *off, 1.), .8 * wide, wide)
+        if len(C) > 3:
+            fit = cv2.GaussianBlur(cv2.erode(fit[:, None], np.ones((41, 1), np.uint8)), (1, 0), 10)[:, 0]
+        C[:, 2] = np.maximum(C[:, 2], fit)
 
     def facing(s, q, cam):
         """Máy đang chĩa về hướng nào: khung chỉ có một người thì máy đứng phía người đối diện, nên nền sau lưng là phía ngược hướng nhìn; khung nhiều người là góc chính diện (0)."""
@@ -586,13 +618,8 @@ class Canh:
         return seen[0].f(q) if len(seen) == 1 and z >= 1.6 else 0
 
     def shake(s, i):
-        q = s.CLK[i]
-        a = 0
-        for t, k in s.shk:
-            r = s.real(t)
-            if i >= r and i - r < 60:
-                a += k * np.exp(-(i - r) / (9 if k > 30 else 5))
-        return a * np.sin(i * 2.9 + 1), a * np.cos(i * 3.7)
+        """Máy quay không rung nữa: sức nặng của đòn đánh đã có bụi, vòng khí và người trúng đòn lo."""
+        return 0., 0.
 
     def talk(s, i):
         for t, k, w, _ in s.say:
@@ -1144,6 +1171,8 @@ def swung(key, A, way):
 
 def beside(v, c, q):
     """Máy quay riêng cho người đứng gần máy hơn một hàng: to hơn một chút, chân thấp hơn một chút."""
+    if c.near and (g := c.nearness(q)) > 1.001:  # đúng phối cảnh của căn phòng: độ gần g thì to lên chừng này, chân chạm sàn ở hàng thấp hơn
+        v = V2(v.cx, v.cy, min(6., v.z * g / max(.08, 1 - (v.z - 1) * (g - 1))), v.dx, v.dy, v.hill)
     (t0, a), (t1, b) = ([(-99, 0)] + [k for k in c.lane if k[0] <= q])[-2:]
     n = a + (b - a) * float(ss((q - t1) / 14))
     if n < .01:
@@ -1367,7 +1396,7 @@ def _stage(S, i):
     f = weather.behind(S, f, i)
     if S.props and not ring:
         things.draw(S, f, v, q)
-    vis = sorted((c for c in S.nv if last(c.vis, q)), key=lambda c: (any(t0 <= q < t1 and h != "own" for t0, t1, h, _ in c.palms) - any(t0 <= q < t1 and h == "own" for t0, t1, h, _ in c.palms), any(t0 <= q < t1 for t0, t1 in c.fore), last(c.lane, q)))  # người đặt tay lên vai bạn thì vẽ sau
+    vis = sorted((c for c in S.nv if last(c.vis, q)), key=lambda c: (any(t0 <= q < t1 and h != "own" for t0, t1, h, _ in c.palms) - any(t0 <= q < t1 and h == "own" for t0, t1, h, _ in c.palms), any(t0 <= q < t1 for t0, t1 in c.fore), c.nearness(q) if c.near else 1., last(c.lane, q)))  # người đặt tay lên vai bạn thì vẽ sau
     if ring:
         vis = [c for c in vis if c in ring["who"]]
     Ps = {id(c): c.at(q) for c in vis}
@@ -1618,9 +1647,6 @@ def _stage(S, i):
 def frame(S, i):
     q = S.CLK[i]
     pic = _picture(S, i)
-    for t0, t1, deg in S.roll:
-        if t0 <= q < t1:  # phóng nhẹ cho góc khung không hở
-            pic = cv2.warpAffine(pic, cv2.getRotationMatrix2D((W / 2, Ht / 2), deg, 1 + abs(deg) * .022), (W, Ht), borderMode=cv2.BORDER_REFLECT)
     f = cv2.multiply(genres.grade(pic, S.genre), D.VG, dtype=cv2.CV_8U)
     b = 0
     for k, (t, o) in enumerate(S.bar):

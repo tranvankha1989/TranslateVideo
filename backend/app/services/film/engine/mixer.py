@@ -6,7 +6,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import butter, fftconvolve, sosfilt
 
-from . import noises
+from . import noises, thunder
 from .backgrounds import base
 from .motion import ASSETS
 
@@ -183,7 +183,12 @@ class SceneMixer:
             k = np.linspace(0, 1, len(x)).reshape(-1, *[1] * (x.ndim - 1))
             put("fx", x * np.minimum(1, k * 6) * np.minimum(1, (1 - k) * 2.4), t, 1.5 * g, pan)
         elif name == "thunder":
-            put("fx", pick("thunder"), t, .55 * g, pan)
+            k = self.count["sét"] = self.count.get("sét", -1) + 1
+            near = g >= .5  # nhỏ là sấm ở xa: chỉ rền, không có tiếng xé
+            x = _lay((thunder.clap(k % 3, near), 1), (_norm(pick("thunder")), .55))
+            head = np.interp(np.arange(len(x)) / SR, [.9, 1.6], [1, 0])  # tiếng nổ nghe trọn, phần rền phía sau nhường lời thoại
+            put("big", x * head, t, (1.15 if near else 1.) * g, pan)
+            put("fx", x * (1 - head), t, (1.15 if near else 1.) * g, pan)
         elif name == "blaze":  # lửa bùng lên một lúc
             x = _sound("fire")
             x = x[:min(len(x), int(1.6 * SR))]
